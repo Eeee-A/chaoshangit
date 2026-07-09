@@ -1,0 +1,330 @@
+# AI 流程规划 — 跨模块联动 + 地图可视化 完整方案
+# 最后更新: 2026-07-09
+# 此文件用于每次读取、追加和更新计划
+#
+# 当前进度: Phase 1 ✅ | Phase 2 📋 | Phase 3-5 ⏳
+
+
+## Context
+
+用户希望在现有 AI 行程规划基础上实现两个核心升级：
+1. **跨模块联动**：规划路线时，联动平台的美食/非遗/数据大屏（天气+人流）模块，沿途展示天气、拥堵、美食、景点等信息
+2. **地图可视化**：在行程页面嵌入交互式地图，标注路线、天气、交通、美食、非遗等 POI
+
+同时保留原有的 P0 修复需求（TripCreate SSE 流式化、Chat 行程保存、TripDetail 新格式兼容）。
+
+---
+
+## 现有数据资产盘点 (2026-07-09 更新)
+
+| 数据类型 | 数据表 | 有经纬度？ | 有实时数据？ | 说明 |
+|---------|--------|-----------|-------------|------|
+| 美食 | `foods` | ✅ lat/lng/address | ❌ 静态 | 16条，约10条有真实坐标 |
+| 非遗 | `heritages` | ✅ lat/lng/address | ❌ 静态 | 10条，已全部补充坐标 ✅ |
+| 民俗活动 | `folk_events` | ✅ lat/lng/address | ❌ 静态 | 8条，已全部补充坐标 ✅ |
+| 天气 | `weather_records` | ✅ geo API 可用 | ✅ 和风天气API + 每小时采集 | 4城市，支持 /weather/geo 坐标查询 ✅ |
+| 人流 | `crowd_records` | ✅ 关联 crowd_locations | ✅ 模拟每小时生成 | 18个地点，支持 /crowd/geo 坐标查询 ✅ |
+| 酒店 | `hotels` | ✅ lat/lng/address | ❌ 静态 | 27家（汕头12/潮州9/揭阳6），支持 geo-radius 查询 ✅ |
+| 地图组件 | `MapContainer.vue` | ✅ 高德 JSAPI 2.0 | ✅ | AMap Key 已填入，支持 markers/routeLine/heatmap ✅ |
+
+**关键结论**：
+- ✅ 所有数据源均有经纬度或 geo API
+- ✅ 天气/人流/酒店均有按坐标查询的端点
+- ✅ 高德地图基础组件已就绪
+- 📋 缺少：Route Enricher（AI 路线富化）、前端地图集成、TripCreate SSE
+
+---
+
+## Phase 1：数据基础层 ✅ COMPLETED (2026-07-09)
+
+> **完成日期**: 2026-07-09
+> **状态**: 全部 5 个子任务已完成并通过验证
+
+### 完成清单
+
+| 子任务 | 状态 | 验证结果 |
+|--------|------|---------|
+| 1.1 非遗/民俗经纬度 | ✅ | 10 heritages + 8 folk_events 均有坐标 |
+| 1.2 酒店数据 | ✅ | 27 家酒店入库，GET /hotels?lat=&lng=&radius_km= 可用 |
+| 1.3 人流经纬度 | ✅ | crowd_locations 表 18 个监测点，weather_fetcher.py 重构完成 |
+| 1.4 天气坐标查询 | ✅ | /weather/geo + /weather/route 两个 geo 端点可用 |
+| 1.5 地图库 | ✅ | MapContainer.vue (300+行)，AMap Key 已填入 |
+
+### 交付物
+
+**新建文件**:
+- `backend/models/hotel.py` — 酒店模型
+- `backend/routers/hotel.py` — 酒店 API（支持 geo-radius）
+- `backend/schemas/hotel.py` — 酒店 Pydantic schema
+- `frontend/src/components/common/MapContainer.vue` — 通用地图组件
+- `frontend/src/utils/loadAmap.js` — 高德 JSAPI 异步加载器
+- `backend/run_seed.py` — 一键 seed 脚本（Python 参数化查询，避免 SQL 编码问题）
+- `data/seed_hotels.sql` — 27 家酒店种子数据
+- `data/seed_crowd_locations.sql` — 18 个人流监测点种子数据
+- `data/seed_coordinates.sql` — 非遗/民俗坐标种子数据
+
+**修改文件**:
+- `backend/models/heritage.py` — Heritage/FolkEvent 新增 lat/lng/address
+- `backend/models/dashboard.py` — 新增 CrowdLocation 模型
+- `backend/routers/dashboard.py` — 新增 /weather/geo, /weather/route, /crowd/geo；修复 .scalars().all() bug
+- `backend/utils/weather_fetcher.py` — crowd 生成从 crowd_locations 表读取
+- `backend/main.py` — 注册 hotel_router（81 routes total）
+- `data/init_db.sql` — hotels + crowd_locations DDL
+- `frontend/.env.development` — VITE_AMAP_KEY + VITE_API_BASE=/api/v1 (proxy)
+- `frontend/.env.production` — VITE_AMAP_KEY
+
+**Bug 修复**:
+- `dashboard.py:109,121` — 多列 select 误用 `.scalars().all()` 改为 `.all()`
+- `start.ps1:34` — `--host ::` 改为 `--host 0.0.0.0` (IPv4/IPv6 兼容)
+- `main.py:142-149` — CORS origins 补上 `http://[::1]:4173`
+- `frontend/.env.development` — API base 从绝对 URL 改为相对路径（使用 Vite proxy）
+
+---
+
+## Phase 2：AI 路线规划升级（核心功能）📋 规划完整，待实施
+
+> **依赖**: Phase 1 ✅ 全部满足
+> **预计**: ~5h
+> **关键设计**: 详见 `C:\Users\Love\.claude\plans\dynamic-gliding-teacup.md`
+
+### 总体架构
+
+```
+trip_agent.generate_trip_plans_stream()
+    │
+    ├── 1. 开场白 (narrator LLM streaming)
+    ├── 2. 对每个方案 (A/B/C 串行):
+    │     ├── _generate_single_plan(LLM) → plan dict
+    │     ├── IF ENABLE_ROUTE_ENRICHER:
+    │     │     ├── enrich_plan(plan, interest_hints) ← asyncio.wait_for(8s)
+    │     │     ├── 注入 plan["enrichment"] + plan["route_geo"]
+    │     │     ├── yield trip_card (已含富化数据)
+    │     │     └── yield enrichment SSE 事件 (route_weather/foods/heritages/hotels/crowd)
+    │     └── yield trip_card (不含富化)
+    └── 3. 收尾 → done
+```
+
+### 实施步骤
+
+#### Step 1: 创建 Route Enricher 核心模块 (~280行)
+**文件**: `backend/ai/route_enricher.py`（新建）
+
+核心函数：
+- `extract_place_names(plan)` — 从 plan 提取所有地点名
+- `_geocode_location(name, db)` — 四层降级：精确匹配→子串匹配→城市回退→跳过
+- `_query_nearby_*()` — 按坐标查询周边 foods/heritages/hotels/crowd（Python Haversine 过滤）
+- `_query_weather_for_point()` — 查最近城市天气
+- `enrich_plan(plan, interest_hints)` — 主入口，返回 enrichment + route_geo dict
+- Haversine 工具函数（复用 dashboard.py 实现）
+
+特征：
+- 直接 SQLAlchemy AsyncSession 查询（不调 HTTP API）
+- 500m 内地点去重 + 按 ID/key 去重
+- `asyncio.gather` 并行查询 5 个数据源
+- 8 秒超时保护
+
+#### Step 2: 修改 trip_agent.py (~30行)
+- 导入 route_enricher
+- 每个 plan 生成后、trip_card yield 前调用 `enrich_plan()`
+- 注入 enrichment + route_geo 到 plan dict
+- yield 新的 enrichment SSE 事件
+- Feature flag: `ENABLE_ROUTE_ENRICHER` 环境变量开关
+
+#### Step 3: 修改 intent_router.py — 兴趣挖掘 (~20行)
+- `IntentResult` 新增 `interest_hints: list[str]` 字段
+- `ROUTER_PROMPT` 新增 interest_hints 提取指令（最多 3 个关键词）
+- `_classify_intent()` 提取并传递 interest_hints
+- 所有构造 IntentResult 处适配（约 6 处）
+
+#### Step 4: 修改 agent_dispatcher.py (~5行)
+- 构建 trip params 时加入 `interest_hints`
+- SSE 事件透传（dispatcher 无需改动 for-yield 循环）
+
+#### Step 5: 前端 SSE 事件类型（~0.5h）
+- `useSSE.js`: 新增 5 个 callbacks (onRouteWeather/onRouteFoods/...)
+- `CustomerService.vue`/`ChatWidget.vue`: SSE switch 新增 5 个 case
+
+### 涉及文件
+
+| 文件 | 操作 | 估时 |
+|------|------|------|
+| `backend/ai/route_enricher.py` | **新建** (~280行) | 3h |
+| `backend/ai/trip_agent.py` | 修改 (~30行) | 0.5h |
+| `backend/ai/intent_router.py` | 修改 (~20行) | 0.5h |
+| `backend/ai/agent_dispatcher.py` | 修改 (~5行) | 0.25h |
+| `backend/config.py` | 新增 1 个配置项 | 0.1h |
+| `frontend/src/composables/useSSE.js` | 新增 5 个事件类型 | 0.25h |
+| `frontend/src/views/CustomerService.vue` | 新增 5 个 case 分支 | 0.25h |
+| `frontend/src/components/business/ChatWidget.vue` | 新增 5 个 case 分支 | 0.25h |
+| **总计** | | **~5h** |
+
+### enrichment 输出结构
+
+```json
+{
+  "enrichment": {
+    "route_weather": [
+      {"day": 1, "city": "汕头", "temperature": 32, "weather_desc": "晴", "humidity": 65}
+    ],
+    "route_foods": [
+      {"food_id": 5, "name": "八合里牛肉火锅", "lat": 23.362, "lng": 116.708, "distance_km": 0.8}
+    ],
+    "route_heritages": [...],
+    "route_hotels": [...],
+    "route_crowd": [...],
+    "interest_matches": [...]
+  },
+  "route_geo": {
+    "waypoints": [
+      {"name": "潮汕站", "lat": 23.544, "lng": 116.583, "day": 1, "type": "transport"}
+    ],
+    "route_line": [[23.544, 116.583], [23.362, 116.708]]
+  }
+}
+```
+
+### 验证
+
+```bash
+# 用 curl 测试
+curl -X POST http://127.0.0.1:8000/api/v1/ai/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message": "从深圳去潮汕玩2天，喜欢美食"}'
+
+# 预期 SSE 事件流:
+# thinking → token (开场白) → thinking (规划中) →
+# trip_card (含 enrichment) → route_weather → route_foods → route_hotels →
+# thinking → ... → done
+```
+
+---
+
+## Phase 3：地图可视化（用户最期待）⏳
+
+> **依赖**: Phase 2 (Route Enricher + route_geo 数据结构)
+> **预计**: 6-8h
+
+### 3.1 MapContainer 组件完善
+- MapContainer.vue 已创建（Phase 1.5），Phase 3 补充：
+  - 多类别 marker 图标（emoji + 彩色圆点）
+  - 路线连线（Polyline 蓝色虚线）
+  - 信息窗体（点击 marker 弹出详情卡片）
+  - 按天筛选（Day tab 联动）
+
+### 3.2 TripDetail.vue 嵌入地图
+- 从 `plan_content.plans[0].route_geo` 读取路线
+- 从 `plan_content.plans[0].enrichment` 读取叠加数据
+- 地图-卡片联动：点击 marker → 滚动到对应 activity
+- 按天切换高亮
+
+### 3.3 TripCreate.vue 生成结果嵌入地图
+- 方案 A/B/C 切换时同步更新地图
+- SSE 完成后渲染地图
+
+---
+
+## Phase 4：P0 原有修复 ⏳
+
+> **依赖**: 无，可与 Phase 2 并行
+> **预计**: 4-6h
+
+### 4.1 TripCreate SSE 流式化
+- 新增 `POST /api/v1/trip/plan/stream` SSE 端点
+- TripCreate.vue 使用 useSSE() composable 替代 axios POST
+- 复用 trip_card 渐进式展示
+
+### 4.2 Chat 行程保存到数据库
+- `done` 事件中若 `intent === 'trip'`：弹出保存确认
+- 调用 `POST /api/v1/trip/save` 存入 DB（含 enrichment 数据）
+- 需登录
+
+### 4.3 TripDetail 兼容新格式
+- 检测 `plan_content.plans` → 使用 TripCard 渲染
+- 兼容旧格式
+- 补充行程状态标签
+
+---
+
+## Phase 5：进阶功能（后续迭代）⏳
+
+按用户价值/成本比排序：
+
+| 优先级 | 功能 | 难度 | 预计 |
+|--------|------|------|------|
+| 1 | 5.3 交互式调整（Refinement） | 中 | 3h |
+| 2 | 5.1 高德实时交通 API | 中 | 2h |
+| 3 | 5.5 会话持久化 | 中 | 2h |
+| 4 | 5.4 Prompt 模板统一 | 低 | 1.5h |
+| 5 | 5.2 并行生成方案 | 高 | 3h |
+| 6 | 5.6 降级方案/行程导出/SSE重连 | 低-中 | 1-2h each |
+| 7 | 5.6 LangGraph 多 Agent | 高 | 8h+ |
+
+---
+
+## 实施路线图
+
+```
+Phase 1: 数据基础层 ✅ COMPLETED
+  │   1.1 ✅ 1.2 ✅ 1.3 ✅ 1.4 ✅ 1.5 ✅
+  │
+  ├──────────────────────────────────────┐
+  │                                      │
+  v                                      v
+Phase 2: AI 路线升级 📋                Phase 4: P0 修复 ⏳
+  │   [依赖 Phase 1 全部满足]             [可并行开发]
+  │   ├── Step 1: route_enricher.py       ├── 4.1 TripCreate SSE
+  │   ├── Step 2: trip_agent.py           ├── 4.2 Chat 保存
+  │   ├── Step 3: intent_router.py        └── 4.3 TripDetail 兼容
+  │   ├── Step 4: agent_dispatcher.py
+  │   └── Step 5: 前端 SSE 事件
+  │
+  v
+Phase 3: 地图可视化 ⏳
+  │   [依赖 Phase 2]
+  │   ├── 3.1 MapContainer 完善
+  │   ├── 3.2 TripDetail 嵌入
+  │   └── 3.3 TripCreate 嵌入
+  │
+  v
+Phase 5: 进阶功能 ⏳
+      [按优先级: 5.3 → 5.1 → 5.5 → 5.4 → 5.2 → 5.6]
+```
+
+---
+
+## 关键文件一览
+
+### 已完成（Phase 1）
+| 文件 | 操作 | 状态 |
+|------|------|------|
+| `backend/models/hotel.py` | 新建 | ✅ |
+| `backend/routers/hotel.py` | 新建 | ✅ |
+| `backend/schemas/hotel.py` | 新建 | ✅ |
+| `backend/models/heritage.py` | 修改（加 lat/lng/address） | ✅ |
+| `backend/models/dashboard.py` | 修改（加 CrowdLocation） | ✅ |
+| `backend/routers/dashboard.py` | 修改（加 geo 端点 + bug fix） | ✅ |
+| `backend/utils/weather_fetcher.py` | 修改（crowd 重构） | ✅ |
+| `backend/main.py` | 修改（注册 hotel router） | ✅ |
+| `backend/start.ps1` | 修改（IPv4 fix） | ✅ |
+| `frontend/src/components/common/MapContainer.vue` | 新建 | ✅ |
+| `frontend/src/utils/loadAmap.js` | 新建 | ✅ |
+| `frontend/.env.development` | 修改（AMap key + proxy fix） | ✅ |
+| `frontend/.env.production` | 修改（AMap key） | ✅ |
+| `data/init_db.sql` | 修改（hotels + crowd_locations） | ✅ |
+| `data/seed_*.sql` | 新建（3 个 seed 文件） | ✅ |
+| `backend/run_seed.py` | 新建（一键 seed） | ✅ |
+
+### 待实施（Phase 2-5）
+| 文件 | 操作 | Phase |
+|------|------|-------|
+| `backend/ai/route_enricher.py` | **新建** | P2 |
+| `backend/ai/trip_agent.py` | 修改（集成 enricher） | P2 |
+| `backend/ai/intent_router.py` | 修改（interest_hints） | P2 |
+| `backend/ai/agent_dispatcher.py` | 修改（透传） | P2 |
+| `backend/config.py` | 修改（feature flag） | P2 |
+| `frontend/src/composables/useSSE.js` | 修改（新事件类型） | P2 |
+| `frontend/src/views/CustomerService.vue` | 修改（新事件处理） | P2 |
+| `frontend/src/views/trip/TripDetail.vue` | 修改（嵌入地图） | P3 |
+| `frontend/src/views/trip/TripCreate.vue` | 修改（SSE + 地图） | P3-P4 |
+| `frontend/src/components/business/ChatWidget.vue` | 修改（保存 + enrichment） | P2-P4 |
+| `backend/routers/trip.py` | 修改（SSE 端点 + save） | P4 |
