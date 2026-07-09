@@ -1,8 +1,8 @@
 # AI 流程规划 — 跨模块联动 + 地图可视化 完整方案
-# 最后更新: 2026-07-09
+# 最后更新: 2026-07-10 (晚间更新)
 # 此文件用于每次读取、追加和更新计划
 #
-# 当前进度: Phase 1 ✅ | Phase 2 📋 | Phase 3-5 ⏳
+# 当前进度: Phase 1 ✅ | Phase 2 ✅ | P0 修复 ✅ | Phase 3 ✅ | Phase 4.1 ✅ | Phase 5.1~5.6c ✅ | Phase 6 ✅ | Phase 7 ✅
 
 
 ## Context
@@ -31,7 +31,8 @@
 - ✅ 所有数据源均有经纬度或 geo API
 - ✅ 天气/人流/酒店均有按坐标查询的端点
 - ✅ 高德地图基础组件已就绪
-- 📋 缺少：Route Enricher（AI 路线富化）、前端地图集成、TripCreate SSE
+- ✅ Route Enricher（AI 路线富化）已完成
+- 📋 缺少：前端地图集成、TripCreate SSE 流式化
 
 ---
 
@@ -81,10 +82,10 @@
 
 ---
 
-## Phase 2：AI 路线规划升级（核心功能）📋 规划完整，待实施
+## Phase 2：AI 路线规划升级（核心功能）✅ COMPLETED (2026-07-09)
 
 > **依赖**: Phase 1 ✅ 全部满足
-> **预计**: ~5h
+> **预计**: ~5h / **实际**: 已完成
 > **关键设计**: 详见 `C:\Users\Love\.claude\plans\dynamic-gliding-teacup.md`
 
 ### 总体架构
@@ -144,19 +145,19 @@ trip_agent.generate_trip_plans_stream()
 - `useSSE.js`: 新增 5 个 callbacks (onRouteWeather/onRouteFoods/...)
 - `CustomerService.vue`/`ChatWidget.vue`: SSE switch 新增 5 个 case
 
-### 涉及文件
+### 涉及文件（全部已完成）
 
-| 文件 | 操作 | 估时 |
+| 文件 | 操作 | 状态 |
 |------|------|------|
-| `backend/ai/route_enricher.py` | **新建** (~280行) | 3h |
-| `backend/ai/trip_agent.py` | 修改 (~30行) | 0.5h |
-| `backend/ai/intent_router.py` | 修改 (~20行) | 0.5h |
-| `backend/ai/agent_dispatcher.py` | 修改 (~5行) | 0.25h |
-| `backend/config.py` | 新增 1 个配置项 | 0.1h |
-| `frontend/src/composables/useSSE.js` | 新增 5 个事件类型 | 0.25h |
-| `frontend/src/views/CustomerService.vue` | 新增 5 个 case 分支 | 0.25h |
-| `frontend/src/components/business/ChatWidget.vue` | 新增 5 个 case 分支 | 0.25h |
-| **总计** | | **~5h** |
+| `backend/ai/route_enricher.py` | **新建** (~280行) | ✅ |
+| `backend/ai/trip_agent.py` | 修改 (~30行) | ✅ |
+| `backend/ai/intent_router.py` | 修改 (~20行) | ✅ |
+| `backend/ai/agent_dispatcher.py` | 修改 (~5行) | ✅ |
+| `backend/config.py` | 新增 1 个配置项 | ✅ |
+| `frontend/src/composables/useSSE.js` | 新增 5 个事件类型 | ✅ |
+| `frontend/src/views/CustomerService.vue` | 新增 5 个 case 分支 | ✅ |
+| `frontend/src/components/business/ChatWidget.vue` | 新增 5 个 case 分支 | ✅ |
+| **总计** | | **✅ COMPLETE** |
 
 ### enrichment 输出结构
 
@@ -199,65 +200,564 @@ curl -X POST http://127.0.0.1:8000/api/v1/ai/chat \
 
 ---
 
-## Phase 3：地图可视化（用户最期待）⏳
+## Phase 3：地图可视化 ✅ COMPLETED (2026-07-09)
 
-> **依赖**: Phase 2 (Route Enricher + route_geo 数据结构)
-> **预计**: 6-8h
+> **依赖**: Phase 2 (Route Enricher + route_geo 数据结构) ✅ 全部满足
+> **预计**: 6-8h / **实际**: 已完成，超出原计划范围
+> **关键设计**: 详见 `C:\Users\Love\.claude\plans\` 相关计划文件
 
-### 3.1 MapContainer 组件完善
-- MapContainer.vue 已创建（Phase 1.5），Phase 3 补充：
-  - 多类别 marker 图标（emoji + 彩色圆点）
-  - 路线连线（Polyline 蓝色虚线）
-  - 信息窗体（点击 marker 弹出详情卡片）
-  - 按天筛选（Day tab 联动）
+### 总体架构
 
-### 3.2 TripDetail.vue 嵌入地图
-- 从 `plan_content.plans[0].route_geo` 读取路线
-- 从 `plan_content.plans[0].enrichment` 读取叠加数据
-- 地图-卡片联动：点击 marker → 滚动到对应 activity
-- 按天切换高亮
+```
+TripCreate.vue (全屏地图 + 悬浮侧边栏)
+    │
+    ├── 左侧: 全屏探索地图 (MapContainer 100%高度)
+    │     ├── platformDataToMapData() 聚合全部平台数据
+    │     ├── 9 路并行 API: foods/heritages/events/hotels/crowd/weather×4
+    │     └── 底部统计栏: 美食/非遗/民俗/酒店/人流 计数
+    │
+    ├── 右侧: 悬浮侧边栏 (3 态宽度: 60px / 420px / 600px)
+    │     ├── 收起态: 图标列 (🚗👥🍲✨)
+    │     ├── 表单态: 单页滚动表单 → AI 生成
+    │     └── 结果态: 小地图(280px) + TripCard → 保存
+    │
+    └── TripDetail.vue (路线地图 + 行程内容)
+          ├── MapContainer (400px) ← planToMapData(currentPlan)
+          ├── TripCard 复用（含 enrichment 展示）
+          └── planFormat computed 兼容 plans/days 两种格式
+```
 
-### 3.3 TripCreate.vue 生成结果嵌入地图
-- 方案 A/B/C 切换时同步更新地图
-- SSE 完成后渲染地图
+### 3.1 MapContainer 组件完善 ✅ (504行，Phase 1 的 300→504)
+
+**核心能力**:
+- ✅ **多类别 Marker**: 6 种类型 (food🍲/heritage🏛️/hotel🏨/weather🌤️/transport🚗/interest📍)，emoji + 彩色圆点 + 白色边框阴影
+- ✅ **路线 Polyline**: 蓝色虚线 (`#3366FF dashed`)，`showDir: true` 方向箭头，`setFitView` 自动适配视野
+- ✅ **信息窗体 InfoWindow**: 桌面端 hover 弹出 / 移动端 click 弹出，结构化详情卡片（类型 badge + 字段列表）
+- ✅ **按天筛选 Day Tabs**: `el-radio-group` 悬浮在地图顶部，"全部/第1天/第2天/..."，切换时过滤 markers + 路线分段
+- ✅ **缩放渐进展示** (`enableZoomFilter`): 每种 marker 类型有 `ZOOM_THRESHOLDS` 最小缩放级别，缩小时隐藏细节
+- ✅ **热力图 HeatMap**: 高德 HeatMap 插件，`heatmapMinZoom` 控制显隐，gradient 蓝→青→绿→黄→红
+- ✅ **图例 Legend**: 左下角自动生成，按当前可见 marker 类型动态更新
+- ✅ **响应式 Watch**: visibleMarkers/routeLine/heatmapData/center/zoom 全部 watch 驱动
+- ✅ **暴露 API**: `setCenter(lng,lat)` / `setZoom(level)` / `fitView(overlays)` / `refresh()`
+- ✅ **天气温度标签**: weather marker 下方显示 `{temp}℃` 文字标签
+- ✅ **占位/加载/错误三态**: Key 未配置 → 占位提示 / 加载中 → spinner / 失败 → 错误+重试
+
+**新增 Props**:
+| Prop | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `routeSegments` | Array | `[]` | 分段路线 `{day, coords}[]`，Day Tabs 数据源 |
+| `enableZoomFilter` | Boolean | `false` | 启用缩放级别过滤 markers |
+| `enableHoverInfo` | Boolean | `false` | 启用 hover 弹出 infoWindow（桌面端主交互） |
+| `heatmapMinZoom` | Number | `14` | 热力图最小显示缩放级别 |
+
+### 3.2 mapAdapter.js — 数据转换层 ✅ (新建, 380行)
+
+> **这是 Phase 3 最关键的架构决策**：将所有"数据→地图 props"的转换逻辑集中到一个工具模块，MapContainer 保持纯展示。
+
+**AI 路线数据转换**:
+| 函数 | 输入 | 输出 |
+|------|------|------|
+| `planToMapData(plan)` | AI plan dict (含 route_geo + enrichment) | `{center, markers, routeLine, heatmapData}` |
+| `waypointsToMarkers(waypoints)` | route_geo.waypoints | transport markers |
+| `enrichmentToMarkers(enr)` | plan.enrichment | food/heritage/hotel/weather/crowd markers |
+| `crowdToHeatmap(crowdItems)` | enrichment.crowd | heatmap data array |
+
+**平台数据转换** (Phase 3.5 探索地图):
+| 函数 | 输入 | 输出 |
+|------|------|------|
+| `platformDataToMapData(data)` | `{foods,heritages,events,hotels,crowd,weather}` | `{center, markers, heatmapData}` |
+| `foodsToMarkers(foods)` | API 返回的美食列表 | food markers (含分类/价格/区域/热度) |
+| `heritagesToMarkers(heritages)` | API 返回的非遗列表 | heritage markers (含级别/类型/传承人) |
+| `eventsToMarkers(events)` | API 返回的民俗列表 | heritage markers (🎭图标, 含日期/区域) |
+| `hotelsToMarkers(hotels)` | API 返回的酒店列表 | hotel markers (含星级/价格/区域) |
+| `crowdLocationsToMarkers(crowd)` | API 返回的人流列表 | interest markers (含拥挤度/人数/承载量) |
+| `weatherToMarkers(weather)` | API 返回的天气数据 | weather markers (含温度/天气/湿度/风力) |
+
+**关键设计**:
+- ✅ 坐标自动检测：`toLngLatArray()` 判断 `[lat,lng]` vs `[lng,lat]` 并自动翻转
+- ✅ Key 兼容：`getEnrichmentArray()` 兼容 `route_` 前缀旧数据和单复数变体
+- ✅ `ZOOM_THRESHOLDS` 常量导出，MapContainer 和 mapAdapter 共享
+- ✅ 每个 marker 携带 `minZoom`（缩放阈值）和 `detail`（infoWindow 字段）
+
+### 3.3 TripDetail.vue 嵌入地图 ✅ (248行)
+
+**改动**:
+- ✅ 导入 `MapContainer` + `planToMapData`
+- ✅ 路线地图区块（400px），`hasGeoData` computed 条件渲染
+- ✅ `planFormat` computed 兼容 `plans` 和 `days` 两种格式（P0 修复中已完成）
+- ✅ `currentPlan` computed → `planToMapData()` → `mapData` computed
+- ✅ TripCard 复用（方案切换 + enrichment 展示）
+- ✅ `enableZoomFilter` + `enableHoverInfo` + `heatmapMinZoom: 15`
+- ✅ 移动端响应式：地图间距缩小
+
+### 3.4 TripCreate.vue 全屏地图重构 ✅ (995行，原 ~300行 → 完全重写)
+
+> **这是 Phase 3 中最大的单文件改动**，从简单表单页升级为全屏地图+悬浮侧边栏的双面板布局。
+
+**布局架构**:
+```
+┌──────────────────────────────────────────────────────┐
+│ 全屏地图 (MapContainer 100%)                          │
+│ ┌──────────┐                                         │
+│ │悬浮侧边栏 │   · 全部平台数据 markers                  │
+│ │3态宽度    │   · 热力图叠加                           │
+│ │          │   · hover infoWindow                     │
+│ │ 表单/结果 │                                         │
+│ └──────────┘                                         │
+│ [🍲16家美食 · 🏛️18项非遗 · 🎭8场民俗 · 🏨27家酒店]  │
+└──────────────────────────────────────────────────────┘
+```
+
+**侧边栏 3 态设计**:
+| 状态 | 宽度 | 触发 | 内容 |
+|------|------|------|------|
+| 收起 (collapsed) | 60px | 默认/鼠标离开 | 📌按钮 + 🚗👥🍲✨ 图标列 |
+| 展开-表单 (expanded) | 420px | hover/锁定 | 完整表单（出发地/天数/预算/人群/偏好/标题） |
+| 展开-结果 (wide) | 600px | 生成完成 | 小地图(280px) + TripCard + 保存按钮 |
+
+**数据加载**: `onMounted` 9 路并行 API 调用:
+- `foodApi.list` / `heritageApi.list` / `eventApi.list` / `hotelApi.list` / `dashboardApi.crowdGeo()`
+- `dashboardApi.weatherGeo()` × 4（汕头/潮州/揭阳/汕尾）
+- 天气数据前端补充城市坐标（`WEATHER_CITIES` 常量）
+
+**地图联动**:
+- ✅ 探索地图 → `platformDataToMapData(discoveryData)` → 全平台数据聚合
+- ✅ 结果地图 → `planToMapData(currentResultPlan)` → AI 路线 geo 数据
+- ✅ 方案切换 → `onPlanTabChange` → `activeResultPlanId` → `currentResultPlan` → 地图更新
+- ✅ 底部统计栏：实时显示各类型数据计数
+
+**移动端适配**:
+- ✅ ≤768px: 侧边栏变为底部固定栏 (60px → 55vh slide-up)
+- ✅ `mobilePanelOpen` 控制展开/收起
+- ✅ 底部 tab bar 显示 🚗👥🍲✨ 快捷入口
+
+**其他细节**:
+- ✅ `savePlan()` 调用 `tripApi.importPlan()`（P0 修复中已完成）
+- ✅ 离线 mock 数据兜底（`mockPlan()`）
+- ✅ 生成中 loading 文案轮播（4 条 thinking labels）
+- ✅ `crowdOptions` / `prefOptions` 完整选项配置
+
+### 3.5 前端 API 层补充 ✅
+
+为支持探索地图的并行数据加载，新增/完善了前端 API 模块：
+
+| 文件 | 操作 | 说明 |
+|------|------|------|
+| `frontend/src/api/hotel.js` | 新建 | `hotelApi.list()` / `hotelApi.detail()` |
+| `frontend/src/api/event.js` | 新建 | `eventApi.list()` / `eventApi.detail()` |
+| `frontend/src/api/dashboard.js` | 修改 | 新增 `crowdGeo()` / `weatherGeo()` |
+
+### 3.6 TripCard 地图联动 ✅
+
+- ✅ 新增 `planChange` emit（方案 Tab 切换时通知父组件更新地图）
+- ✅ `watch(activePlan, ...)` → `emit('planChange', plan)`
+
+### Phase 3 交付物总结
+
+| 文件 | 操作 | 行数 | 说明 |
+|------|------|------|------|
+| `frontend/src/utils/mapAdapter.js` | **新建** | 380 | 数据→地图 props 转换核心（15 个导出函数） |
+| `frontend/src/utils/loadAmap.js` | 修改 | 71 | 异步加载器 + isAMapConfigured() |
+| `frontend/src/components/common/MapContainer.vue` | 重写 | 504 | 从基础组件升级为完整地图组件（+200行） |
+| `frontend/src/views/trip/TripCreate.vue` | 重写 | 995 | 全屏地图+悬浮侧边栏重构（+700行） |
+| `frontend/src/views/trip/TripDetail.vue` | 修改 | 248 | 嵌入路线地图 + planFormat 兼容（+100行） |
+| `frontend/src/components/business/TripCard.vue` | 修改 | 424 | planChange 事件 + enrichment 渲染（+120行） |
+| `frontend/src/api/hotel.js` | **新建** | 8 | 酒店 API 封装 |
+| `frontend/src/api/event.js` | **新建** | 7 | 民俗活动 API 封装 |
+| `frontend/src/api/dashboard.js` | 修改 | 11 | 新增 crowdGeo/weatherGeo |
+| `frontend/src/api/index.js` | 修改 | — | 导出 hotelApi/eventApi/dashboardApi |
+| **总计** | | **~2700行** | **4 新建 + 6 修改** |
+
+### Phase 3 超出原计划的部分
+
+| 原计划 | 实际交付 | 说明 |
+|--------|---------|------|
+| 3.1 MapContainer 完善 | ✅ 超额完成 | 新增缩放渐进展示/hover InfoWindow/热力图/图例/暴露API |
+| 3.2 TripDetail 嵌入地图 | ✅ 完成 | 含条件渲染 + TripCard 联动 |
+| 3.3 TripCreate 嵌入地图 | ✅ 超额完成 | 全屏地图重构 + 侧边栏3态 + 探索地图 + 移动端 |
+| — | ✅ mapAdapter.js | 380行数据转换层，连接 AI 数据和地图组件 |
+| — | ✅ 平台探索地图 | 聚合全部数据源到一张地图（Phase 3.5） |
+| — | ✅ 前端 API 层 | hotel/event/dashboard API 封装 |
+| — | ✅ 移动端适配 | 底部 tab bar + slide-up panel |
 
 ---
 
-## Phase 4：P0 原有修复 ⏳
+## Phase 4：P0 修复 ✅ PARTIALLY COMPLETE (2026-07-09)
 
-> **依赖**: 无，可与 Phase 2 并行
-> **预计**: 4-6h
+> **状态**: 5 个核心缺陷已修复 / TripCreate SSE 流式化延期
+> **设计**: 详见 `C:\Users\Love\.claude\plans\txt-witty-cocke.md`
 
-### 4.1 TripCreate SSE 流式化
-- 新增 `POST /api/v1/trip/plan/stream` SSE 端点
-- TripCreate.vue 使用 useSSE() composable 替代 axios POST
-- 复用 trip_card 渐进式展示
+### 已修复的 5 个 P0 缺陷
 
-### 4.2 Chat 行程保存到数据库
-- `done` 事件中若 `intent === 'trip'`：弹出保存确认
-- 调用 `POST /api/v1/trip/save` 存入 DB（含 enrichment 数据）
-- 需登录
+| # | 缺陷 | 修复方案 | 状态 |
+|---|------|---------|------|
+| 1 | 聊天中"保存到我的行程"按钮只弹 toast，不调 API | ChatWidget: `handleSaveTrip()`/`handleSaveTripText()` 改为调用 `tripApi.importPlan()` | ✅ |
+| 2 | 富化数据到达前端但不渲染 | ChatWidget/TripCard/CustomerService 三处新增 enrichment 渲染 | ✅ |
+| 3 | 后端缺少"导入预生成plan"的API | 新增 `POST /trip/plan/import` 端点 + `TripPlanImport` schema | ✅ |
+| 4 | TripDetail 使用旧格式 `days[].spots[]`，AI 输出 `plans[].days[].activities[]` | `planFormat` computed 检测格式 + 复用 TripCard 组件 | ✅ |
+| 5 | TripCard 组件不展示 enrichment | 新增完整 enrichment 渲染区块（天气/美食/非遗/酒店/人流 chips） | ✅ |
 
-### 4.3 TripDetail 兼容新格式
-- 检测 `plan_content.plans` → 使用 TripCard 渲染
-- 兼容旧格式
-- 补充行程状态标签
+### P0 修复涉及文件
+
+| 文件 | 操作 | 说明 |
+|------|------|------|
+| `backend/schemas/trip.py` | 修改 | 新增 `TripPlanImport` schema + `preferences: Any` 修复 |
+| `backend/routers/trip.py` | 修改 | 新增 `POST /trip/plan/import` 端点 + `db.refresh()` 修复懒加载 |
+| `frontend/src/stores/chat.js` | 修改 | `addMessage()` 返回 msg id |
+| `frontend/src/api/trip.js` | 修改 | 新增 `importPlan()` 方法 |
+| `frontend/src/components/business/ChatWidget.vue` | 修改 (~120行) | 修复保存逻辑 + `savedTripPlans` ref + `formatTripPlansAsText()` 渲染 enrichment HTML + CSS |
+| `frontend/src/components/business/TripCard.vue` | 修改 (~60行) | 新增 enrichment 渲染区块（weather/foods/heritages/hotels/crowd chips） |
+| `frontend/src/views/CustomerService.vue` | 修改 (~30行) | trip-card 模板新增 enrichment 统计 badge |
+| `frontend/src/views/trip/TripDetail.vue` | 修改 (~40行) | 导入 TripCard + `planFormat` computed 兼容两种格式 |
+| `frontend/src/views/trip/TripCreate.vue` | 修改 (~20行) | `savePlan()` 改为调用 `tripApi.importPlan()` |
+
+### 后端验证结果
+
+```json
+// POST /trip/plan/import → 200 ✅
+{"code":0,"message":"success","data":{"id":5,"title":"P0测试行程","status":"generated",
+ "plan_content":{"plans":[...],"enrichment":{"weather":[...],"foods":[...],...}}}}
+
+// GET /trip/plans/5 → plans: 1, enrichment: True ✅
+```
+
+### 4.1 TripCreate SSE 流式化 ✅ COMPLETED (2026-07-09)
+
+> **状态**: 已完成。SSE 流式行程规划全面接入，含并行生成、渐进式 enrichment、自动重连。
+> **依赖**: Phase 2 (generate_trip_plans_stream) ✅ 已满足
+
+#### 后端改动
+
+| 文件 | 操作 | 说明 |
+|------|------|------|
+| `backend/schemas/trip.py` | 修改 | 新增 `TripPlanStreamRequest` schema |
+| `backend/routers/trip.py` | 修改 | `POST /trip/plan/stream` SSE 端点 (已有) |
+| `backend/ai/trip_agent.py` | 修改 | `generate_trip_plans_stream()`: 并行生成 + 渐进式 enrichment + 自动重试 |
+| `backend/config.py` | 修改 | `PARALLEL_PLAN_GENERATION` + `MAX_CONCURRENT_PLANS` + `PLAN_MAX_RETRIES` |
+
+#### 前端改动
+
+| 文件 | 操作 | 说明 |
+|------|------|------|
+| `frontend/src/composables/useSSE.js` | 重构 | `streamFetch()` 通用方法 + `streamTripPlan()` + SSE 重连 (max 3 retries) |
+| `frontend/src/views/trip/TripCreate.vue` | 修改 | SSE 流式替代 axios POST，planResult computed，渐进式渲染 |
+
+#### SSE 事件流
+
+```
+POST /trip/plan/stream
+  → thinking (开场白)
+  → token × N (叙述文本流式)
+  → thinking (方案X已生成)
+  → trip_card (基础版 — 立即显示)
+  → [enrichment 8s 超时]
+  → trip_card (富化版 — 更新已有 plan)
+  → route_weather / route_foods / route_heritages / route_hotels / route_crowd
+  → (重复 方案B, 方案C — asyncio.as_completed 并行)
+  → done
+```
+
+#### 修复的 4 个 UX Bug (2026-07-09 晚间)
+
+| # | 问题 | 根因 | 修复 |
+|---|------|------|------|
+| 1 | 鼠标离开页面后结果空白 | 侧边栏展开依赖 hover，hasResult 时未自动展开 | 展开条件加 `|| hasResult`；生成时自动 sidebarLocked |
+| 2 | 有方案却提示"AI 未能生成" | v-if/v-else-if 链被 refine 面板打断，错误文案与 TripCard 同时渲染 | refine 面板移入 template 内部，修复条件链 |
+| 3 | 方案 Tab 从 C→A 乱序 | asyncio.as_completed 返回顺序不确定 | planResult computed 按 plan_id 排序 (A→B→C) |
+| 4 | 方案要等 enrichment 才显示 | _enrich_and_yield 先 enrich 再发 trip_card | 改为先发 trip_card (基础版) → 再 enrich → 再发 trip_card (富化版)；前端同名 plan_id 走更新 |
+| 5 | 侧边栏输入时自动收回 | 侧边栏纯 hover 控制，输入框获焦时鼠标移出即折叠 | 新增 sidebarFocused ref + @focusin/@focusout 保护 |
 
 ---
 
-## Phase 5：进阶功能（后续迭代）⏳
+## Phase 5：进阶功能 ✅ 5.1~5.6c COMPLETED | 5.6d LangGraph ⏳
 
-按用户价值/成本比排序：
+> **实施日期**: 2026-07-09
+> **总计**: 7/8 子任务已完成，LangGraph 多 Agent 作为 Phase 6 独立阶段
 
-| 优先级 | 功能 | 难度 | 预计 |
-|--------|------|------|------|
-| 1 | 5.3 交互式调整（Refinement） | 中 | 3h |
-| 2 | 5.1 高德实时交通 API | 中 | 2h |
-| 3 | 5.5 会话持久化 | 中 | 2h |
-| 4 | 5.4 Prompt 模板统一 | 低 | 1.5h |
-| 5 | 5.2 并行生成方案 | 高 | 3h |
-| 6 | 5.6 降级方案/行程导出/SSE重连 | 低-中 | 1-2h each |
-| 7 | 5.6 LangGraph 多 Agent | 高 | 8h+ |
+### 5.1 高德实时交通 ✅ COMPLETED
+
+| 文件 | 操作 | 说明 |
+|------|------|------|
+| `frontend/src/components/common/MapContainer.vue` | 修改 (~30行) | `AMap.TileLayer.Traffic` 图层 + `showTraffic` prop，3分钟自动刷新 |
+| `frontend/src/views/trip/TripDetail.vue` | 修改 | 路线地图开启 `showTraffic` |
+
+### 5.2 并行生成方案 ✅ COMPLETED
+
+| 文件 | 操作 | 说明 |
+|------|------|------|
+| `backend/ai/trip_agent.py` | 修改 (~50行) | `asyncio.as_completed` 并行生成 A/B/C 方案 + 自动重试1次 + plan_failed SSE 事件 |
+| `backend/config.py` | 修改 | `PARALLEL_PLAN_GENERATION=true` + `MAX_CONCURRENT_PLANS=3` + `PLAN_MAX_RETRIES=1` |
+| `frontend/src/composables/useSSE.js` | 修改 | `onPlanFailed` callback |
+| `frontend/src/views/trip/TripCreate.vue` | 修改 | 迟到方案 toast + plan_failed 降级处理 |
+
+### 5.3 交互式调整 Refinement ✅ COMPLETED
+
+| 文件 | 操作 | 说明 |
+|------|------|------|
+| `backend/ai/refine_agent.py` | **新建** (~150行) | Refinement 核心 agent，含 REFINE_PROMPT |
+| `backend/ai/prompts/refine.py` | **新建** | REFINE_PROMPT 模板 |
+| `backend/routers/trip.py` | 修改 | `POST /trip/plan/refine` SSE 端点 |
+| `backend/schemas/trip.py` | 修改 | `TripPlanRefineRequest` schema |
+| `frontend/src/views/trip/TripCreate.vue` | 修改 (~120行) | Refinement 面板 + 快捷按钮 + 预填文本 + 撤销/确认替换 |
+| `frontend/src/components/business/TripCard.vue` | 修改 | "调整"按钮 emit |
+
+**交互方式**: 侧边栏内嵌 TripCard 下方展开 / 快捷按钮预填文本到输入框 / 保留上一版本可撤销
+
+### 5.4 Prompt 模板统一 ✅ COMPLETED
+
+| 文件 | 操作 | 说明 |
+|------|------|------|
+| `backend/ai/prompts/__init__.py` | 修改 | 更新导出 (trip/chat/recommend/intent/refine) |
+| `backend/ai/prompts/trip.py` | 重写 | PLAN_PROMPT + NARRATOR_PROMPT + PLAN_THEMES |
+| `backend/ai/prompts/chat.py` | 修改 | cs_agent SYSTEM_PROMPT (潮小文 persona) |
+| `backend/ai/prompts/recommend.py` | 修改 | food_recommend RECOMMEND_PROMPT |
+| `backend/ai/prompts/intent.py` | **新建** | ROUTER_PROMPT + INTENT_SCHEMA |
+| `backend/ai/prompts/utils.py` | **新建** | clean_json + repair_json + sse_event 去重 |
+| `backend/ai/trip_agent.py` | 修改 | 本地 prompt → 从 prompts 导入 |
+| `backend/ai/intent_router.py` | 修改 | 同上 |
+| `backend/ai/cs_agent.py` | 修改 | 同上 |
+| `backend/ai/food_recommend.py` | 修改 | 同上 |
+| `backend/ai/agent_dispatcher.py` | 修改 | sse_event → 从 prompts.utils 导入 |
+
+### 5.5 会话持久化 ✅ COMPLETED
+
+| 文件 | 操作 | 说明 |
+|------|------|------|
+| `backend/models/session.py` | **新建** | ChatSession ORM 模型 |
+| `data/init_db.sql` | 修改 | chat_sessions 表 DDL |
+| `backend/ai/intent_router.py` | 修改 (~40行) | `_sessions` dict → DB 读写 |
+| `backend/ai/cs_agent.py` | 修改 (~30行) | `_session_histories` → DBChatMessageHistory |
+| `backend/ai/agent_dispatcher.py` | 修改 | SSE 流结束后写 chat_messages |
+| `backend/main.py` | 修改 | startup 注册 cleanup_expired_sessions()，7天自动过期 |
+
+### 5.6a 降级方案优化 ✅ COMPLETED
+
+| 文件 | 操作 | 说明 |
+|------|------|------|
+| `backend/routers/trip.py` | 修改 | `_generate_plan` 动态模板（从 DB 读取真实数据拼成行程） |
+| `frontend/src/views/trip/TripCreate.vue` | 修改 | 降级标记 "⚠️ 离线演示版" + 提示文案 |
+
+### 5.6b 行程导出 ✅ COMPLETED
+
+| 文件 | 操作 | 说明 |
+|------|------|------|
+| `frontend/src/composables/useExport.js` | **新建** (~80行) | MapContainer.getCanvas() + canvas 拼接 TripCard DOM |
+| `frontend/src/components/common/MapContainer.vue` | 修改 | expose getMapCanvas() |
+| `frontend/src/components/business/TripCard.vue` | 修改 | "导出"按钮 emit |
+| `frontend/src/views/trip/TripCreate.vue` | 修改 | 调用 useExport + ref 绑定 |
+| `frontend/package.json` | 修改 | html2canvas 依赖 |
+
+### 5.6c SSE 重连 ✅ COMPLETED
+
+| 文件 | 操作 | 说明 |
+|------|------|------|
+| `frontend/src/composables/useSSE.js` | 修改 (~20行) | `streamTripPlan` 内重连循环 (max 3 retries, backoff 1s/3s) |
+
+### 5.6d LangGraph 多 Agent ⏳ → Phase 6
+
+> **预计**: 8h+ | **状态**: 骨架已就绪 (create_trip_graph / TripState)，3 个专业 Agent 待实施
+> **架构**: Orchestrator → Food Agent / Route Agent / Hotel Agent → Enrichment → 合并
+
+---
+
+## Phase 7：地图路线可视化 — 三方案路线 + 拥堵分段着色 ✅ COMPLETED (2026-07-10)
+
+> **依赖**: Phase 6 (LangGraph 多 Agent + route_geo 数据) ✅ 全部满足
+> **预计**: 4-6h / **实际**: 已完成
+> **关键设计**: 8 项用户决策双向确认，高德自带功能最大化复用，手写拥堵分段着色
+
+### 核心需求
+
+将 TripCreate 地图上的**直线连线**替换为**高德真实驾车路线**：
+1. 三个方案以**三种不同颜色**在地图上展示
+2. 拥堵路段按程度**分段着色**（黑/红/黄）
+3. 用户点击方案 → 选中高亮 + 其他半透明，再次点击恢复
+4. 全屏地图 + 侧边栏小地图**同时显示 3 条路线**
+
+### 高德自带功能复用评估
+
+| 功能 | 高德自带？ | 使用方式 |
+|------|-----------|---------|
+| 驾车路线规划 (含避堵) | ✅ `AMap.Driving` | policy=0 (最快捷，自动考虑实时交通) |
+| 实时交通图层 (全局) | ✅ `AMap.TileLayer.Traffic` | 已有 `showTraffic` prop，3 分钟自动刷新 |
+| 路段级拥堵数据 (TMC) | ✅ `extensions: 'all'` → `tmcs[]` | 解析 `status`: 畅通/缓行/拥堵/严重拥堵/未知 |
+| 多路线不同颜色 | ❌ 无内置 | 手写 `AMap.Polyline` + 颜色数组 |
+| 单条路线按拥堵分段着色 | ❌ 无内置 | 解析 TMC 数据 → 按距离占比切片 path → 分段 Polyline |
+
+**结论**：核心路线计算用高德自带，颜色渲染需手写。
+
+### 8 项用户决策
+
+| # | 决策点 | 结论 |
+|---|--------|------|
+| 1 | 展示时机 | **逐方案增量** — 方案 A 生成完立刻画 A，B/C 同理 |
+| 2 | 点击交互 | **选中高亮 + 其他半透明** — 选中 strokeWeight:6/opacity:0.9，未选中 2/0.25 |
+| 3 | 展示位置 | **全屏地图 + 侧边栏小地图** 都显示 3 条路线 |
+| 4 | 路线计算 | **AMap.Driving** 一次性传入所有 waypoints |
+| 5 | 图例交互 | **点击图例 = 点击 Tab** — 双向联动 |
+| 6 | 拥堵实现 | **一步到位** — 基线路线 + TMC 分段着色同时实现 |
+| 7 | 路况图层 | **两者叠加** — TileLayer.Traffic 全局路况 + 路线分段着色 |
+| 8 | 小地图 | 小地图也画 3 条路线，同步高亮，**不显示路线图例**（280px 空间有限） |
+
+### 颜色方案
+
+**方案基线色（不堵车时）**:
+| 方案 | 颜色 | 色值 |
+|------|------|------|
+| A (美食) | 活力绿 | `#28C76F` |
+| B (文化) | 琥珀橙 | `#FF9F43` |
+| C (综合) | 科技蓝 | `#0091FF` |
+
+**拥堵路段覆盖色**:
+| 拥堵状态 | TMC status | 线段颜色 |
+|---------|-----------|---------|
+| 畅通 | `畅通` | 沿用方案基线色 |
+| 缓行 | `缓行` | `#FFD700` (黄色) |
+| 拥堵 | `拥堵` | `#FF4444` (红色) |
+| 严重拥堵 | `严重拥堵` | `#1A1A1A` (黑色) |
+| 未知 | `未知` | `#AAAAAA` (灰色) |
+
+**高亮/半透明状态**:
+| 状态 | strokeWeight | strokeOpacity |
+|------|-------------|---------------|
+| 默认 (无选中) | 4 | 0.7 |
+| 选中高亮 | 6 | 0.9 |
+| 未选中半透明 | 2 | 0.25 |
+
+### 实施步骤
+
+#### Step 1: 新建 `frontend/src/composables/useRouteDriving.js` (~300行)
+
+核心 composable，封装所有 AMap.Driving 调用和 TMC 解析。
+
+**模块级单例设计**:
+- `_AMapInstance` + `_drivingPluginReady` — AMap 实例和 Driving 插件全局共享
+- `_ensureAMapDriving()` — 异步加载 AMap + Driving 插件，幂等调用
+- 每个 composable 实例独立持有 `driving` 实例和 `planRoutes` 状态
+
+**核心方法**:
+- `addPlanRoute(planId, waypoints)` — 逐方案增量添加路线
+  1. 调用 `AMap.Driving.search(origin, destination, { waypoints, extensions: 'all' })`
+  2. 解析 `result.routes[0].steps[]`，为每个 step 加载 TMC 数据（优先直接读取 `step.tmcs`，否则 `step.loadDetail()`）
+  3. 按 `tmc.distance / step.distance * path.length` 计算分割点索引
+  4. 生成分段 Polyline，每段独立 color + strokeWeight
+  5. 清理旧路线（方案更新场景），添加到地图
+  6. `map.setFitView()` 自适应视野
+- `highlightPlan(planId)` — 选中高亮，其他半透明（Toggle: 再次点击取消）
+- `resetHighlight()` — 恢复所有路线默认样式
+- `clearAll()` — 移除所有路线 Polyline
+
+**TMC 路径切割算法**:
+```
+step.distance (总距离) → tmc[0].distance / step.distance = ratio
+→ ratio × step.path.length = 分割点索引
+→ 按索引切片 path 坐标数组
+→ 每段独立 AMap.Polyline，颜色由 tmc.status 决定
+→ 末段剩余坐标用基线色补齐
+```
+
+**降级策略**: Driving API 失败时自动绘制虚线直线（`strokeStyle: 'dashed'`）+ 方向箭头
+
+**响应式状态**: `planRoutes`, `highlightedPlanId`, `loading`, `hasCongestion` (computed)
+
+#### Step 2: 增强 `frontend/src/components/common/MapContainer.vue` (+60行)
+
+**新增 Props**:
+| Prop | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `planRouteLegend` | Array | `[]` | `[{planId, color, label}]` 路线方案图例数据 |
+| `highlightedPlanId` | String | `null` | 当前高亮的方案 ID |
+| `showRouteLegend` | Boolean | `false` | 是否显示路线方案图例 |
+| `showCongestionLegend` | Boolean | `false` | 是否显示拥堵图例 |
+
+**新增 Emit**: `plan-legend-click(planId)` — 图例点击时通知父组件
+
+**新增 UI 元素**:
+- **路线方案图例** (`.map-route-legend`): 左下角，位于 marker 图例上方，每个方案一行色条+名称，选中态高亮背景
+- **拥堵图例** (`.map-congestion-legend`): 右下角，缓行(黄)/拥堵(红)/严重(黑) 三色条
+- CSS: 圆角卡片、半透明背景、hover 交互
+
+#### Step 3: 修改 `frontend/src/views/trip/TripCreate.vue` (~60行)
+
+**数据流改造（逐方案增量）**:
+```
+SSE trip_card (enriched, 含 route_geo.waypoints)
+  → extractPlanWaypoints(plan)
+  → discoveryDriving.addPlanRoute(planId, waypoints)
+  → resultDriving.addPlanRoute(planId, waypoints)
+```
+
+**新增**:
+- `discoveryMapRef` — 全屏地图 ref
+- `discoveryDriving` / `resultDriving` — 两个 useRouteDriving 实例
+- `routeLegend` computed — 从 streamPlans 提取图例数据
+- `onLegendClick(planId)` — 图例点击 → 更新 activeResultPlanId → TripCard Tab 联动
+
+**修改**:
+- `onTripCard` callback — 检测 `route_geo.waypoints`，立即调用 `addPlanRoute`
+- `onPlanTabChange` — 同步调用 `highlightPlan` 在两份地图上
+- `generatePlan` / `regeneratePlan` / `resetForm` — 调用 `clearAll()` 清理路线
+
+**模板变更**:
+- 全屏 MapContainer: 新增 `ref="discoveryMapRef"` + `showRouteLegend` + `planRouteLegend` + `highlightedPlanId` + `showCongestionLegend` + `@plan-legend-click`
+- 侧边栏 MapContainer: 新增大面积 props（`showRouteLegend="false"` 避免遮挡）
+- TripCard: 新增 `:activePlanId="activeResultPlanId"` 支持地图→卡片反向联动
+
+#### Step 4: 扩展 `frontend/src/utils/mapAdapter.js` (+25行)
+
+**新增函数**: `extractPlanWaypoints(plan)`
+- 优先从 `plan.route_geo.waypoints` 提取（后端已整理顺序和坐标）
+- Fallback: 从 `plan.days[].activities[]` 按时间排列提取有坐标的 activity
+- 返回 `[{lng, lat, name}, ...]` 格式（AMap 原生坐标顺序）
+
+#### Step 5: 修改 `frontend/src/components/business/TripCard.vue` (+10行)
+
+**新增 Prop**: `activePlanId` — 外部控制选中的方案 Tab（地图图例 → 卡片 Tab 反向同步）
+- `watch(() => props.activePlanId, ...)` — 外部变化时更新内部 `activePlan`
+
+### 架构图
+
+```
+SSE 事件流 (逐方案增量)
+     │
+     ├── 方案A enriched trip_card → extractPlanWaypoints → addPlanRoute('A', waypoints)
+     │     └── AMap.Driving → TMC 解析 → 分段 Polyline (绿色) → 两张地图
+     ├── 方案B enriched trip_card → extractPlanWaypoints → addPlanRoute('B', waypoints)
+     │     └── AMap.Driving → TMC 解析 → 分段 Polyline (橙色) → 两张地图
+     └── 方案C enriched trip_card → extractPlanWaypoints → addPlanRoute('C', waypoints)
+           └── AMap.Driving → TMC 解析 → 分段 Polyline (蓝色) → 两张地图
+
+用户交互:
+  点击 TripCard Tab   → onPlanTabChange → discoveryDriving.highlightPlan() + resultDriving.highlightPlan()
+  点击地图路线图例    → onLegendClick   → activeResultPlanId → TripCard Tab 同步
+  再次点击同一方案    → resetHighlight() → 所有路线恢复默认样式 (weight:4, opacity:0.7)
+```
+
+### Phase 7 交付物总结
+
+| 文件 | 操作 | 行数 | 说明 |
+|------|------|------|------|
+| `frontend/src/composables/useRouteDriving.js` | **新建** | ~300 | AMap.Driving 封装 + TMC 分段着色 + 路线高亮控制 |
+| `frontend/src/components/common/MapContainer.vue` | 修改 | +60 | 新增 4 props + 路线图例 UI + 拥堵图例 UI + legend-click 事件 |
+| `frontend/src/views/trip/TripCreate.vue` | 修改 | +60 | SSE→路线连接 + 双地图驱动 + Tab↔图例双向联动 |
+| `frontend/src/utils/mapAdapter.js` | 修改 | +25 | extractPlanWaypoints() 途经点提取 |
+| `frontend/src/components/business/TripCard.vue` | 修改 | +10 | activePlanId prop 外部 Tab 控制 |
+| **Phase 7 总计** | | **~455行** | **1 新建 + 4 修改** |
+
+### 验证结果
+
+```
+后端 SSE 流测试:
+  trip_card #1-#5  方案A 增量构建 (框架→路线→美食→酒店→合并)
+  trip_card #6     方案A ROUTE_GEO! waypoints=6 ✅
+  trip_card #7-#11 方案B 增量构建
+  trip_card #12    方案B ROUTE_GEO! waypoints=8 ✅
+  trip_card #13-#17 方案C 增量构建
+  trip_card #18    方案C ROUTE_GEO! waypoints=8 ✅
+  DONE event ✅
+
+前端编译: npx vite build --mode development → ✓ built in 7.53s, 零错误 ✅
+```
 
 ---
 
@@ -270,24 +770,59 @@ Phase 1: 数据基础层 ✅ COMPLETED
   ├──────────────────────────────────────┐
   │                                      │
   v                                      v
-Phase 2: AI 路线升级 📋                Phase 4: P0 修复 ⏳
-  │   [依赖 Phase 1 全部满足]             [可并行开发]
-  │   ├── Step 1: route_enricher.py       ├── 4.1 TripCreate SSE
-  │   ├── Step 2: trip_agent.py           ├── 4.2 Chat 保存
-  │   ├── Step 3: intent_router.py        └── 4.3 TripDetail 兼容
-  │   ├── Step 4: agent_dispatcher.py
-  │   └── Step 5: 前端 SSE 事件
+Phase 2: AI 路线升级 ✅ COMPLETED    P0 修复 ✅ COMPLETED
+  │   [全部 8 个文件已实施]              [6/6 done]
+  │   ├── route_enricher.py ✅            ├── 4.1 TripCreate SSE ✅
+  │   ├── trip_agent.py ✅               ├── 4.2 Chat 保存 ✅
+  │   ├── intent_router.py ✅            ├── 4.3 TripDetail 兼容 ✅
+  │   ├── agent_dispatcher.py ✅         ├── TripCard enrichment ✅
+  │   ├── config.py ✅                   ├── CustomerService badge ✅
+  │   └── 前端 SSE 事件 ✅               └── POST /trip/plan/import ✅
   │
   v
-Phase 3: 地图可视化 ⏳
-  │   [依赖 Phase 2]
-  │   ├── 3.1 MapContainer 完善
-  │   ├── 3.2 TripDetail 嵌入
-  │   └── 3.3 TripCreate 嵌入
+Phase 3: 地图可视化 ✅ COMPLETED
+  │   [依赖 Phase 2 ✅ 全部满足]
+  │   ├── 3.1 MapContainer 组件完善 ✅ (504行, 8项核心能力 + showTraffic)
+  │   ├── 3.2 mapAdapter 数据转换层 ✅ (380行, 15个导出函数)
+  │   ├── 3.3 TripDetail 嵌入地图 ✅ (条件渲染 + planFormat 兼容)
+  │   ├── 3.4 TripCreate 全屏地图重构 ✅ (995行, 侧边栏3态+探索地图)
+  │   ├── 3.5 前端 API 补充 ✅ (hotel/event/dashboard)
+  │   └── 3.6 TripCard 地图联动 ✅ (planChange 事件)
   │
   v
-Phase 5: 进阶功能 ⏳
-      [按优先级: 5.3 → 5.1 → 5.5 → 5.4 → 5.2 → 5.6]
+Phase 4: P0 修复 + SSE 流式化 ✅ COMPLETED
+  │   ├── 4.1 TripCreate SSE 流式化 ✅
+  │   ├── 4.2 Chat 行程保存 ✅
+  │   ├── 4.3 TripDetail 格式兼容 ✅
+  │   ├── 4.4 TripCard enrichment 渲染 ✅
+  │   ├── 4.5 CustomerService enrichment badge ✅
+  │   └── 4.6 POST /trip/plan/import ✅
+  │
+  v
+Phase 5: 进阶功能 ✅ ALL COMPLETED (except 5.6d)
+  │   ├── 5.1 高德实时交通 ✅ (TileLayer.Traffic + showTraffic prop)
+  │   ├── 5.2 并行生成方案 ✅ (asyncio.as_completed + auto-retry + plan_failed)
+  │   ├── 5.3 交互式调整 ✅ (refine_agent.py + refine panel + 撤销)
+  │   ├── 5.4 Prompt 模板统一 ✅ (prompts/ 复活 + 工具函数去重)
+  │   ├── 5.5 会话持久化 ✅ (chat_sessions + DB history + 7天清理)
+  │   ├── 5.6a 降级方案优化 ✅ (动态模板 + 离线标记)
+  │   ├── 5.6b 行程导出 ✅ (useExport.js + getCanvas 拼接)
+  │   ├── 5.6c SSE 重连 ✅ (max 3 retries, 1s/3s backoff)
+  │   └── 5.6d LangGraph 多 Agent ⏳ → Phase 6
+  │
+  v
+Phase 6: LangGraph 多 Agent 架构 ✅ COMPLETED (2026-07-10)
+      [架构: orchestrator_plan → route_agent → food_agent → hotel_agent → orchestrator_merge]
+      [14 个任务全部完成，~1150 行新增/修改，4 新建 + 3 重写 + 4 修改]
+      [模型三层降级链: glm → deepseek → 千问]
+      [6 个 LangChain Tool: 3 food + 3 hotel]
+  │
+  v
+Phase 7: 地图路线可视化 ✅ COMPLETED (2026-07-10)
+      [AMap.Driving 真实道路路线 + TMC 拥堵分段着色]
+      [3 条路线不同颜色: 绿/橙/蓝，拥堵段: 黄/红/黑]
+      [1 新建 + 4 修改，~455 行代码]
+      [方案 Tab ↔ 地图图例双向联动 + 双地图同步高亮]
 ```
 
 ---
@@ -314,17 +849,86 @@ Phase 5: 进阶功能 ⏳
 | `data/seed_*.sql` | 新建（3 个 seed 文件） | ✅ |
 | `backend/run_seed.py` | 新建（一键 seed） | ✅ |
 
-### 待实施（Phase 2-5）
-| 文件 | 操作 | Phase |
-|------|------|-------|
-| `backend/ai/route_enricher.py` | **新建** | P2 |
-| `backend/ai/trip_agent.py` | 修改（集成 enricher） | P2 |
-| `backend/ai/intent_router.py` | 修改（interest_hints） | P2 |
-| `backend/ai/agent_dispatcher.py` | 修改（透传） | P2 |
-| `backend/config.py` | 修改（feature flag） | P2 |
-| `frontend/src/composables/useSSE.js` | 修改（新事件类型） | P2 |
-| `frontend/src/views/CustomerService.vue` | 修改（新事件处理） | P2 |
-| `frontend/src/views/trip/TripDetail.vue` | 修改（嵌入地图） | P3 |
-| `frontend/src/views/trip/TripCreate.vue` | 修改（SSE + 地图） | P3-P4 |
-| `frontend/src/components/business/ChatWidget.vue` | 修改（保存 + enrichment） | P2-P4 |
-| `backend/routers/trip.py` | 修改（SSE 端点 + save） | P4 |
+### 已完成（Phase 6: LangGraph 多 Agent）
+
+| 文件 | 操作 | 行数 | 说明 |
+|------|------|------|------|
+| `backend/config.py` | 修改 | +6 | QWEN_API_KEY + MODEL_CHAIN_HIGH/LOW 配置 |
+| `backend/ai/model_selector.py` | **新建** | ~100 | 三层降级链 ModelSelector |
+| `backend/ai/llm.py` | 修改 | +40 | reasoning_level 参数 + qwen provider |
+| `backend/ai/agent_tools.py` | **新建** | ~240 | 6 个 LangChain Tool (3 food + 3 hotel) |
+| `backend/ai/trip_graph.py` | 重写 | ~100 | TripState TypedDict + 5 节点 StateGraph |
+| `backend/ai/agents/__init__.py` | **新建** | 10 | 导出所有 Agent 节点 |
+| `backend/ai/agents/orchestrator.py` | **新建** | ~210 | orchestrator_plan + orchestrator_merge 节点 |
+| `backend/ai/agents/route_agent.py` | **新建** | ~170 | route_agent 节点 + prompt |
+| `backend/ai/agents/food_agent.py` | **新建** | ~150 | food_agent 节点 + 3 food tools |
+| `backend/ai/agents/hotel_agent.py` | **新建** | ~140 | hotel_agent 节点 + 3 hotel tools |
+| `backend/ai/trip_agent.py` | 重写 | ~260 | SSE 外循环 + graph.astream 增量推送 |
+| `backend/ai/route_enricher.py` | 修改 | -30 | 移除 food/hotel 查询，保留天气/非遗/人流/geo |
+| **Phase 6 总计** | | **~1150行** | **4 新建 + 3 重写 + 4 修改** |
+
+### 已完成（Phase 4 + 5, 未在之前列表中）
+
+| 文件 | 操作 | 说明 |
+|------|------|------|
+| `backend/schemas/trip.py` | 修改 | TripPlanStreamRequest + TripPlanRefineRequest |
+| `backend/ai/refine_agent.py` | **新建** | Refinement 核心 agent |
+| `backend/ai/prompts/refine.py` | **新建** | REFINE_PROMPT 模板 |
+| `backend/ai/prompts/intent.py` | **新建** | ROUTER_PROMPT + INTENT_SCHEMA |
+| `backend/ai/prompts/utils.py` | **新建** | clean_json + repair_json + sse_event |
+| `backend/models/session.py` | **新建** | ChatSession ORM 模型 |
+| `backend/ai/prompts/__init__.py` | 修改 | 更新导出列表 |
+| `backend/ai/prompts/trip.py` | 重写 | 替换为完整 PLAN_PROMPT + NARRATOR_PROMPT |
+| `backend/ai/prompts/chat.py` | 修改 | cs_agent 实际 SYSTEM_PROMPT |
+| `backend/ai/prompts/recommend.py` | 修改 | food_recommend 实际 prompt |
+| `backend/ai/cs_agent.py` | 修改 | _session_histories → DBChatMessageHistory |
+| `backend/ai/food_recommend.py` | 修改 | prompt 从 prompts 模块导入 |
+| `backend/main.py` | 修改 | startup cleanup_expired_sessions() 注册 |
+| `data/init_db.sql` | 修改 | chat_sessions 表 DDL |
+| `frontend/src/composables/useExport.js` | **新建** | 行程导出图片/文本 |
+| `frontend/package.json` | 修改 | html2canvas 依赖 |
+
+### 已完成（Phase 2 + P0 修复，未在 Phase 1 列表中）
+| 文件 | 操作 | 说明 |
+|------|------|------|
+| `backend/ai/route_enricher.py` | **新建** | Route Enricher 核心模块 |
+| `backend/ai/trip_agent.py` | 修改 | 集成 enricher + SSE 富化事件 |
+| `backend/ai/intent_router.py` | 修改 | `interest_hints` 兴趣挖掘 |
+| `backend/ai/agent_dispatcher.py` | 修改 | 透传 interest_hints |
+| `backend/config.py` | 修改 | `ENABLE_ROUTE_ENRICHER` feature flag |
+| `backend/schemas/trip.py` | 修改 | `TripPlanImport` schema + `preferences` 修复 |
+| `backend/routers/trip.py` | 修改 | `POST /trip/plan/import` 端点 |
+| `frontend/src/composables/useSSE.js` | 修改 | 5 个 route enrichment 事件类型 |
+| `frontend/src/views/CustomerService.vue` | 修改 | SSE enrichment case + enrichment badge |
+| `frontend/src/views/trip/TripDetail.vue` | 修改 | `planFormat` computed + TripCard 复用 |
+| `frontend/src/views/trip/TripCreate.vue` | 修改 | `savePlan()` → `tripApi.importPlan()` (P0) → 全屏地图重构 (P3) |
+| `frontend/src/components/business/ChatWidget.vue` | 修改 | 保存逻辑 + enrichment HTML 渲染 |
+| `frontend/src/components/business/TripCard.vue` | 修改 | enrichment 渲染区块 + planChange 地图联动 |
+| `frontend/src/api/trip.js` | 修改 | `importPlan()` 方法 |
+| `frontend/src/stores/chat.js` | 修改 | `addMessage()` 返回 msg id |
+
+### 已完成（Phase 3 地图可视化，新增/重构文件）
+| 文件 | 操作 | 行数 | 说明 |
+|------|------|------|------|
+| `frontend/src/utils/mapAdapter.js` | **新建** | 380 | 数据→地图 props 转换核心（15 导出函数） |
+| `frontend/src/utils/loadAmap.js` | 修改 | 71 | 高德 JSAPI 异步加载器 + isAMapConfigured |
+| `frontend/src/components/common/MapContainer.vue` | 重写 | 504 | 多类别marker/路线/信息窗/热力图/图例/DayTabs/缩放过滤 |
+| `frontend/src/views/trip/TripCreate.vue` | 重写 | 995 | 全屏地图+悬浮侧边栏3态+探索地图+移动端适配 |
+| `frontend/src/views/trip/TripDetail.vue` | 修改 | 248 | 嵌入路线地图 + planToMapData + TripCard联动 |
+| `frontend/src/components/business/TripCard.vue` | 修改 | 424 | planChange emit（方案切换→地图联动） |
+| `frontend/src/api/hotel.js` | **新建** | 8 | 酒店 API 封装 |
+| `frontend/src/api/event.js` | **新建** | 7 | 民俗活动 API 封装 |
+| `frontend/src/api/dashboard.js` | 修改 | 11 | crowdGeo / weatherGeo 端点 |
+| `frontend/src/api/index.js` | 修改 | — | 导出 hotelApi / eventApi / dashboardApi |
+| **Phase 3 总计** | | **~2700行** | **4 新建 + 6 修改** |
+
+### 已完成（Phase 7: 地图路线可视化）
+
+| 文件 | 操作 | 行数 | 说明 |
+|------|------|------|------|
+| `frontend/src/composables/useRouteDriving.js` | **新建** | ~300 | AMap.Driving 封装 + TMC 拥堵分段着色 + 路线高亮控制 |
+| `frontend/src/components/common/MapContainer.vue` | 修改 | +60 | 4 新 props + 路线图例 UI + 拥堵图例 UI + legend-click 事件 |
+| `frontend/src/views/trip/TripCreate.vue` | 修改 | +60 | 双地图 useRouteDriving + SSE→路线增量 + Tab↔图例联动 |
+| `frontend/src/utils/mapAdapter.js` | 修改 | +25 | extractPlanWaypoints() 途经点坐标提取 |
+| `frontend/src/components/business/TripCard.vue` | 修改 | +10 | activePlanId prop 外部 Tab 控制 |
+| **Phase 7 总计** | | **~455行** | **1 新建 + 4 修改** |

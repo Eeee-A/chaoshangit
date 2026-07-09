@@ -143,6 +143,21 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     INDEX idx_chat_user_session (user_id, session_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- AI 会话状态（Phase 5.5：持久化 intent_router + cs_agent 会话）
+CREATE TABLE IF NOT EXISTS chat_sessions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    session_id VARCHAR(64) NOT NULL UNIQUE,
+    user_id INT DEFAULT NULL,
+    title VARCHAR(200) DEFAULT '新对话',
+    intent_state JSON DEFAULT NULL COMMENT '{intent, collected_params, turn, interest_hints, recent_exchanges}',
+    status ENUM('active','closed') DEFAULT 'active',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_session_id (session_id),
+    INDEX idx_user_updated (user_id, updated_at),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- 行程计划
 CREATE TABLE IF NOT EXISTS trip_plans (
     id INT AUTO_INCREMENT PRIMARY KEY,

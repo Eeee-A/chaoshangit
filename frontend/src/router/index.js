@@ -42,7 +42,7 @@ const routes = [
     path: '/trip/create',
     name: 'TripCreate',
     component: () => import('@/views/trip/TripCreate.vue'),
-    meta: { title: '创建行程', requiresAuth: true },
+    meta: { title: '创建行程', requiresAuth: true, fullMap: true },
   },
   {
     path: '/trip/:id',

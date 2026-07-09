@@ -45,6 +45,42 @@
         <span>{{ item.label }}</span>
       </div>
     </div>
+
+    <!-- 路线方案图例（行程规划三方案） -->
+    <div v-if="showRouteLegend && planRouteLegend.length > 0" class="map-route-legend">
+      <div
+        v-for="item in planRouteLegend"
+        :key="item.planId"
+        :class="['route-legend-item', { 'route-legend-item--active': highlightedPlanId === item.planId }]"
+        @click.stop="$emit('plan-legend-click', item.planId)"
+      >
+        <span
+          class="route-legend-line"
+          :style="{
+            background: item.color,
+            opacity: highlightedPlanId && highlightedPlanId !== item.planId ? 0.3 : 0.85,
+            height: highlightedPlanId === item.planId ? '4px' : '3px',
+          }"
+        />
+        <span class="route-legend-label">{{ item.label }}</span>
+      </div>
+    </div>
+
+    <!-- 拥堵图例（仅在有拥堵段时显示） -->
+    <div v-if="showCongestionLegend" class="map-congestion-legend">
+      <div class="congestion-item">
+        <span class="congestion-swatch" style="background:#FFD700" />
+        <span>缓行</span>
+      </div>
+      <div class="congestion-item">
+        <span class="congestion-swatch" style="background:#FF4444" />
+        <span>拥堵</span>
+      </div>
+      <div class="congestion-item">
+        <span class="congestion-swatch" style="background:#1A1A1A" />
+        <span>严重</span>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -52,6 +88,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { WarningFilled, Loading, MapLocation } from '@element-plus/icons-vue'
 import { loadAMap, isAMapConfigured } from '@/utils/loadAmap'
+import { ZOOM_THRESHOLDS } from '@/utils/mapAdapter'
 
 // ── Props ──
 const props = defineProps({
@@ -73,10 +110,26 @@ const props = defineProps({
   interactive: { type: Boolean, default: true },
   /** 缩略模式（隐藏控件 + 小字号） */
   thumbnail: { type: Boolean, default: false },
+  /** 是否启用缩放级别过滤 markers */
+  enableZoomFilter: { type: Boolean, default: false },
+  /** 是否启用 hover 弹出 infoWindow（桌面端） */
+  enableHoverInfo: { type: Boolean, default: false },
+  /** 热力图在缩放到此级别以上时才显示 */
+  heatmapMinZoom: { type: Number, default: 14 },
+  /** 是否显示实时交通图层 */
+  showTraffic: { type: Boolean, default: false },
+  /** 路线方案图例 [{planId, color, label}] */
+  planRouteLegend: { type: Array, default: () => [] },
+  /** 当前高亮的方案 ID */
+  highlightedPlanId: { type: String, default: null },
+  /** 是否显示路线方案图例 */
+  showRouteLegend: { type: Boolean, default: false },
+  /** 是否显示拥堵图例 */
+  showCongestionLegend: { type: Boolean, default: false },
 })
 
 // ── Emits ──
-const emit = defineEmits(['marker-click', 'ready'])
+const emit = defineEmits(['marker-click', 'ready', 'plan-legend-click'])
 
 // ── State ──
 const configured = isAMapConfigured()
@@ -91,6 +144,7 @@ let markerLayer = []   // 当前显示的 markers
 let routePolyline = null
 let heatmap = null
 let infoWindow = null
+let trafficLayer = null
 
 // ── Computed ──
 const dayTabs = computed(() => {
@@ -100,8 +154,21 @@ const dayTabs = computed(() => {
   return []
 })
 
+// 当前地图缩放级别（由 zoomend 事件实时更新）
+const currentZoom = ref(props.zoom)
+
+// 根据 zoom 过滤 markers — 缩放渐进式展示的核心
+const visibleMarkers = computed(() => {
+  if (!props.enableZoomFilter) return props.markers
+  const zoom = currentZoom.value
+  return props.markers.filter(m => {
+    const minZ = m.minZoom ?? ZOOM_THRESHOLDS[m.type] ?? 0
+    return zoom >= minZ
+  })
+})
+
 const legendItems = computed(() => {
-  const types = new Set(props.markers.map(m => m.type))
+  const types = new Set(visibleMarkers.value.map(m => m.type))
   const items = []
   const colorMap = {
     food: { color: '#E6A23C', label: '美食' },
@@ -140,6 +207,14 @@ async function initMap() {
       touchZoom: props.interactive,
     })
 
+    // 异步加载 UI 控件 + InfoWindow + HeatMap 插件
+    await new Promise((resolve) => {
+      AMapInstance.plugin(
+        ['AMap.Scale', 'AMap.ToolBar', 'AMap.InfoWindow', 'AMap.HeatMap', 'AMap.TileLayer.Traffic'],
+        resolve
+      )
+    })
+
     if (!props.thumbnail) {
       map.addControl(new AMapInstance.Scale({ position: 'LB' }))
       map.addControl(new AMapInstance.ToolBar({ position: 'RT' }))
@@ -147,8 +222,38 @@ async function initMap() {
 
     infoWindow = new AMapInstance.InfoWindow({ offset: [0, -30] })
 
-    // 渲染初始数据
-    renderMarkers(props.markers)
+    // 监听缩放事件 — 更新 visibleMarkers + 热力图显隐
+    map.on('zoomend', () => {
+      currentZoom.value = map.getZoom()
+      if (heatmap) {
+        if (currentZoom.value >= props.heatmapMinZoom) {
+          heatmap.show()
+        } else {
+          heatmap.hide()
+        }
+      }
+    })
+
+    // 注入 infoWindow 全局样式（AMap infoWindow 内容渲染在 DOM 中，不受 scoped 限制）
+    if (props.enableHoverInfo && !document.getElementById('map-iw-styles')) {
+      const style = document.createElement('style')
+      style.id = 'map-iw-styles'
+      style.textContent = `
+        .info-window-card { min-width:180px; max-width:260px; font-size:13px; line-height:1.5; }
+        .iw-header { display:flex; align-items:center; gap:8px; padding:8px 12px; background:#fafafa; border-left:3px solid #666; border-radius:4px 4px 0 0; }
+        .iw-type-badge { font-size:11px; color:#fff; padding:1px 6px; border-radius:3px; white-space:nowrap; }
+        .iw-title { color:#333; font-size:14px; }
+        .iw-body { padding:8px 12px; }
+        .iw-field { display:flex; justify-content:space-between; align-items:center; padding:3px 0; border-bottom:1px solid #f0f0f0; }
+        .iw-field:last-child { border-bottom:none; }
+        .iw-key { color:#999; font-size:12px; }
+        .iw-val { color:#333; font-weight:500; font-size:12px; }
+      `
+      document.head.appendChild(style)
+    }
+
+    // 渲染初始数据（使用 filtered markers）
+    renderMarkers(visibleMarkers.value)
     renderRouteLine(props.routeLine)
     renderHeatmap(props.heatmapData)
 
@@ -174,7 +279,19 @@ function renderMarkers(markers) {
       offset: [0, 0],
       zIndex: 100,
     })
-    marker.on('click', () => onMarkerClick(m, marker))
+
+    // 🆕 hover 事件（桌面端主交互）
+    if (props.enableHoverInfo) {
+      marker.on('mouseover', () => showInfoWindow(m, marker))
+      marker.on('mouseout', () => { if (infoWindow) infoWindow.close() })
+    }
+
+    // 保留 click 事件（移动端 fallback + 未来扩展如滚动到卡片）
+    marker.on('click', () => {
+      showInfoWindow(m, marker)
+      emit('marker-click', m)
+    })
+
     marker._markerData = m
     marker.setMap(map)
     return marker
@@ -212,17 +329,45 @@ function clearMarkers() {
   }
 }
 
-function onMarkerClick(data, markerInstance) {
-  if (infoWindow) {
-    infoWindow.setContent(`
-      <div style="padding:8px 12px;max-width:200px">
-        <strong>${data.title || data.name || ''}</strong>
-        ${data.subtitle ? `<br/><span style="color:#666;font-size:12px">${data.subtitle}</span>` : ''}
-      </div>
-    `)
-    infoWindow.open(map, markerInstance.getPosition())
+// ── InfoWindow ──
+function showInfoWindow(data, markerInstance) {
+  if (!infoWindow || !map) return
+  const html = buildInfoWindowContent(data)
+  infoWindow.setContent(html)
+  infoWindow.open(map, markerInstance.getPosition())
+}
+
+function buildInfoWindowContent(data) {
+  const detail = data.detail
+  if (!detail?.fields?.length) {
+    // fallback: 简单格式（兼容无 detail 字段的旧 marker）
+    return `<div style="padding:8px 12px;max-width:200px">
+      <strong>${data.title || data.name || ''}</strong>
+      ${data.subtitle ? `<br/><span style="color:#666;font-size:12px">${data.subtitle}</span>` : ''}
+    </div>`
   }
-  emit('marker-click', data)
+
+  const colorMap = {
+    '天气': '#67C23A', '美食': '#E6A23C', '非遗': '#F56C6C',
+    '酒店': '#409EFF', '人流': '#909399', '途经点': '#36CFC9',
+  }
+  const color = colorMap[detail.label] || '#666'
+
+  const fieldsHtml = detail.fields
+    .filter(f => f.val && f.val !== '—' && f.val !== '')
+    .map(f => `<div class="iw-field">
+      <span class="iw-key">${f.key}</span>
+      <span class="iw-val">${f.val}</span>
+    </div>`)
+    .join('')
+
+  return `<div class="info-window-card">
+    <div class="iw-header" style="border-left-color:${color}">
+      <span class="iw-type-badge" style="background:${color}">${detail.label}</span>
+      <strong class="iw-title">${data.title || data.name || ''}</strong>
+    </div>
+    <div class="iw-body">${fieldsHtml}</div>
+  </div>`
 }
 
 // ── 路线 Polyline ──
@@ -271,17 +416,21 @@ function renderHeatmap(data) {
       data: data.map(d => ({ lng: d.lng, lat: d.lat, count: d.count || 1 })),
       max: 100,
     })
+    // 异步加载完成时，检查当前 zoom 是否需要隐藏热力图
+    if (currentZoom.value < props.heatmapMinZoom) {
+      heatmap.hide()
+    }
   })
 }
 
 // ── Day 切换 ──
 function onDayChange(day) {
   if (day === 0) {
-    renderMarkers(props.markers)
+    renderMarkers(visibleMarkers.value)
     renderRouteLine(props.routeLine)
   } else {
     const seg = props.routeSegments.find(s => s.day === day)
-    const filteredMarkers = props.markers.filter(m => m.day === day)
+    const filteredMarkers = visibleMarkers.value.filter(m => m.day === day)
     renderMarkers(filteredMarkers)
     if (seg) renderRouteLine(seg.coords)
   }
@@ -298,17 +447,34 @@ function fitView(overlays) {
   if (map) map.setFitView(overlays)
 }
 
-defineExpose({ map, setCenter, setZoom, fitView, refresh: initMap })
+defineExpose({ map, setCenter, setZoom, fitView, refresh: initMap, getMapCanvas: () => map?.getCanvas?.() })
 
 // ── 生命周期 ──
 onMounted(() => {
   nextTick(() => initMap())
 })
 
+// ── Traffic 图层 ──
+function renderTraffic(show) {
+  if (!map || !AMapInstance) return
+  if (show && !trafficLayer) {
+    trafficLayer = new AMapInstance.TileLayer.Traffic({
+      autoRefresh: true,
+      interval: 180,
+      zIndex: 10,
+    })
+    trafficLayer.setMap(map)
+  } else if (!show && trafficLayer) {
+    trafficLayer.setMap(null)
+    trafficLayer = null
+  }
+}
+
 onBeforeUnmount(() => {
   clearMarkers()
   if (routePolyline) routePolyline.setMap(null)
   if (heatmap) heatmap.setMap(null)
+  if (trafficLayer) { trafficLayer.setMap(null); trafficLayer = null }
   if (infoWindow) infoWindow.close()
   if (map) {
     map.destroy()
@@ -317,11 +483,12 @@ onBeforeUnmount(() => {
 })
 
 // ── Watchers ──
-watch(() => props.markers, (val) => { if (map) { activeDayTab.value = 0; renderMarkers(val) } }, { deep: true })
+watch(visibleMarkers, (val) => { if (map) { activeDayTab.value = 0; renderMarkers(val) } }, { deep: true })
 watch(() => props.routeLine, (val) => { if (map) renderRouteLine(val) }, { deep: true })
 watch(() => props.heatmapData, (val) => { if (map) renderHeatmap(val) }, { deep: true })
 watch(() => props.center, ([lng, lat]) => { if (map) map.setCenter([lng, lat]) })
 watch(() => props.zoom, (z) => { if (map) map.setZoom(z) })
+watch(() => props.showTraffic, (val) => { renderTraffic(val) })
 </script>
 
 <style scoped>
@@ -396,6 +563,84 @@ watch(() => props.zoom, (z) => { if (map) map.setZoom(z) })
   width: 10px;
   height: 10px;
   border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* ── 路线方案图例 ── */
+.map-route-legend {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  z-index: 100;
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 10px;
+  padding: 8px 14px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 100px;
+}
+
+.route-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+  transition: background 0.2s;
+}
+
+.route-legend-item:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.route-legend-item--active {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.route-legend-line {
+  display: inline-block;
+  width: 24px;
+  border-radius: 2px;
+  flex-shrink: 0;
+  transition: height 0.2s, opacity 0.2s;
+}
+
+.route-legend-label {
+  font-size: 12px;
+  color: #333;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* ── 拥堵图例 ── */
+.map-congestion-legend {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  z-index: 100;
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 8px;
+  padding: 6px 10px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  display: flex;
+  gap: 10px;
+}
+
+.congestion-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: #666;
+}
+
+.congestion-swatch {
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
   flex-shrink: 0;
 }
 </style>

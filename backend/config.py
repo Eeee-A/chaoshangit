@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     ZHIPU_API_KEY: str = ""
     DEEPSEEK_MODEL: str = "deepseek-chat"
     DEEPSEEK_API_KEY: str = ""
+    QWEN_API_KEY: str = ""               # Phase 6: 千问 DashScope API Key (备用)
+    # 模型后备链 — 格式: "provider:model,provider:model,..."
+    MODEL_CHAIN_HIGH: str = "zhipu:glm-4-plus,deepseek:deepseek-chat,qwen:qwen-max"
+    MODEL_CHAIN_LOW: str = "zhipu:glm-4-flash,deepseek:deepseek-chat,qwen:qwen-turbo"
 
     # --- 验证码 ---
     SMS_ACCESS_KEY: str = ""
@@ -50,6 +54,12 @@ class Settings(BaseSettings):
 
     # --- 天气 API ---
     WEATHER_API_KEY: str = ""
+
+    # --- AI Feature Flags ---
+    ENABLE_ROUTE_ENRICHER: bool = True   # Phase 2: 路线富化（天气/美食/非遗/酒店/人流）
+    PARALLEL_PLAN_GENERATION: bool = True  # Phase 5.2: 并行生成方案
+    MAX_CONCURRENT_PLANS: int = 3          # Phase 5.2: 最大并行方案数
+    PLAN_MAX_RETRIES: int = 1              # Phase 5.2: 单方案失败最大重试次数
 
     # --- CORS ---
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"

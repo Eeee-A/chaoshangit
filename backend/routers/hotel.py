@@ -1,5 +1,4 @@
 """酒店 API 路由"""
-import math
 
 from fastapi import APIRouter, Query
 from sqlalchemy import select, func as sqlfunc
@@ -7,19 +6,9 @@ from sqlalchemy import select, func as sqlfunc
 from database import async_session_factory
 from models.hotel import Hotel
 from schemas.hotel import HotelOut, HotelListParams
+from utils.geo import haversine
 
 router = APIRouter(prefix="/hotels", tags=["hotels"])
-
-
-def _haversine(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
-    """计算两点间距离 (km)"""
-    r = 6371.0
-    dlat = math.radians(lat2 - lat1)
-    dlng = math.radians(lng2 - lng1)
-    a = (math.sin(dlat / 2) ** 2
-         + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2))
-         * math.sin(dlng / 2) ** 2)
-    return r * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
 @router.get("")
@@ -73,7 +62,7 @@ async def list_hotels(
             # 计算距离
             if lat is not None and lng is not None and h.latitude and h.longitude:
                 item["distance_km"] = round(
-                    _haversine(lat, lng, float(h.latitude), float(h.longitude)), 2
+                    haversine(lat, lng, float(h.latitude), float(h.longitude)), 2
                 )
                 # 按半径过滤
                 if radius_km and item["distance_km"] > radius_km:

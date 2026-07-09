@@ -15,17 +15,80 @@ Intent 类型:
 import json
 import re
 import asyncio
+from datetime import datetime
 from dataclasses import dataclass, field
-from ai.llm import get_llm
+from sqlalchemy import select, update
 
-# === 多轮会话状态（内存存储，后续可迁移至 Redis） ===
-_sessions: dict[str, dict] = {}
+from ai.llm import get_llm
+from ai.prompts import ROUTER_PROMPT, INTENT_SCHEMA, clean_json
+from database import async_session_factory
+from models.chat import ChatMessage
 
 # 多轮追问上限
 MAX_TURNS = 6
 
 # 有效意图类型
 VALID_INTENTS = {"food", "heritage", "festival", "trip", "chat"}
+
+
+# === DB helpers（替代原 _sessions 内存字典）===
+
+async def _get_session_state(session_id: str) -> dict | None:
+    """从 chat_sessions 表中加载会话状态。"""
+    from models.session import ChatSession
+    async with async_session_factory() as db:
+        result = await db.execute(
+            select(ChatSession).where(
+                ChatSession.session_id == session_id,
+                ChatSession.status == 'active',
+            )
+        )
+        session = result.scalar()
+        if session and session.intent_state:
+            state = dict(session.intent_state)
+            state['session_id'] = session_id
+            return state
+    return None
+
+
+async def _save_session_state(session_id: str, state: dict, user_id: int | None = None):
+    """保存或更新 chat_sessions 行。"""
+    from models.session import ChatSession
+    async with async_session_factory() as db:
+        result = await db.execute(
+            select(ChatSession).where(ChatSession.session_id == session_id)
+        )
+        row = result.scalar()
+        if row:
+            row.intent_state = state
+            row.updated_at = datetime.now()
+        else:
+            db.add(ChatSession(
+                session_id=session_id,
+                user_id=user_id,
+                title='新对话',
+                intent_state=state,
+                status='active',
+            ))
+        await db.commit()
+
+
+async def _get_chat_history(session_id: str, limit: int = 20) -> list[dict]:
+    """从 chat_messages 表加载最近对话历史。"""
+    async with async_session_factory() as db:
+        result = await db.execute(
+            select(ChatMessage)
+            .where(ChatMessage.session_id == session_id)
+            .order_by(ChatMessage.created_at.desc())
+            .limit(limit)
+        )
+        rows = result.scalars().all()
+        return [
+            {"user": r.content[:200] if r.role == 'user' else '',
+             "intent": '',
+             "ai_summary": r.content[:150] if r.role == 'assistant' else ''}
+            for r in reversed(rows)
+        ]
 
 
 @dataclass
@@ -36,6 +99,7 @@ class IntentResult:
     missing_params: list[str] = field(default_factory=list)
     follow_up_question: str | None = None
     quick_options: list[str] | None = None
+    interest_hints: list[str] = field(default_factory=list)  # Phase 2: 用户兴趣关键词
 
     def __post_init__(self):
         """确保 intent 与 intents 一致，intents 为权威来源。"""
@@ -51,115 +115,6 @@ class IntentResult:
             self.intents = [{"intent": "chat", "confidence": 1.0, "primary": True}]
 
 
-# === Intent 定义：必要参数 + 追问模板 ===
-INTENT_SCHEMA = {
-    "trip": {
-        "required": ["origin", "days", "crowd_type", "interests"],
-        "questions": {
-            "origin": {
-                "text": "从哪里出发呢？",
-                "options": ["深圳", "广州", "厦门", "上海", "北京"],
-            },
-            "days": {
-                "text": "准备玩几天？",
-                "options": ["2天", "3天", "4天", "5天", "7天"],
-            },
-            "crowd_type": {
-                "text": "和谁一起去呀？",
-                "options": ["自己", "情侣", "家庭", "朋友"],
-            },
-            "interests": {
-                "text": "主要对哪些方面感兴趣？",
-                "options": ["美食🍲", "文化🏛️", "自然🌿", "都要"],
-            },
-        },
-    },
-    "food": {
-        "required": [],
-        "questions": {},
-    },
-    "heritage": {
-        "required": [],
-        "questions": {},
-    },
-    "festival": {
-        "required": [],
-        "questions": {},
-    },
-    "chat": {
-        "required": [],
-        "questions": {},
-    },
-}
-
-
-# === Intent 路由 Prompt ===
-ROUTER_PROMPT = """你是一个意图识别路由器。你需要分析用户消息，结合对话历史上下文，判断用户可能对哪些方向感兴趣，按置信度排序输出多个意图。
-
-## 意图类型
-
-- "food": 用户对潮汕美食感兴趣 — 询问/讨论吃的、喝的、餐厅、小吃、特产、食材、做法、口味、推荐店铺等
-  示例：牛肉火锅怎么样 / 哪里有好吃的 / 肠粉怎么做 / 有什么特色菜 / 再推荐几个 / 还有别的吗（上文在聊美食）
-
-- "heritage": 用户对潮汕非物质文化遗产/传统技艺感兴趣 — 英歌舞、潮剧、工夫茶、木雕、潮绣、嵌瓷、剪纸、铁枝木偶等
-  示例：英歌舞的历史 / 工夫茶怎么泡 / 潮剧有什么特点 / 这个技艺还有传承人吗
-
-- "festival": 用户对潮汕民俗节日/节庆活动/民间信俗感兴趣 — 营老爷、游神、庙会、时年八节、婚丧习俗、祭祖等
-  示例：春节有什么活动 / 营老爷是什么 / 中秋潮汕怎么过 / 元宵有什么习俗
-
-- "trip": 用户想规划/了解潮汕旅行 — 行程安排、交通、住宿、景点路线、几天几夜、预算等
-  示例：帮我规划3天行程 / 从广州去潮汕怎么走 / 南澳岛住哪里 / 潮州和汕头先去哪个
-
-- "chat": 不属于以上四类的其他问题或闲聊（问候、天气、无关话题等）
-
-## 多意图输出原则
-
-用户可能同时对多个方向感兴趣，你需要输出 1~3 个意图，按置信度从高到低排序：
-- **主要意图 (primary)**：用户最核心的意图，confidence 最高
-- **次要意图**：用户顺带提及或可能感兴趣的方向，confidence 低于主要意图
-- 只有 confidence > 0.4 的意图才值得输出
-- 如果用户意图单一明确，只输出 1 个意图即可
-- 如果意图过于模糊，intents 中只保留 "chat" 一项
-
-## 多意图示例
-
-"潮汕有什么好吃的，顺便帮我看看住哪里" → 主要 food + 次要 trip
-"英歌舞看完去哪吃牛肉火锅" → 主要 heritage + 次要 food
-"春节去潮汕有什么活动，推荐点吃的" → 主要 festival + 次要 food
-"帮规划3天美食之旅" → 主要 trip + 次要 food
-"潮汕有什么特色" → 可能 food + heritage（没有特别明确的主次）
-
-## 分类原则
-
-1. **上下文优先**：如果对话历史显示用户一直在聊某个话题，即使当前消息表述模糊（如"还有吗""再推荐几个""别的呢"），历史话题仍为 primary，但可降级 confidence
-2. **主题切换识别**：当用户明确提出新话题时（如"聊完美食了，说说英歌舞吧"），新话题升为 primary，旧话题降为 secondary 或移除
-3. **动态调整主次**：最近一轮对话中提到的新方向应提升权重，长期未提的方向应降低 confidence
-4. **综合判断**：一条消息可能涉及多个话题，选择用户最核心的意图作为 primary
-5. **置信度**：只有意图明确时 confidence > 0.6，模糊追问 0.4~0.6，不相关的默认 chat
-6. **深度兴趣检测**：用户追问细节、问做法、问历史、问推荐 → 说明对该主题有深度兴趣，confidence 更高
-
-## trip 意图需提取的参数
-- origin: 出发城市（如"深圳""广州"，未提及则为 null）
-- days: 游玩天数（数字，如 3，未提及则为 null）
-- crowd_type: 同行人群，single(独自)/couple(情侣)/family(家庭)/friends(朋友)，未提及为 null，根据用户描述推断
-- interests: 兴趣偏好列表，如 ["food","culture","nature"]，未提及为 []
-
-## 输出格式
-严格输出 JSON（不要 markdown 代码块）：
-{{
-  "intents": [
-    {{"intent": "trip", "confidence": 0.90, "primary": true}},
-    {{"intent": "food", "confidence": 0.65, "primary": false}}
-  ],
-  "extracted_params": {{"origin": "深圳", "days": 3, "crowd_type": "family", "interests": ["food"]}}
-}}
-
-注意：intents 数组至少包含 1 项，最多 3 项。每个意图必须有 intent/confidence/primary 三个字段。
-如果用户消息与潮汕无关，intents 中只包含 {{"intent": "chat", "confidence": 1.0, "primary": true}}。
-{history_section}
-用户消息：{message}"""
-
-
 async def route_intent(session_id: str, user_message: str) -> IntentResult:
     """分析用户消息 → 返回 IntentResult。
 
@@ -167,35 +122,33 @@ async def route_intent(session_id: str, user_message: str) -> IntentResult:
     则将新消息合并到 collected_params 中继续收集。
     同时记录对话历史用于上下文感知的意图识别。
     """
-    state = _sessions.get(session_id)
+    state = await _get_session_state(session_id)
 
     # 如果已有活跃的多轮追问会话，优先用 LLM 提取新参数
     if state and state.get("intent") and state.get("collected_params"):
         result = await _continue_collecting(state, user_message)
-        _store_exchange(session_id, user_message, result)
+        await _store_exchange(session_id, user_message, result)
         return result
 
     # 首次分析意图（含历史上下文）
     result = await _classify_intent(session_id, user_message)
-    _store_exchange(session_id, user_message, result)
+    await _store_exchange(session_id, user_message, result)
     return result
 
 
-def _store_exchange(session_id: str, user_message: str, result: IntentResult):
-    """记录一轮对话交换到 session 状态中。"""
-    if session_id not in _sessions:
-        _sessions[session_id] = {}
-    state = _sessions[session_id]
+async def _store_exchange(session_id: str, user_message: str, result: IntentResult):
+    """记录一轮对话交换到 chat_sessions 状态中。"""
+    state = await _get_session_state(session_id) or {}
     if "recent_exchanges" not in state:
         state["recent_exchanges"] = []
     state["recent_exchanges"].append({
         "user": user_message[:500],
         "intent": result.intent,
-        "intents": result.intents,  # 多意图列表
+        "intents": result.intents,
     })
-    # 只保留最近 20 轮，防止内存膨胀
     if len(state["recent_exchanges"]) > 20:
         state["recent_exchanges"] = state["recent_exchanges"][-20:]
+    await _save_session_state(session_id, state)
 
 
 def _simple_extract(missing: list[str], user_message: str) -> dict:
@@ -288,33 +241,24 @@ async def _llm_extract(missing: list[str], collected: dict, user_message: str) -
     try:
         response = await asyncio.wait_for(llm.ainvoke(prompt), timeout=25)
         content = response.content if hasattr(response, "content") else str(response)
-        content = _clean_json(content)
+        content = clean_json(content)
         return json.loads(content)
     except (asyncio.TimeoutError, Exception):
         return {}
 
 
-def _format_history(session_id: str) -> str:
-    """将最近的对话历史格式化为 prompt 片段（含多意图信息）。"""
-    state = _sessions.get(session_id, {})
-    exchanges = state.get("recent_exchanges", [])
-    if not exchanges:
+async def _format_history(session_id: str) -> str:
+    """从 chat_messages 表加载最近对话历史，格式化为 prompt 片段。"""
+    msgs = await _get_chat_history(session_id, 12)  # 最近 12 条消息（6 轮）
+    if not msgs:
         return ""
 
-    lines = ["## 对话历史（最近几轮，含历史意图及置信度）"]
-    for i, ex in enumerate(exchanges[-6:], 1):  # 最多取最近6轮
-        lines.append(f"{i}. 用户：{ex['user'][:200]}")
-        intents = ex.get("intents", [])
-        if intents:
-            intents_str = " | ".join(
-                f"{it['intent']}({it.get('confidence', 1):.0%}{'★' if it.get('primary') else ''})"
-                for it in intents[:3]
-            )
-            lines.append(f"   历史意图：[{intents_str}]")
-        else:
-            lines.append(f"   历史意图：{ex.get('intent', 'chat')}")
-        if ex.get("ai_summary"):
-            lines.append(f"   AI简要：{ex['ai_summary'][:150]}")
+    lines = ["## 对话历史（最近几轮）"]
+    for i, m in enumerate(msgs, 1):
+        if m['user']:
+            lines.append(f"{i}. 用户：{m['user'][:200]}")
+        if m.get('ai_summary'):
+            lines.append(f"   AI：{m['ai_summary'][:150]}")
     return "\n".join(lines) + "\n"
 
 
@@ -324,7 +268,7 @@ async def _classify_intent(session_id: str, user_message: str) -> IntentResult:
     # 对用户输入做基本净化，防止 prompt 注入
     sanitized_message = user_message.replace("{", "&#123;").replace("}", "&#125;")[:2000]
 
-    history_text = _format_history(session_id)
+    history_text = await _format_history(session_id)
     history_section = history_text if history_text else "（无历史对话，仅根据当前消息判断）"
 
     prompt = ROUTER_PROMPT.format(
@@ -335,7 +279,7 @@ async def _classify_intent(session_id: str, user_message: str) -> IntentResult:
     try:
         response = await llm.ainvoke(prompt)
         content = response.content if hasattr(response, "content") else str(response)
-        content = _clean_json(content)
+        content = clean_json(content)
         data = json.loads(content)
     except Exception:
         # LLM 失败时退化为 chat
@@ -368,21 +312,31 @@ async def _classify_intent(session_id: str, user_message: str) -> IntentResult:
     primary_intent = primary["intent"]
 
     extracted = data.get("extracted_params", {})
+    interest_hints = data.get("interest_hints", [])
+    if not isinstance(interest_hints, list):
+        interest_hints = []
 
     # 检查缺失参数（仅对 primary 意图）
     schema = INTENT_SCHEMA.get(primary_intent, {})
     missing = [p for p in schema.get("required", []) if p not in extracted or not extracted[p]]
 
     if missing:
-        # 保存多轮状态
-        _sessions[session_id] = {
+        # 保存多轮状态到 DB（含 interest_hints 以便后续轮次使用）
+        state = {
             "session_id": session_id,
             "intent": primary_intent,
             "intents": intents,
             "collected_params": extracted,
+            "interest_hints": interest_hints,
             "turn": 1,
         }
+        await _save_session_state(session_id, state)
         return _build_ask_result(primary_intent, intents, missing)
+
+    # 提取兴趣关键词（Phase 2）
+    interest_hints = data.get("interest_hints", [])
+    if not isinstance(interest_hints, list):
+        interest_hints = []
 
     # 参数齐全，直接执行
     return IntentResult(
@@ -390,6 +344,7 @@ async def _classify_intent(session_id: str, user_message: str) -> IntentResult:
         intents=intents,
         extracted_params=extracted,
         missing_params=[],
+        interest_hints=interest_hints,
     )
 
 
@@ -406,8 +361,9 @@ async def _continue_collecting(state: dict, user_message: str) -> IntentResult:
 
     # 超过轮次上限 → 强制结束，用现有参数继续
     if state["turn"] > MAX_TURNS:
-        _sessions.pop(state.get("session_id", ""), None)
-        return IntentResult(intent=intent, intents=intents, extracted_params=collected)
+        await _close_session(state.get("session_id", ""))
+        return IntentResult(intent=intent, intents=intents, extracted_params=collected,
+                           interest_hints=state.get("interest_hints", []))
 
     missing = [p for p in schema["required"] if p not in collected or not collected[p]]
 
@@ -430,12 +386,13 @@ async def _continue_collecting(state: dict, user_message: str) -> IntentResult:
         return _build_ask_result(intent, intents, missing)
 
     # 参数收集完毕 → 清理状态
-    _sessions.pop(state.get("session_id", ""), None)
+    await _close_session(state.get("session_id", ""))
     return IntentResult(
         intent=intent,
         intents=intents,
         extracted_params=collected,
         missing_params=[],
+        interest_hints=state.get("interest_hints", []),
     )
 
 
@@ -457,25 +414,29 @@ def _build_ask_result(intent: str, intents: list[dict] | None = None, missing: l
     )
 
 
-def _clean_json(text: str) -> str:
-    """清洗 LLM 输出的 JSON。"""
-    text = text.strip()
-    if text.startswith("```"):
-        lines = text.split("\n")
-        text = "\n".join(lines[1:]) if len(lines) > 1 else text
-    if text.endswith("```"):
-        text = text.rsplit("```", 1)[0]
-    return text.strip()
-
-
-def enrich_last_exchange(session_id: str, ai_summary: str):
+async def enrich_last_exchange(session_id: str, ai_summary: str):
     """用 AI 回答的摘要补充最近一轮对话记录（在流式响应完成后调用）。"""
-    state = _sessions.get(session_id, {})
+    state = await _get_session_state(session_id) or {}
     exchanges = state.get("recent_exchanges", [])
     if exchanges:
         exchanges[-1]["ai_summary"] = ai_summary[:300]
+        await _save_session_state(session_id, state)
 
 
-def clear_session(session_id: str):
+async def _close_session(session_id: str):
+    """标记 session 为已关闭。"""
+    if not session_id:
+        return
+    from models.session import ChatSession
+    async with async_session_factory() as db:
+        await db.execute(
+            update(ChatSession)
+            .where(ChatSession.session_id == session_id)
+            .values(status='closed', updated_at=datetime.now())
+        )
+        await db.commit()
+
+
+async def clear_session(session_id: str):
     """清除多轮对话状态。"""
-    _sessions.pop(session_id, None)
+    await _close_session(session_id)

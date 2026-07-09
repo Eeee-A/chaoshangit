@@ -42,6 +42,28 @@
       </div>
     </section>
 
+    <!-- ===== 探索地图 · 精选数据 ===== -->
+    <section class="home-map-section" aria-label="探索地图">
+      <div class="home-map-overlay">
+        <h2 class="display-text--section">发现潮汕之美</h2>
+        <p>在地图上探索地道美食、非遗传承、民俗节庆</p>
+        <el-button type="primary" size="large" @click="$router.push('/trip/create')">
+          定制我的行程 →
+        </el-button>
+      </div>
+      <MapContainer
+        height="450px"
+        :center="discoveryMapData.center"
+        :zoom="11"
+        :markers="discoveryMapData.markers"
+        :heatmapData="discoveryMapData.heatmapData"
+        :enableZoomFilter="true"
+        :enableHoverInfo="true"
+        :heatmapMinZoom="15"
+        :interactive="true"
+      />
+    </section>
+
     <!-- ===== AI 导览 · 紧凑横幅 ===== -->
     <section class="ai-section" aria-label="AI功能">
       <div class="ai-banner">
@@ -179,7 +201,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ChatDotRound, Guide, ArrowRight,
@@ -188,7 +210,13 @@ import FoodCard from '@/components/business/FoodCard.vue'
 import HeritageCard from '@/components/business/HeritageCard.vue'
 import LoadingSkeleton from '@/components/common/LoadingSkeleton.vue'
 import SearchBar from '@/components/common/SearchBar.vue'
+import MapContainer from '@/components/common/MapContainer.vue'
 import { getFoods, getHeritages } from '@/api'
+import { foodApi } from '@/api/food'
+import { heritageApi } from '@/api/heritage'
+import { hotelApi } from '@/api/hotel'
+import { dashboardApi } from '@/api/dashboard'
+import { platformDataToMapData } from '@/utils/mapAdapter'
 
 const router = useRouter()
 
@@ -222,8 +250,35 @@ onMounted(() => {
   }, 4000)
 })
 
-import { onUnmounted } from 'vue'
 onUnmounted(() => clearInterval(heroTimer))
+
+// ── 探索地图（精选推荐数据）──
+const discoveryData = reactive({
+  foods: [],
+  heritages: [],
+  hotels: [],
+  crowd: [],
+  weather: [],
+})
+
+const discoveryMapData = computed(() => platformDataToMapData(discoveryData))
+
+async function loadDiscoveryMap() {
+  try {
+    const [foodsRes, heritagesRes, hotelsRes, crowdRes] = await Promise.all([
+      foodApi.list({ is_recommended: true, page_size: 20 }),
+      heritageApi.list({ is_recommended: true, page_size: 20 }),
+      hotelApi.list({ is_recommended: true, page_size: 20 }),
+      dashboardApi.crowdGeo(),
+    ])
+    discoveryData.foods = foodsRes?.items || []
+    discoveryData.heritages = heritagesRes?.items || []
+    discoveryData.hotels = hotelsRes?.items || []
+    discoveryData.crowd = crowdRes || []
+  } catch (e) {
+    console.warn('首页探索地图加载失败:', e)
+  }
+}
 
 // --- Categories ---
 const categories = [
@@ -302,6 +357,7 @@ const upcomingEvents = [
 onMounted(() => {
   loadFoods()
   loadHeritages()
+  loadDiscoveryMap()
 })
 
 // --- Mock data ---
@@ -474,6 +530,76 @@ const MOCK_HERITAGES = [
   background: var(--text-inverse);
   border-color: var(--text-inverse);
   transform: scale(1.2);
+}
+
+/* ==========================================
+   探索地图 · Hero 地图
+   ========================================== */
+.home-map-section {
+  position: relative;
+  margin-top: var(--space-2xl);
+  margin-bottom: var(--space-3xl);
+  border-radius: var(--radius-xl, 16px);
+  overflow: hidden;
+  box-shadow: var(--shadow-md, 0 4px 16px oklch(0.15 0.02 25 / 0.08));
+}
+
+.home-map-overlay {
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  z-index: 10;
+  max-width: 340px;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-radius: 14px;
+  padding: 20px 24px;
+  box-shadow: 0 4px 20px oklch(0.15 0.02 25 / 0.12);
+}
+
+.home-map-overlay h2 {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--ink, #1a1a1a);
+  margin: 0 0 6px;
+  font-family: var(--font-display, 'Noto Serif SC', serif);
+}
+
+.home-map-overlay p {
+  font-size: 0.85rem;
+  color: var(--muted, #999);
+  margin: 0 0 14px;
+  line-height: 1.4;
+}
+
+.home-map-overlay .el-button {
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .home-map-section {
+    border-radius: var(--radius-lg, 12px);
+    margin-top: var(--space-lg);
+    margin-bottom: var(--space-2xl);
+  }
+
+  .home-map-overlay {
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    max-width: none;
+    padding: 14px 18px;
+    border-radius: 10px;
+  }
+
+  .home-map-overlay h2 {
+    font-size: 1rem;
+  }
+
+  .home-map-overlay p {
+    font-size: 0.78rem;
+  }
 }
 
 /* ==========================================

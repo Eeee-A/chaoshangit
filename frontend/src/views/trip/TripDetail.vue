@@ -23,49 +23,92 @@
         </div>
       </div>
 
-      <div v-if="trip.plan_content" class="plan-content">
-        <div v-for="day in trip.plan_content.days" :key="day.day" class="plan-day">
-          <div class="day-header">
-            <span class="day-badge">Day {{ day.day }}</span>
-            <h2>{{ day.title }}</h2>
-          </div>
-          <div class="spot-timeline">
-            <div v-for="spot in day.spots" :key="spot.name" class="spot-card">
-              <div class="spot-marker" />
-              <div class="spot-body">
-                <div class="spot-top">
-                  <strong>{{ spot.name }}</strong>
-                  <el-tag size="small">{{ spot.type }}</el-tag>
+      <!-- 🆕 Phase 3: 路线地图 -->
+      <div v-if="hasGeoData" class="trip-map-section">
+        <MapContainer
+          height="400px"
+          :center="mapData.center"
+          :markers="mapData.markers"
+          :routeLine="mapData.routeLine"
+          :heatmapData="mapData.heatmapData"
+          :enableZoomFilter="true"
+          :enableHoverInfo="true"
+          :heatmapMinZoom="15"
+        />
+      </div>
+
+      <!-- 内容区：保持 800px 阅读宽度 -->
+      <div class="content-wrapper">
+        <!-- 新格式：plans[] → 复用 TripCard 组件（含 enrichment 展示） -->
+        <div v-if="planFormat === 'plans'" class="plan-content">
+          <el-tabs v-if="trip.plan_content.plans.length > 1" v-model="activePlanTab">
+            <el-tab-pane
+              v-for="plan in trip.plan_content.plans"
+              :key="plan.plan_id"
+              :label="'方案' + plan.plan_id + ': ' + (plan.theme || plan.title?.slice(0, 8) || '')"
+              :name="plan.plan_id"
+            />
+          </el-tabs>
+          <TripCard
+            v-if="currentPlan"
+            :plans="[currentPlan]"
+            @save="() => {}"
+          />
+        </div>
+
+        <!-- 旧格式兼容：days[].spots[] -->
+        <div v-else-if="planFormat === 'days'" class="plan-content">
+          <div v-for="day in trip.plan_content.days" :key="day.day" class="plan-day">
+            <div class="day-header">
+              <span class="day-badge">Day {{ day.day }}</span>
+              <h2>{{ day.title }}</h2>
+            </div>
+            <div class="spot-timeline">
+              <div v-for="spot in day.spots" :key="spot.name" class="spot-card">
+                <div class="spot-marker" />
+                <div class="spot-body">
+                  <div class="spot-top">
+                    <strong>{{ spot.name }}</strong>
+                    <el-tag size="small">{{ spot.type }}</el-tag>
+                  </div>
+                  <p>{{ spot.tip }}</p>
+                  <span class="spot-duration">⏱ {{ spot.duration }}</span>
                 </div>
-                <p>{{ spot.tip }}</p>
-                <span class="spot-duration">⏱ {{ spot.duration }}</span>
               </div>
             </div>
           </div>
+
+          <div v-if="trip.plan_content.tips" class="trip-tips">
+            <h3>💡 出行贴士</h3>
+            <ul>
+              <li v-for="tip in trip.plan_content.tips" :key="tip">{{ tip }}</li>
+            </ul>
+          </div>
         </div>
 
-        <div v-if="trip.plan_content.tips" class="trip-tips">
-          <h3>💡 出行贴士</h3>
-          <ul>
-            <li v-for="tip in trip.plan_content.tips" :key="tip">{{ tip }}</li>
-          </ul>
+        <!-- 无内容 -->
+        <div v-else-if="trip.plan_content" class="plan-content">
+          <el-empty description="暂无行程内容" />
         </div>
-      </div>
 
-      <div class="trip-actions">
-        <el-button @click="$router.push('/trip/create')">创建新行程</el-button>
-        <el-button type="danger" plain @click="deleteTrip">删除此行程</el-button>
+        <div class="trip-actions">
+          <el-button @click="$router.push('/trip/create')">创建新行程</el-button>
+          <el-button type="danger" plain @click="deleteTrip">删除此行程</el-button>
+        </div>
       </div>
     </template>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getTripPlanDetail, deleteTripPlan } from '@/api'
 import LoadingSkeleton from '@/components/common/LoadingSkeleton.vue'
+import TripCard from '@/components/business/TripCard.vue'
+import MapContainer from '@/components/common/MapContainer.vue'
+import { planToMapData } from '@/utils/mapAdapter'
 
 const route = useRoute()
 const router = useRouter()
@@ -73,6 +116,34 @@ const router = useRouter()
 const trip = ref(null)
 const loading = ref(true)
 const error = ref('')
+const activePlanTab = ref('A')
+
+// Detect plan format: 'plans' (new AI format) vs 'days' (old/template format)
+const planFormat = computed(() => {
+  const pc = trip.value?.plan_content
+  if (!pc) return 'none'
+  if (pc.plans?.length > 0) return 'plans'
+  if (pc.days?.length > 0) return 'days'
+  return 'none'
+})
+
+const currentPlan = computed(() => {
+  if (planFormat.value === 'plans') {
+    return trip.value.plan_content.plans.find(p => p.plan_id === activePlanTab.value)
+      || trip.value.plan_content.plans[0]
+  }
+  return null
+})
+
+// Phase 3: 地图数据
+const mapData = computed(() => {
+  if (!currentPlan.value) return { center: [116.68, 23.35], markers: [], routeLine: [], heatmapData: [] }
+  return planToMapData(currentPlan.value)
+})
+
+const hasGeoData = computed(() => {
+  return mapData.value.routeLine.length > 0 || mapData.value.markers.length > 0
+})
 
 async function fetchDetail() {
   loading.value = true
@@ -99,11 +170,24 @@ onMounted(() => fetchDetail())
 </script>
 
 <style scoped>
-.trip-detail-page { max-width: 800px; margin: 0 auto; padding: var(--space-2xl) var(--space-md); }
+.trip-detail-page { max-width: var(--content-wide, 1200px); margin: 0 auto; padding: var(--space-2xl) var(--space-md); }
 
-.trip-hero { text-align: center; margin-bottom: var(--space-2xl); }
+.trip-hero { max-width: var(--content-narrow, 800px); margin: 0 auto var(--space-2xl); text-align: center; }
 .trip-hero h1 { font-size: var(--fs-2xl); color: var(--ink); margin: 0 0 var(--space-md); }
 .trip-meta { display: flex; gap: var(--space-sm); justify-content: center; align-items: center; color: var(--muted); }
+
+/* Phase 3: 地图区块 */
+.trip-map-section {
+  margin-bottom: var(--space-2xl);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.content-wrapper {
+  max-width: var(--content-narrow, 800px);
+  margin: 0 auto;
+}
 
 .plan-content { display: flex; flex-direction: column; gap: var(--space-xl); }
 
@@ -155,4 +239,9 @@ onMounted(() => fetchDetail())
 .trip-actions { display: flex; gap: var(--space-md); margin-top: var(--space-2xl); padding-top: var(--space-xl); border-top: 1px solid oklch(0 0 0 / 0.06); }
 
 .error-state { padding: var(--space-3xl); }
+
+/* 移动端：地图缩小间距 */
+@media (max-width: 640px) {
+  .trip-map-section { margin-bottom: var(--space-lg); }
+}
 </style>

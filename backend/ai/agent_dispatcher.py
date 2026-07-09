@@ -11,18 +11,43 @@ SSE 事件类型说明：
   - error:       错误信息
 """
 import json
+from datetime import datetime
 from typing import AsyncGenerator
 
 from ai.intent_router import route_intent, clear_session
 from ai.trip_agent import generate_trip_plans_stream
 from ai.food_recommend import recommend_foods
 from ai.cs_agent import chat_stream as cs_chat_stream
+from database import async_session_factory
+from models.chat import ChatMessage
+
+from ai.prompts import sse_event
 
 
-def sse_event(event_type: str, **kwargs) -> str:
-    """构建 SSE 格式的事件字符串。"""
-    payload = {"type": event_type, **kwargs}
-    return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+async def _persist_message(session_id: str, role: str, content: str, user_id: int | None = None):
+    """写入一条消息到 chat_messages 并更新 chat_sessions。"""
+    if not content or not session_id:
+        return
+    from models.session import ChatSession
+    from sqlalchemy import select
+    async with async_session_factory() as db:
+        db.add(ChatMessage(session_id=session_id, role=role, content=content))
+        # 确保 chat_sessions 行存在
+        result = await db.execute(
+            select(ChatSession).where(ChatSession.session_id == session_id)
+        )
+        if not result.scalar():
+            db.add(ChatSession(
+                session_id=session_id,
+                user_id=user_id,
+                title=content[:30] if role == 'user' else '新对话',
+                status='active',
+            ))
+        else:
+            # update updated_at
+            row = result.scalar()
+            row.updated_at = datetime.now()
+        await db.commit()
 
 
 async def chat_pipeline(session_id: str, user_message: str) -> AsyncGenerator[str, None]:
@@ -39,13 +64,17 @@ async def chat_pipeline(session_id: str, user_message: str) -> AsyncGenerator[st
 
     # Step 2: 如果参数不全 → 追问
     if intent_result.missing_params:
+        follow_up = intent_result.follow_up_question or ''
         yield sse_event(
             "ask",
-            question=intent_result.follow_up_question,
+            question=follow_up,
             options=intent_result.quick_options,
             intent=intent_result.intent,
             intents=intent_result.intents,
         )
+        # Persist ask exchange
+        await _persist_message(session_id, 'user', user_message)
+        await _persist_message(session_id, 'assistant', follow_up)
         yield sse_event(
             "done",
             session_id=session_id,
@@ -64,7 +93,10 @@ async def chat_pipeline(session_id: str, user_message: str) -> AsyncGenerator[st
     if intent == "trip":
         # === 行程规划：流式开场白 + 渐进式卡片输出 ===
         try:
-            async for event_str in generate_trip_plans_stream(params):
+            async for event_str in generate_trip_plans_stream(
+                params,
+                interest_hints=intent_result.interest_hints,
+            ):
                 yield event_str
         except Exception as e:
             yield sse_event("error", message=f"行程规划失败: {str(e)}")
@@ -109,6 +141,8 @@ async def chat_pipeline(session_id: str, user_message: str) -> AsyncGenerator[st
                     "image_url": match.get("image_url", "") if match else "",
                 })
             yield sse_event("food_card", items=enriched, summary=result.get("summary", ""))
+            await _persist_message(session_id, 'user', user_message)
+            await _persist_message(session_id, 'assistant', json.dumps(result, ensure_ascii=False))
         except Exception as e:
             yield sse_event("error", message=f"美食推荐失败: {str(e)}")
 
@@ -139,4 +173,4 @@ async def chat_pipeline(session_id: str, user_message: str) -> AsyncGenerator[st
 
 async def start_new_session(session_id: str):
     """开始新会话，清除多轮状态。"""
-    clear_session(session_id)
+    await clear_session(session_id)

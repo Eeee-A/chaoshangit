@@ -18,6 +18,9 @@ from langchain_core.messages import HumanMessage, AIMessage
 
 from ai.llm import get_llm
 from ai.vector_store import load_knowledge_base
+from ai.prompts import CHAT_SYSTEM_PROMPT
+from database import async_session_factory
+from models.chat import ChatMessage
 
 # === 全局单例 ===
 _vector_store = None
@@ -40,51 +43,89 @@ def _get_vector_store():
     return _vector_store
 
 
-# === 会话历史存储（内存，后续可迁移至 MySQL） ===
-_session_histories: dict[str, list] = {}
+# === DBChatMessageHistory — DB 持久化对话历史 ===
 
+class DBChatMessageHistory(BaseChatMessageHistory):
+    """数据库持久化的对话历史（兼容 LangChain BaseChatMessageHistory 接口）。
 
-class _InMemoryHistory(BaseChatMessageHistory):
-    """内存中的对话历史（兼容 LangChain MessageHistory 接口）。"""
+    消息存储在 chat_messages 表中，按 created_at 排序。
+    自动 trim 到 40 条（20 轮对话）。
+    """
 
     def __init__(self, session_id: str):
         self.session_id = session_id
-        if session_id not in _session_histories:
-            _session_histories[session_id] = []
+        self._cached_messages: list | None = None
 
     @property
     def messages(self):
-        return _session_histories[self.session_id]
+        # LangChain 在运行时同步访问，依赖 _load_messages 预先加载
+        if self._cached_messages is None:
+            # 同步降级：返回空列表（首次调用前应通过 async init 加载）
+            return []
+        return self._cached_messages
+
+    async def _load_messages(self):
+        """异步从 DB 加载消息历史。"""
+        from sqlalchemy import select
+        async with async_session_factory() as db:
+            result = await db.execute(
+                select(ChatMessage)
+                .where(ChatMessage.session_id == self.session_id)
+                .order_by(ChatMessage.created_at.asc())
+            )
+            rows = result.scalars().all()
+            msgs = []
+            for r in rows:
+                if r.role == 'user':
+                    msgs.append(HumanMessage(content=r.content))
+                elif r.role == 'assistant':
+                    msgs.append(AIMessage(content=r.content))
+            self._cached_messages = msgs[-40:]  # trim 到最近 20 轮
 
     def add_messages(self, messages):
-        _session_histories[self.session_id].extend(messages)
-        # 限制历史长度（最近 20 轮）
-        if len(_session_histories[self.session_id]) > 40:
-            _session_histories[self.session_id] = _session_histories[self.session_id][-40:]
+        """同步写入（LangChain 接口要求）— 异步写入通过 _persist_messages 延迟执行。"""
+        if self._cached_messages is None:
+            self._cached_messages = []
+        self._cached_messages.extend(messages)
+        # 只保留最近 40 条
+        if len(self._cached_messages) > 40:
+            self._cached_messages = self._cached_messages[-40:]
+        # 标记需要持久化
+        self._dirty = True
+
+    async def _persist_messages(self):
+        """将缓存的消息异步持久化到 DB。"""
+        if not hasattr(self, '_dirty') or not self._dirty:
+            return
+        from sqlalchemy import select, delete
+        async with async_session_factory() as db:
+            # 删除旧消息，重新写入（简化方案）
+            await db.execute(
+                delete(ChatMessage).where(ChatMessage.session_id == self.session_id)
+            )
+            for msg in (self._cached_messages or []):
+                role = 'user' if isinstance(msg, HumanMessage) else 'assistant'
+                db.add(ChatMessage(
+                    session_id=self.session_id,
+                    role=role,
+                    content=msg.content,
+                ))
+            await db.commit()
+        self._dirty = False
 
     def clear(self):
-        _session_histories[self.session_id] = []
+        self._cached_messages = []
+        self._dirty = True
 
 
-def _get_history(session_id: str) -> BaseChatMessageHistory:
-    return _InMemoryHistory(session_id)
+async def _get_history(session_id: str) -> DBChatMessageHistory:
+    """获取或创建 DBChatMessageHistory 实例（异步加载消息）。"""
+    history = DBChatMessageHistory(session_id)
+    await history._load_messages()
+    return history
 
 
-# === System Prompt ===
-SYSTEM_PROMPT = """你是一个潮汕文化宣传助手，名叫"潮小文"。你的职责是帮助用户了解潮汕文化、美食、非遗、民俗和旅游。
-
-根据以下检索到的知识库内容回答用户问题：
-
-{context}
-
-要求：
-- 如果知识库有相关信息，基于知识库回答，可以适当补充你的常识
-- 如果知识库没有相关信息，诚实告知，但可以在你的常识范围内友好回复
-- 回答简洁生动，每次控制在 200-400 字
-- 语气亲切、有潮汕地方特色，偶尔使用"呐""哩""哇"等语气词
-- 推荐美食时，尽量给出具体店名和人均价格
-- 介绍非遗时，提及其历史渊源和观赏/体验建议
-"""
+# === System Prompt（已迁移至 ai.prompts.chat） ===
 
 
 async def build_rag_chain():
@@ -92,23 +133,54 @@ async def build_rag_chain():
     llm = get_llm(temperature=0.7, streaming=True)
 
     prompt = ChatPromptTemplate.from_messages([
-        ("system", SYSTEM_PROMPT),
+        ("system", CHAT_SYSTEM_PROMPT),
         MessagesPlaceholder(variable_name="history"),
         ("human", "{input}"),
     ])
 
-    # 简单的 Runnable 链：检索 → LLM 生成
     chain = prompt | llm
 
-    # 包装对话历史
+    # 使用 _sync_get_history wrapper：在 async 上下文中通过 event loop 加载 DB 历史
     chain_with_history = RunnableWithMessageHistory(
         chain,
-        _get_history,
+        _sync_get_history,
         input_messages_key="input",
         history_messages_key="history",
     )
 
     return chain_with_history
+
+
+# === 同步 history factory（供 LangChain RunnableWithMessageHistory 使用） ===
+
+# 预加载的消息缓存（在 chat_stream 中异步加载，在 _PreloadedHistory 中同步消费）
+_preloaded_histories: dict[str, list] = {}
+
+class _PreloadedHistory(BaseChatMessageHistory):
+    """从预加载缓存读取消息历史（绕过 LangChain 同步限制）。"""
+
+    def __init__(self, session_id: str):
+        self.session_id = session_id
+
+    @property
+    def messages(self):
+        return _preloaded_histories.get(self.session_id, [])
+
+    def add_messages(self, messages):
+        msgs = _preloaded_histories.get(self.session_id, [])
+        msgs.extend(messages)
+        if len(msgs) > 40:
+            _preloaded_histories[self.session_id] = msgs[-40:]
+        else:
+            _preloaded_histories[self.session_id] = msgs
+
+    def clear(self):
+        _preloaded_histories[self.session_id] = []
+
+
+def _sync_get_history(session_id: str) -> BaseChatMessageHistory:
+    """同步历史工厂（LangChain 要求）。"""
+    return _PreloadedHistory(session_id)
 
 
 _rag_chain = None
@@ -158,6 +230,11 @@ async def chat_stream(
 
     yield f"data: {json.dumps({'type': 'sources', 'sources': sources}, ensure_ascii=False)}\n\n"
 
+    # Pre-load DB history into cache（在 chain 调用前异步加载）
+    history = DBChatMessageHistory(session_id)
+    await history._load_messages()
+    _preloaded_histories[session_id] = list(history._cached_messages or [])
+
     # Step 2: 流式生成
     try:
         chain = _get_rag_chain()
@@ -193,10 +270,16 @@ async def chat_stream(
             if token:
                 full_response += token
                 yield f"data: {json.dumps({'type': 'token', 'content': token}, ensure_ascii=False)}\n\n"
-                await asyncio.sleep(0)  # 让出事件循环
+                await asyncio.sleep(0)
     except Exception as e:
         yield f"data: {json.dumps({'type': 'error', 'message': str(e)}, ensure_ascii=False)}\n\n"
         return
+
+    # Persist messages to DB — sync from _PreloadedHistory cache first
+    msgs = _preloaded_histories.get(session_id, [])
+    if msgs:
+        history._cached_messages = msgs
+        await history._persist_messages()
 
     # Step 3: 完成信号
     yield f"data: {json.dumps({'type': 'done', 'session_id': session_id}, ensure_ascii=False)}\n\n"
@@ -215,10 +298,17 @@ def create_sse_response(session_id: str, user_message: str) -> StreamingResponse
     )
 
 
-def get_session_history(session_id: str) -> list[dict]:
-    """获取会话历史消息列表。"""
-    msgs = _session_histories.get(session_id, [])
-    return [
-        {"role": "user" if isinstance(m, HumanMessage) else "assistant", "content": m.content}
-        for m in msgs
-    ]
+async def get_session_history(session_id: str) -> list[dict]:
+    """获取会话历史消息列表（从 DB）。"""
+    from sqlalchemy import select
+    async with async_session_factory() as db:
+        result = await db.execute(
+            select(ChatMessage)
+            .where(ChatMessage.session_id == session_id)
+            .order_by(ChatMessage.created_at.asc())
+        )
+        rows = result.scalars().all()
+        return [
+            {"role": r.role, "content": r.content}
+            for r in rows
+        ]

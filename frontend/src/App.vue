@@ -1,16 +1,16 @@
 <template>
   <div id="chaoshan-app" :class="{ 'no-header-footer': hideLayout }">
     <AppHeader v-if="!hideLayout && !isAdminRoute" @toggle-search="searchVisible = true" />
-    <main class="main-content">
+    <main class="main-content" :class="{ 'main-content--full': isFullMap }">
       <router-view v-slot="{ Component }">
         <transition name="page-fade" mode="out-in">
           <component :is="Component" />
         </transition>
       </router-view>
     </main>
-    <AppFooter v-if="!hideLayout && !isAdminRoute" />
+    <AppFooter v-if="!hideLayout && !isAdminRoute && !isFullMap" />
     <!-- 全局组件 -->
-    <ChatWidget v-if="!isAdminRoute && route.path !== '/chat'" />
+    <ChatWidget v-if="!isAdminRoute && !isFullMap && route.path !== '/chat'" />
     <SearchOverlay v-model="searchVisible" />
   </div>
 </template>
@@ -33,6 +33,7 @@ const hideLayout = computed(() => {
 })
 
 const isAdminRoute = computed(() => route.path.startsWith('/admin'))
+const isFullMap = computed(() => route.meta.fullMap)
 </script>
 
 <style>
@@ -60,6 +61,11 @@ const isAdminRoute = computed(() => route.path.startsWith('/admin'))
 }
 
 #chaoshan-app.no-header-footer .main-content {
+  max-width: none;
+  padding: 0;
+}
+
+.main-content--full {
   max-width: none;
   padding: 0;
 }

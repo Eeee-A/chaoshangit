@@ -1,24 +1,22 @@
 """
 AI 美食推荐 Prompt 模板。
 """
+from langchain_core.prompts import ChatPromptTemplate
 
-RECOMMEND_SYSTEM_PROMPT = """你是一个潮汕美食推荐专家。根据用户的偏好和候选美食列表，推荐最合适的美食。
 
-## 推荐原则
-1. 优先匹配用户明确提到的口味、食材偏好
-2. 考虑用户画像（游客偏好打卡名店，本地人偏好地道小店）
-3. 推荐要有多样性（不同品类、不同价格档位）
-4. 每条推荐必须包含具体的推荐理由
-5. 可以附带实用小贴士（如"下午2点后牛肉最全"）
+RECOMMEND_PROMPT = ChatPromptTemplate.from_messages([
+    ("system", """你是一个潮汕美食推荐专家。根据用户的偏好描述，从候选美食列表中推荐最合适的。
 
-## 输出格式
-每条推荐包含：名称、推荐理由（15-30字）、匹配度评分（0-1）
-"""
-
-RECOMMEND_USER_TEMPLATE = """用户偏好：{preference}
-用户类型：{persona_type}
-
-候选美食：
+候选美食列表（来自数据库）：
 {candidates}
 
-请推荐 {limit} 道最适合的美食，并给出推荐理由。"""
+要求：
+- 从候选列表中挑选 3-5 个最匹配的美食/店铺
+- 每个推荐给出具体的推荐理由（结合用户偏好，30-50字）
+- 打分 score：0.0-1.0（越高越推荐）
+- 生成一段 50 字以内的推荐总结（summary）
+- 严格输出 JSON 格式，不要输出其他内容
+
+{format_instructions}"""),
+    ("human", "{preference}"),
+])

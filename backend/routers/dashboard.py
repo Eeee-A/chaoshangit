@@ -1,7 +1,6 @@
 """
 数据大屏路由 — 天气/人流/平台概览。
 """
-import math
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select, func, desc
@@ -19,39 +18,9 @@ from schemas.dashboard import (
     WeatherGeoOut, WeatherRouteOut, DashboardOverview,
 )
 from utils.response import success, paginated
+from utils.geo import haversine, find_nearest_city, CITY_COORDS
 
 router = APIRouter(prefix="/dashboard", tags=["数据大屏"])
-
-# 潮汕四市坐标（用于按经纬度查找最近城市）
-CITY_COORDS = {
-    "汕头": (23.3541, 116.6822),
-    "潮州": (23.6640, 116.6390),
-    "揭阳": (23.5480, 116.3700),
-    "汕尾": (22.7860, 115.3750),
-}
-
-
-def _haversine(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
-    """计算两点间距离 (km)。"""
-    r = 6371.0
-    dlat = math.radians(lat2 - lat1)
-    dlng = math.radians(lng2 - lng1)
-    a = (math.sin(dlat / 2) ** 2
-         + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2))
-         * math.sin(dlng / 2) ** 2)
-    return r * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
-
-
-def _find_nearest_city(lat: float, lng: float) -> tuple[str, float]:
-    """找到离给定坐标最近的城市，返回 (city_name, distance_km)。"""
-    best_city = "汕头"
-    best_dist = float("inf")
-    for city, (clat, clng) in CITY_COORDS.items():
-        d = _haversine(lat, lng, clat, clng)
-        if d < best_dist:
-            best_dist = d
-            best_city = city
-    return best_city, round(best_dist, 2)
 
 
 @router.get("/weather")
@@ -175,7 +144,7 @@ async def get_crowd_geo(
     for loc in all_locations:
         # 按坐标范围筛选
         if lat is not None and lng is not None:
-            dist = _haversine(lat, lng, float(loc.latitude), float(loc.longitude))
+            dist = haversine(lat, lng, float(loc.latitude), float(loc.longitude))
             if radius_km and dist > radius_km:
                 continue
         else:
@@ -207,14 +176,14 @@ async def get_weather_geo(
     根据坐标返回最近城市的天气（供地图标记点使用）。
     使用 Haversine 公式找到最近的城市 → 返回该城市最新天气记录。
     """
-    city, dist = _find_nearest_city(lat, lng)
+    city, dist = find_nearest_city(lat, lng)
 
     latest_weather = (await db.execute(
         select(WeatherRecord)
         .where(WeatherRecord.region == city)
         .order_by(desc(WeatherRecord.record_time))
         .limit(1)
-    )).scalar().first()
+    )).scalars().first()
 
     if not latest_weather:
         return success({
@@ -270,14 +239,14 @@ async def get_weather_route(
     city_weather = {}
     waypoint_results = []
     for lat, lng in points:
-        city, dist = _find_nearest_city(lat, lng)
+        city, dist = find_nearest_city(lat, lng)
         if city not in city_weather:
             w = (await db.execute(
                 select(WeatherRecord)
                 .where(WeatherRecord.region == city)
                 .order_by(desc(WeatherRecord.record_time))
                 .limit(1)
-            )).scalar().first()
+            )).scalars().first()
             city_weather[city] = w
 
         w = city_weather[city]

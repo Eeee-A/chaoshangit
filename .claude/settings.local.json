@@ -39,7 +39,9 @@
       "Bash(ls *)",
       "Bash(npx vue-tsc *)",
       "Bash(npx eslint *)",
-      "Bash(mysqladmin ping *)"
+      "Bash(mysqladmin ping *)",
+      "Bash(python -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\('Server ready, code:', d.get\\('code'\\)\\)\")",
+      "Bash(python -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\('Server:', d.get\\('code'\\)\\)\")"
     ]
   },
   "enabledPlugins": {

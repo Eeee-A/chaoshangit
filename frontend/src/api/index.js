@@ -82,6 +82,10 @@ export const sendMessage = messageApi.send.bind(messageApi)
 // Dashboard
 import { dashboardApi } from './dashboard'
 export { dashboardApi }
+
+// Hotel
+import { hotelApi } from './hotel'
+export { hotelApi }
 export const getWeather = dashboardApi.weather.bind(dashboardApi)
 export const getCrowd = dashboardApi.crowd.bind(dashboardApi)
 

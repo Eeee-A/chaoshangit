@@ -10,10 +10,10 @@
 const AMAP_KEY = import.meta.env.VITE_AMAP_KEY || ''
 const AMAP_VERSION = import.meta.env.VITE_AMAP_VERSION || '2.0'
 
-let loadingPromise: Promise<any> | null = null
-let AMapInstance: any = null
+let loadingPromise = null
+let AMapInstance = null
 
-export function loadAMap(): Promise<any> {
+export function loadAMap() {
   // 已加载完成
   if (AMapInstance) return Promise.resolve(AMapInstance)
 
@@ -23,14 +23,14 @@ export function loadAMap(): Promise<any> {
   loadingPromise = new Promise((resolve, reject) => {
     // 安全密钥（必须在 JSAPI 加载前设置）
     if (AMAP_KEY && AMAP_KEY !== 'your_amap_jsapi_key_here') {
-      ;(window as any)._AMapSecurityConfig = {
+      ;window._AMapSecurityConfig = {
         securityJsCode: '', // 如有安全密钥可填入
       }
     }
 
     // 如果已有 CDN 脚本且已加载
-    if ((window as any).AMap) {
-      AMapInstance = (window as any).AMap
+    if (window.AMap) {
+      AMapInstance = window.AMap
       resolve(AMapInstance)
       return
     }
@@ -41,7 +41,7 @@ export function loadAMap(): Promise<any> {
     script.async = true
 
     script.onload = () => {
-      const AMap = (window as any).AMap
+      const AMap = window.AMap
       if (AMap) {
         AMapInstance = AMap
         resolve(AMap)
@@ -65,6 +65,6 @@ export function loadAMap(): Promise<any> {
 /**
  * 判断当前 Key 是否已配置（非占位符值）。
  */
-export function isAMapConfigured(): boolean {
+export function isAMapConfigured() {
   return AMAP_KEY !== '' && AMAP_KEY !== 'your_amap_jsapi_key_here'
 }

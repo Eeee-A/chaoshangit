@@ -99,6 +99,29 @@ async def init_ai_modules():
         print(f"[AI] 初始化部分失败（将使用降级方案）: {e}")
 
 
+async def cleanup_expired_sessions():
+    """清理 7 天未活动的 chat_sessions — 标记为 closed。"""
+    try:
+        from datetime import timedelta
+        from sqlalchemy import update
+        from models.session import ChatSession
+
+        cutoff = datetime.now() - timedelta(days=7)
+        async with engine.begin() as conn:
+            result = await conn.execute(
+                update(ChatSession)
+                .where(
+                    ChatSession.updated_at < cutoff,
+                    ChatSession.status == 'active',
+                )
+                .values(status='closed')
+            )
+            if result.rowcount:
+                print(f"[Cleanup] 已将 {result.rowcount} 个过期会话标记为 closed")
+    except Exception as e:
+        print(f"[Cleanup] 会话清理失败: {e}")
+
+
 def setup_scheduler():
     """配置 APScheduler 定时任务。"""
     try:
@@ -121,6 +144,7 @@ async def lifespan(app: FastAPI):
     await init_db()
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     await init_ai_modules()
+    await cleanup_expired_sessions()
     scheduler = setup_scheduler()
     app.state.scheduler = scheduler
     yield
