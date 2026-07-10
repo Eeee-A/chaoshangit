@@ -26,35 +26,7 @@
           :hot-keywords="hotKeywords"
           @search="onSearch"
         />
-        <div class="user-area">
-          <template v-if="userStore.isLoggedIn">
-            <el-dropdown trigger="click" popper-class="user-dropdown-popper">
-              <button class="user-avatar-btn" aria-label="用户菜单">
-                <el-avatar :size="34" :icon="UserFilled" />
-                <span class="user-nickname">{{ userStore.user?.nickname || '用户' }}</span>
-                <el-icon class="arrow-icon"><ArrowDown /></el-icon>
-              </button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item>
-                    <router-link to="/profile">个人中心</router-link>
-                  </el-dropdown-item>
-                  <el-dropdown-item>
-                    <router-link to="/trip/create">我的行程</router-link>
-                  </el-dropdown-item>
-                  <el-dropdown-item v-if="userStore.isAdmin">
-                    <router-link to="/admin">管理后台</router-link>
-                  </el-dropdown-item>
-                  <el-dropdown-item divided @click="userStore.logout()">退出登录</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
-          </template>
-          <template v-else>
-            <router-link to="/login" class="btn-text">登录</router-link>
-            <router-link to="/register" class="btn-primary-sm">注册</router-link>
-          </template>
-        </div>
+        <UserDropdown />
         <button class="mobile-menu-btn" @click="mobileMenuOpen = !mobileMenuOpen" aria-label="菜单">
           <el-icon :size="22"><component :is="mobileMenuOpen ? Close : Menu" /></el-icon>
         </button>
@@ -91,10 +63,11 @@ import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import {
   HomeFilled, Food, Collection, Calendar,
-  Guide, ChatRound, ChatDotRound, DataAnalysis, ArrowDown,
-  UserFilled, Close, Menu,
+  Guide, ChatRound, ChatDotRound, DataAnalysis,
+  Close, Menu,
 } from '@element-plus/icons-vue'
 import SearchBar from '@/components/common/SearchBar.vue'
+import UserDropdown from '@/components/user/UserDropdown.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -230,41 +203,6 @@ function onSearch(keyword) {
   margin-left: auto;
 }
 
-.user-area {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
-.user-avatar-btn {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: 4px 8px;
-  border: none;
-  background: none;
-  color: var(--ink);
-  font-size: var(--fs-sm);
-  border-radius: var(--radius-sm);
-  transition: background 0.2s;
-}
-
-.user-avatar-btn:hover {
-  background: var(--surface);
-}
-
-.user-nickname {
-  max-width: 80px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.arrow-icon {
-  font-size: 12px;
-  color: var(--muted);
-}
-
 /* Buttons */
 .btn-text {
   padding: var(--space-sm) var(--space-md);
@@ -342,6 +280,5 @@ function onSearch(keyword) {
 @media (max-width: 767px) {
   .logo-text { display: none; }
   .header-actions { gap: var(--space-sm); }
-  .user-nickname { display: none; }
 }
 </style>

@@ -46,6 +46,7 @@ export const updateUserProfile = userApi.updateProfile.bind(userApi)
 export const getUserFavorites = userApi.getFavorites.bind(userApi)
 export const addFavorite = userApi.addFavorite.bind(userApi)
 export const removeFavorite = userApi.removeFavorite.bind(userApi)
+export const checkFavorite = userApi.checkFavorite.bind(userApi)
 
 // Chat
 import { chatApi } from './chat'

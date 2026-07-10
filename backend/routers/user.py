@@ -141,7 +141,31 @@ async def add_favorite(
     fav = UserFavorite(user_id=user_id, item_type=req.item_type, item_id=req.item_id)
     db.add(fav)
     await db.flush()
+    await db.refresh(fav)  # 加载 server_default 生成的 created_at，避免 MissingGreenlet
     return success(FavoriteOut.model_validate(fav).model_dump(), "收藏成功")
+
+
+@router.get("/favorites/check")
+async def check_favorite(
+    item_type: str = Query(..., description="类型: food/heritage/event"),
+    item_id: int = Query(..., description="项目ID"),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """检查当前用户是否已收藏某个项目，返回收藏状态和收藏记录ID。"""
+    fav = (await db.execute(
+        select(UserFavorite).where(
+            and_(
+                UserFavorite.user_id == current_user.id,
+                UserFavorite.item_type == item_type,
+                UserFavorite.item_id == item_id,
+            )
+        )
+    )).scalar()
+    return success({
+        "is_favorited": fav is not None,
+        "favorite_id": fav.id if fav else None,
+    })
 
 
 @router.delete("/favorites/{favorite_id}")

@@ -54,7 +54,7 @@
 <script setup>
 import { useRouter } from 'vue-router'
 
-defineProps({
+const props = defineProps({
   item: { type: Object, default: null },
 })
 
@@ -63,8 +63,8 @@ defineEmits(['favorite'])
 const router = useRouter()
 
 function goDetail() {
-  if (item?.id) {
-    router.push(`/heritages/${item.id}`)
+  if (props.item?.id) {
+    router.push(`/heritages/${props.item.id}`)
   }
 }
 

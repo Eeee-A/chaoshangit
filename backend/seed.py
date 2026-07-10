@@ -22,7 +22,7 @@ script_dir = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, script_dir)
 
 from sqlalchemy import text
-from database import async_session_factory
+from database import async_session_factory, engine
 
 # ============================================================
 # 原始数据（纯字典，不含 hash）
@@ -412,6 +412,7 @@ async def seed():
 
         await session.commit()
 
+    await engine.dispose()
     print("[OK] 种子数据灌入完成!")
     print(f"   - {len(USERS)} 个用户（密码: {PLAIN_PASSWORD}）")
     print(f"   - {len(FOOD_CATEGORIES)} 个美食分类")

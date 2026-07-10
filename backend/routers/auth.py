@@ -33,6 +33,7 @@ def _user_dict(user: User) -> dict:
         "nickname": user.nickname,
         "avatar_url": user.avatar_url,
         "persona_type": user.persona_type,
+        "role": user.role,
     }
 
 
