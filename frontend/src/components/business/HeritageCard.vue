@@ -15,6 +15,7 @@
           :alt="item.name"
           class="heritage-card__img"
           loading="lazy"
+          @error="(e) => { e.target.style.display = 'none' }"
         />
         <span v-else class="heritage-card__placeholder">🎭</span>
       </div>

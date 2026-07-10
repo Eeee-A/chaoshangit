@@ -30,14 +30,14 @@ from database import async_session_factory
 PLAIN_PASSWORD = "123456"
 
 USERS = [
-    ("13800000001", "旅行者阿明", "", "tourist", '["美食","非遗","民俗"]', "admin", False),
-    ("13800000002", "美食猎人小琳", "", "tourist", '["美食","探店"]', "user", False),
-    ("13800000003", "文化探索者老陈", "", "researcher", '["非遗","民俗","历史"]', "user", False),
-    ("13800000004", "潮汕游子阿伟", "", "chaoshan_local", '["美食","民俗","社区"]', "user", False),
-    ("13800000005", "带娃出行爸妈组", "", "family", '["美食","行程","亲子"]', "user", False),
-    ("13800000006", "情侣出游小甜", "", "couple", '["美食","打卡","拍照"]', "user", False),
-    ("13800000007", "非遗传承守护者", "", "researcher", '["非遗","传统技艺"]', "user", False),
-    ("13800000008", "银发旅行团张叔", "", "elder", '["民俗","慢游","美食"]', "user", False),
+    ("admin@chaoshan.com", "旅行者阿明", "", "tourist", '["美食","非遗","民俗"]', "admin", False),
+    ("foodie@chaoshan.com", "美食猎人小琳", "", "tourist", '["美食","探店"]', "user", False),
+    ("culture@chaoshan.com", "文化探索者老陈", "", "researcher", '["非遗","民俗","历史"]', "user", False),
+    ("local@chaoshan.com", "潮汕游子阿伟", "", "chaoshan_local", '["美食","民俗","社区"]', "user", False),
+    ("family@chaoshan.com", "带娃出行爸妈组", "", "family", '["美食","行程","亲子"]', "user", False),
+    ("couple@chaoshan.com", "情侣出游小甜", "", "couple", '["美食","打卡","拍照"]', "user", False),
+    ("heritage@chaoshan.com", "非遗传承守护者", "", "researcher", '["非遗","传统技艺"]', "user", False),
+    ("elder@chaoshan.com", "银发旅行团张叔", "", "elder", '["民俗","慢游","美食"]', "user", False),
 ]
 
 FOOD_CATEGORIES = [
@@ -242,9 +242,9 @@ async def seed():
             for row in USERS:
                 await session.execute(
                     text(
-                        "INSERT INTO users (phone, password_hash, nickname, avatar_url, "
+                        "INSERT INTO users (email, phone, password_hash, nickname, avatar_url, "
                         "persona_type, interests, role, is_disabled) VALUES "
-                        "(:p1,:p2,:p3,:p4,:p5,:p6,:p7,:p8)"
+                        "(:p1,NULL,:p2,:p3,:p4,:p5,:p6,:p7,:p8)"
                     ),
                     {
                         "p1": row[0], "p2": password_hash, "p3": row[1],

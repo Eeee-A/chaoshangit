@@ -9,7 +9,7 @@ import json
 from database import get_db
 from utils.dependencies import get_current_user, require_admin
 from utils.response import success_response, error_response
-from utils.security import mask_phone
+from utils.security import mask_phone, mask_email
 from models.user import User
 from models.food import Food, FoodCategory
 from models.heritage import Heritage
@@ -86,7 +86,7 @@ async def list_users(
 ):
     q = select(User)
     if keyword:
-        q = q.where(User.phone.contains(keyword) | User.nickname.contains(keyword))
+        q = q.where(User.email.contains(keyword) | User.nickname.contains(keyword))
     if role:
         q = q.where(User.role == role)
     if persona_type:
@@ -104,7 +104,8 @@ async def list_users(
     return success_response(data={
         "items": [
             {
-                "id": u.id, "phone": mask_phone(u.phone), "nickname": u.nickname,
+                "id": u.id, "email": mask_email(u.email), "phone": u.phone,
+                "nickname": u.nickname,
                 "persona_type": u.persona_type, "role": u.role,
                 "is_disabled": u.is_disabled, "created_at": str(u.created_at),
             }
@@ -137,7 +138,8 @@ async def get_user_detail(
     )).scalar()
 
     return success_response(data={
-        "id": user.id, "phone": mask_phone(user.phone), "nickname": user.nickname,
+        "id": user.id, "email": mask_email(user.email), "phone": user.phone,
+        "nickname": user.nickname,
         "avatar_url": user.avatar_url, "persona_type": user.persona_type,
         "interests": user.interests, "role": user.role,
         "is_disabled": user.is_disabled, "created_at": str(user.created_at),
@@ -154,7 +156,7 @@ async def update_user(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(require_admin),
 ):
-    """编辑用户（管理员可修改角色/禁用状态/用户类型，不可改密码和手机号）。"""
+    """编辑用户（管理员可修改角色/禁用状态/用户类型，不可改密码和邮箱）。"""
     user = await db.get(User, user_id)
     if not user:
         return error_response("E1006", "用户不存在")
@@ -581,9 +583,9 @@ async def get_settings(current_user=Depends(require_admin)):
         "llm_provider": os.getenv("LLM_PROVIDER", "qwen"),
         "llm_model": os.getenv("QWEN_MODEL", "") or os.getenv("DEEPSEEK_MODEL", "qwen-turbo"),
         "api_key": "***",
-        "sms_access_key": os.getenv("SMS_ACCESS_KEY_ID", ""),
-        "sms_access_secret": "",
-        "sms_sign_name": os.getenv("SMS_SIGN_NAME", "潮汕文化平台"),
+        "smtp_server": os.getenv("SMTP_SERVER", "smtp.163.com"),
+        "smtp_username": os.getenv("SMTP_USERNAME", ""),
+        "smtp_from": os.getenv("SMTP_FROM", ""),
         "weather_api_key": os.getenv("QWEATHER_API_KEY", ""),
     })
 

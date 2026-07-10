@@ -11,7 +11,8 @@ class User(Base):
     __table_args__ = {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4"}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    phone: Mapped[str] = mapped_column(String(11), unique=True, nullable=False, index=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    phone: Mapped[str | None] = mapped_column(String(11), unique=False, nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     nickname: Mapped[str] = mapped_column(String(50), default="")
     avatar_url: Mapped[str] = mapped_column(String(500), default="")
@@ -28,7 +29,7 @@ class SmsCode(Base):
     __table_args__ = {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4"}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    phone: Mapped[str] = mapped_column(String(11), nullable=False)
+    phone: Mapped[str] = mapped_column(String(255), nullable=False)  # 复用字段存储邮箱地址
     code: Mapped[str] = mapped_column(String(10), nullable=False)
     purpose: Mapped[str] = mapped_column(String(20), nullable=False)
     used: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -41,7 +42,7 @@ class LoginAttempt(Base):
     __table_args__ = {"mysql_engine": "InnoDB", "mysql_charset": "utf8mb4"}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    phone: Mapped[str] = mapped_column(String(11), nullable=False)
+    phone: Mapped[str] = mapped_column(String(255), nullable=False)  # 复用字段存储邮箱地址
     ip_address: Mapped[str] = mapped_column(String(45), default="")
     success: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

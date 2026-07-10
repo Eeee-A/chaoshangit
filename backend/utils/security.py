@@ -43,5 +43,14 @@ def generate_sms_code(length: int = 6) -> str:
 
 # --- 工具 ---
 def mask_phone(phone: str) -> str:
-    """手机号脱敏：138****8000"""
+    """手机号脱敏：138****8000（保留以兼容旧代码）"""
     return phone[:3] + "****" + phone[-4:] if len(phone) == 11 else phone
+
+
+def mask_email(email: str) -> str:
+    """邮箱脱敏：t***@qq.com"""
+    if "@" not in email:
+        return email
+    prefix, domain = email.split("@", 1)
+    masked_prefix = prefix[0] + "***" if len(prefix) > 1 else prefix
+    return f"{masked_prefix}@{domain}"

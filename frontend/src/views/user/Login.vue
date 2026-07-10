@@ -17,12 +17,11 @@
         class="auth-form"
         @submit.prevent="handleLogin"
       >
-        <el-form-item prop="phone">
+        <el-form-item prop="email">
           <el-input
-            v-model="form.phone"
-            placeholder="请输入手机号"
-            :prefix-icon="Phone"
-            maxlength="11"
+            v-model="form.email"
+            placeholder="请输入邮箱"
+            :prefix-icon="Message"
             size="large"
           />
         </el-form-item>
@@ -67,7 +66,7 @@
 import { ref, reactive } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Phone, Lock } from '@element-plus/icons-vue'
+import { Message, Lock } from '@element-plus/icons-vue'
 import { login } from '@/api'
 import { useUserStore } from '@/stores/user'
 
@@ -79,14 +78,14 @@ const formRef = ref(null)
 const loading = ref(false)
 
 const form = reactive({
-  phone: '',
+  email: '',
   password: '',
 })
 
 const rules = {
-  phone: [
-    { required: true, message: '请输入手机号', trigger: 'blur' },
-    { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的手机号', trigger: 'blur' },
+  email: [
+    { required: true, message: '请输入邮箱', trigger: 'blur' },
+    { type: 'email', message: '邮箱格式不正确', trigger: 'blur' },
   ],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
@@ -100,7 +99,7 @@ async function handleLogin() {
 
   loading.value = true
   try {
-    const data = await login(form.phone, form.password)
+    const data = await login(form.email, form.password)
     userStore.setAuth(data.token, data.user)
     ElMessage.success('登录成功')
     const redirect = route.query.redirect || '/'

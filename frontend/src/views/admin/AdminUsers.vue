@@ -3,7 +3,7 @@
     <h1>用户管理</h1>
 
     <div class="page-toolbar">
-      <el-input v-model="keyword" placeholder="搜索手机号/昵称..." clearable style="width:240px" @input="onSearch" />
+      <el-input v-model="keyword" placeholder="搜索邮箱/昵称..." clearable style="width:240px" @input="onSearch" />
       <el-select v-model="roleFilter" placeholder="角色筛选" clearable style="width:140px" @change="loadData">
         <el-option label="普通用户" value="user" />
         <el-option label="管理员" value="admin" />
@@ -19,7 +19,7 @@
 
     <el-table :data="users" v-loading="loading" stripe>
       <el-table-column prop="id" label="ID" width="60" />
-      <el-table-column prop="phone" label="手机号" width="130" />
+      <el-table-column prop="email" label="邮箱" width="180" />
       <el-table-column prop="nickname" label="昵称" min-width="120" />
       <el-table-column prop="persona_type" label="类型" width="100" />
       <el-table-column prop="role" label="角色" width="80">

@@ -17,8 +17,8 @@
         <div class="trip-meta">
           <span>{{ trip.days }}天行程</span>
           <el-tag>{{ trip.crowd_type }}</el-tag>
-          <el-tag :type="trip.status === 'generated' ? 'success' : 'warning'">
-            {{ trip.status === 'generated' ? '已生成' : '生成中' }}
+          <el-tag :type="trip.status === 'draft' ? 'warning' : trip.status === 'generated' ? 'success' : 'info'">
+            {{ trip.status === 'draft' ? '草稿' : trip.status === 'generated' ? '已生成' : '生成中' }}
           </el-tag>
         </div>
       </div>

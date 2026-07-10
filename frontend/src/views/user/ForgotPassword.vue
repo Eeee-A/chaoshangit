@@ -7,7 +7,7 @@
           <span class="logo-text">潮汕文化宣传平台</span>
         </router-link>
         <h1>找回密码</h1>
-        <p>验证手机号，设置新密码</p>
+        <p>验证邮箱，设置新密码</p>
       </div>
 
       <el-form
@@ -17,12 +17,11 @@
         class="auth-form"
         @submit.prevent="handleReset"
       >
-        <el-form-item prop="phone">
+        <el-form-item prop="email">
           <el-input
-            v-model="form.phone"
-            placeholder="请输入已注册的手机号"
-            :prefix-icon="Phone"
-            maxlength="11"
+            v-model="form.email"
+            placeholder="请输入已注册的邮箱"
+            :prefix-icon="Message"
             size="large"
           />
         </el-form-item>
@@ -84,7 +83,7 @@
 import { ref, reactive, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Phone, Key, Lock } from '@element-plus/icons-vue'
+import { Message, Key, Lock } from '@element-plus/icons-vue'
 import { authApi } from '@/api/auth'
 
 const router = useRouter()
@@ -96,15 +95,15 @@ const countdown = ref(0)
 let timer = null
 
 const form = reactive({
-  phone: '',
+  email: '',
   code: '',
   newPassword: '',
 })
 
 const rules = {
-  phone: [
-    { required: true, message: '请输入手机号', trigger: 'blur' },
-    { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的手机号', trigger: 'blur' },
+  email: [
+    { required: true, message: '请输入邮箱', trigger: 'blur' },
+    { type: 'email', message: '邮箱格式不正确', trigger: 'blur' },
   ],
   code: [
     { required: true, message: '请输入验证码', trigger: 'blur' },
@@ -117,13 +116,13 @@ const rules = {
 }
 
 async function sendCode() {
-  const phoneValid = await formRef.value?.validateField('phone').catch(() => false)
-  if (!phoneValid) return
+  const emailValid = await formRef.value?.validateField('email').catch(() => false)
+  if (!emailValid) return
 
   sending.value = true
   try {
-    await authApi.sendCode(form.phone, '', 'reset_password')
-    ElMessage.success('验证码已发送（开发阶段固定123456）')
+    await authApi.sendCode(form.email, 'reset_password')
+    ElMessage.success('验证码已发送，请查收邮件')
     countdown.value = 60
     timer = setInterval(() => {
       countdown.value--
@@ -144,7 +143,7 @@ async function handleReset() {
 
   loading.value = true
   try {
-    await authApi.resetPassword(form.phone, form.code, form.newPassword)
+    await authApi.resetPassword(form.email, form.code, form.newPassword)
     ElMessage.success('密码重置成功，请重新登录')
     router.push('/login')
   } catch (e) {

@@ -8,7 +8,8 @@ from pydantic import BaseModel, Field
 # --- 用户信息 ---
 class UserOut(BaseModel):
     id: int
-    phone: str
+    email: str
+    phone: Optional[str] = None
     nickname: str = ""
     avatar_url: str = ""
     persona_type: str = "tourist"

@@ -10,7 +10,8 @@ USE chaoshan_platform;
 -- 用户表
 CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    phone VARCHAR(11) NOT NULL UNIQUE,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    phone VARCHAR(11) NULL,
     password_hash VARCHAR(255) NOT NULL,
     nickname VARCHAR(50) DEFAULT '',
     avatar_url VARCHAR(500) DEFAULT '',
@@ -20,26 +21,25 @@ CREATE TABLE IF NOT EXISTS users (
     is_disabled BOOL DEFAULT FALSE,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX idx_users_phone (phone)
+    INDEX idx_users_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 短信验证码
+-- 邮箱验证码（复用 phone 列名存储邮箱地址）
 CREATE TABLE IF NOT EXISTS sms_codes (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    phone VARCHAR(11) NOT NULL,
+    phone VARCHAR(255) NOT NULL,
     code VARCHAR(10) NOT NULL,
     purpose VARCHAR(20) NOT NULL,
     used BOOL DEFAULT FALSE,
     expires_at DATETIME NOT NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_sms_phone_time (phone, created_at),
-    INDEX idx_sms_phone_date (phone, created_at)
+    INDEX idx_sms_phone_time (phone, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- 登录失败记录
+-- 登录失败记录（复用 phone 列名存储邮箱地址）
 CREATE TABLE IF NOT EXISTS login_attempts (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    phone VARCHAR(11) NOT NULL,
+    phone VARCHAR(255) NOT NULL,
     ip_address VARCHAR(45) DEFAULT '',
     success BOOL DEFAULT FALSE,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,

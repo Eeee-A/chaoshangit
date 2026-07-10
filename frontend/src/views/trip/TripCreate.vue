@@ -5,7 +5,7 @@
       class="map-sidebar"
       :class="{
         'sidebar--locked': sidebarLocked,
-        'sidebar--expanded': sidebarHovered || sidebarLocked || hasResult,
+        'sidebar--expanded': sidebarHovered || sidebarLocked,
         'sidebar--wide': hasResult,
         'sidebar--mobile-open': mobilePanelOpen,
       }"
@@ -123,7 +123,6 @@
               height="280px"
               :center="mapResultData.center"
               :markers="mapResultData.markers"
-              :routeLine="mapResultData.routeLine"
               :heatmapData="mapResultData.heatmapData"
               :enableZoomFilter="true"
               :enableHoverInfo="true"
@@ -132,6 +131,7 @@
               :showRouteLegend="false"
               :showCongestionLegend="false"
               @plan-legend-click="onLegendClick"
+              @ready="onResultMapReady"
             />
           </div>
 
@@ -224,6 +224,13 @@
             </div>
           </div>
 
+          <!-- 生成中 loading 态：不显示失败提示 -->
+          <div v-else-if="generating" class="plan-generating">
+            <el-icon class="is-loading" :size="32"><Loading /></el-icon>
+            <p>AI 正在为您生成方案，请稍候...</p>
+            <p class="plan-generating__sub">{{ streamNarration || '正在连接 AI 服务...' }}</p>
+          </div>
+          <!-- 真正失败：生成已完成但无结果 -->
           <div v-else class="plan-empty">
             <p>😕 AI 未能成功生成方案，请重试</p>
             <el-button type="primary" @click="regeneratePlan">重新生成</el-button>
@@ -253,10 +260,22 @@
         :showRouteLegend="hasResult"
         :planRouteLegend="routeLegend"
         :highlightedPlanId="activeResultPlanId"
-        :showCongestionLegend="discoveryDriving.hasCongestion"
-        @plan-legend-click="onLegendClick"
+        :showCongestionLegend="discoveryDriving.hasCongestion.value"
+        @plan-legend-click="onLegendClick" @ready="onDiscoveryMapReady"
       />
 
+      <!-- 方案路线切换条 -->
+      <div v-if="hasResult" class="route-switcher">
+        <button
+          v-for="item in routeLegend"
+          :key="item.planId"
+          :class="['rs-btn', { 'rs-btn--active': activeResultPlanId === item.planId }]"
+          @click="onLegendClick(item.planId)"
+        >
+          <span class="rs-dot" :style="{ background: item.color }"></span>
+          {{ item.label }}
+        </button>
+      </div>
       <!-- 底部统计栏 -->
       <div class="map-stats-bar">
         <span>🍲 {{ discoveryStats.foodCount }}家美食</span>
@@ -282,9 +301,9 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
-import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { useRouter, onBeforeRouteLeave } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
 import { foodApi } from '@/api/food'
 import { heritageApi } from '@/api/heritage'
@@ -298,8 +317,10 @@ import TripCard from '@/components/business/TripCard.vue'
 import MapContainer from '@/components/common/MapContainer.vue'
 import { planToMapData, platformDataToMapData, extractPlanWaypoints } from '@/utils/mapAdapter'
 import { useRouteDriving, PLAN_COLORS } from '@/composables/useRouteDriving'
+import { useTripStore } from '@/stores/trip'
 
 const router = useRouter()
+const tripStore = useTripStore()
 
 // ── 侧边栏状态 ──
 const sidebarHovered = ref(false)
@@ -328,14 +349,15 @@ function onSidebarFocusOut(e) {
   }
 }
 
-// ── 表单 ──
+// ── 表单（从 localStorage 恢复或使用默认值）──
 const form = reactive({
-  title: '',
-  origin: '广州',
-  days: 3,
-  budget: 'mid',
-  crowd_type: 'solo',
-  preferences: ['美食', '非遗'],
+  title: tripStore.hasSavedPlans ? tripStore.form.title : '',
+  origin: tripStore.hasSavedPlans ? tripStore.form.origin : '广州',
+  days: tripStore.hasSavedPlans ? tripStore.form.days : 3,
+  budget: tripStore.hasSavedPlans ? tripStore.form.budget : 'mid',
+  crowd_type: tripStore.hasSavedPlans ? tripStore.form.crowd_type : 'solo',
+  preferences: tripStore.hasSavedPlans && tripStore.form.preferences?.length
+    ? tripStore.form.preferences : ['美食', '非遗'],
 })
 
 const canGenerate = computed(() =>
@@ -346,20 +368,47 @@ const canGenerate = computed(() =>
 )
 
 // ── AI 生成（SSE 流式）──
-const { streamTripPlan } = useSSE()
+const { streamTripPlan, abort: abortSSE } = useSSE()
 const discoveryMapRef = ref(null)
+const discoveryMapInst = ref(null)
+const resultMapInst = ref(null)
 const resultMapRef = ref(null)
 const tripCardRef = ref(null)
 const generating = ref(false)
-const streamPlans = ref([])
-const streamNarration = ref('')
+const streamPlans = ref(tripStore.hasSavedPlans ? [...tripStore.streamPlans] : [])
+const streamNarration = ref(tripStore.streamNarration || '')
 const savingEnabled = ref(false)
+const hasBeenSaved = ref(false)
+const draftId = ref(tripStore.draftId || null)
 const offlineFallback = ref(null)
-const activeResultPlanId = ref(null)
+const activeResultPlanId = ref(tripStore.activeResultPlanId || null)
+
+// ── 自动持久化：关键状态变更 → 写入 store → localStorage ──
+watch(form, () => { tripStore.form = { ...form } }, { deep: true })
+watch(streamPlans, () => { tripStore.streamPlans = [...streamPlans.value] }, { deep: true })
+watch(streamNarration, (val) => { tripStore.streamNarration = val })
+watch(activeResultPlanId, (val) => { tripStore.activeResultPlanId = val })
+
+// ── 防御性路线恢复：streamPlans 变化时补绘遗漏路线 ──
+watch(
+  () => streamPlans.value.length,
+  () => {
+    const map = discoveryMapInst.value
+    if (!map) return
+    for (const plan of streamPlans.value) {
+      if (plan.plan_id && !plan.error && !discoveryDriving.planRoutes.value[plan.plan_id]) {
+        const waypoints = extractPlanWaypoints(plan)
+        if (waypoints.length >= 2) {
+          discoveryDriving.addPlanRoute(plan.plan_id, waypoints, form.origin)
+        }
+      }
+    }
+  }
+)
 
 // 路线驾驶实例（全屏地图 + 侧边栏小地图）
-const discoveryDriving = useRouteDriving(discoveryMapRef)
-const resultDriving = useRouteDriving(resultMapRef)
+const discoveryDriving = useRouteDriving(discoveryMapInst)
+const resultDriving = useRouteDriving(resultMapInst)
 
 const planResult = computed(() => {
   if (offlineFallback.value) return offlineFallback.value
@@ -396,6 +445,34 @@ function onLegendClick(planId) {
   resultDriving.highlightPlan(planId)
 }
 
+// 全屏地图就绪后，保存 AMap 实例 + 恢复之前持久化的路线
+function onDiscoveryMapReady(map) {
+  discoveryMapInst.value = map
+  console.log("[TripCreate] 全屏地图就绪，AMap 实例已保存")
+  // 从持久化方案中恢复路线
+  for (const plan of streamPlans.value) {
+    if (plan.plan_id && !plan.error) {
+      const waypoints = extractPlanWaypoints(plan)
+      if (waypoints.length >= 2) {
+        console.log(`[TripCreate] 恢复路线 plan=${plan.plan_id} waypoints=${waypoints.length}`)
+        discoveryDriving.addPlanRoute(plan.plan_id, waypoints, form.origin)
+      }
+    }
+  }
+}
+
+// 结果地图就绪后，保存实例并重放全屏地图已有的路线
+function onResultMapReady(map) {
+  resultMapInst.value = map
+  const routes = discoveryDriving.planRoutes.value
+  for (const [planId, route] of Object.entries(routes)) {
+    if (route.waypoints && !resultDriving.planRoutes.value[planId]) {
+      console.log(`[TripCreate] 结果地图就绪，重放路线 plan=${planId}`)
+      resultDriving.addPlanRoute(planId, route.waypoints, form.origin)
+    }
+  }
+}
+
 const currentResultPlan = computed(() => {
   const plans = planResult.value?.plans
   if (!plans?.length) return null
@@ -417,7 +494,7 @@ const routeLegend = computed(() => {
     .map(p => ({
       planId: p.plan_id,
       color: PLAN_COLORS[p.plan_id] || '#3366FF',
-      label: `方案${p.plan_id}` + (p.theme ? ` · ${p.theme}` : ''),
+      label: `方案${p.plan_id}`,
     }))
 })
 
@@ -506,23 +583,65 @@ onMounted(async () => {
   }
 })
 
+// ── 离开确认 ──
+onBeforeRouteLeave((to, from, next) => {
+  // AI 生成中 → 强制阻止
+  if (generating.value) {
+    ElMessage.warning('AI 正在生成方案中，请等待完成后再离开')
+    next(false)
+    return
+  }
+  // 无结果或已手动保存 → 放行
+  if (!hasResult.value || hasBeenSaved.value) {
+    next()
+    return
+  }
+  // 有未保存方案 → 确认
+  ElMessageBox.confirm(
+    '当前有未保存的 AI 行程方案，确定离开吗？（方案会自动保留，下次回来仍可查看）',
+    '提示',
+    { confirmButtonText: '离开', cancelButtonText: '留下', type: 'warning' }
+  ).then(() => next()).catch(() => next(false))
+})
+
 // ── 清理 ──
 onBeforeUnmount(() => {
   // SSE abort is handled by useSSE
 })
+
+// ── 自动保存草稿 ──
+async function autoSaveDraft() {
+  if (draftId.value) return  // 已存过
+  const validPlans = streamPlans.value.filter(p => !p.error)
+  if (validPlans.length === 0) return
+  try {
+    const res = await tripApi.saveDraft({
+      title: form.title,
+      days: form.days,
+      crowd_type: form.crowd_type,
+      preferences: form.preferences,
+      plan_content: { plans: validPlans, origin: form.origin },
+    })
+    draftId.value = res.id
+    tripStore.draftId = res.id
+  } catch { /* 静默失败 */ }
+}
 
 // ── 生成逻辑（SSE 流式）──
 async function generatePlan() {
   if (!form.title) { ElMessage.warning('请输入行程标题'); return }
   if (!form.preferences.length) { ElMessage.warning('请至少选一项偏好'); return }
 
+  // 中断上一个 SSE 流（如果还在跑，防止并发）
+  abortSSE()
   generating.value = true
   savingEnabled.value = false
-  sidebarLocked.value = true  // auto-lock sidebar during planning
   streamPlans.value = []
   streamNarration.value = ''
   offlineFallback.value = null
   activeResultPlanId.value = null
+  draftId.value = null
+  tripStore.draftId = null
   discoveryDriving.clearAll()
   resultDriving.clearAll()
 
@@ -535,7 +654,12 @@ async function generatePlan() {
       budget: form.budget,
     }, {
       onThinking(label) {
-        streamNarration.value = label
+        // 流式追加而非覆盖，让用户看到渐进进度
+        if (streamNarration.value) {
+          streamNarration.value += '\n' + label
+        } else {
+          streamNarration.value = label
+        }
       },
       onToken(content) {
         streamNarration.value += content
@@ -552,14 +676,22 @@ async function generatePlan() {
         }
         // 当计划含 route_geo 时，增量添加路线到两张地图
         const waypoints = extractPlanWaypoints(plan)
+        console.log(`[TripCreate] plan=${planId} has_route_geo=${!!plan?.route_geo} waypoints=${waypoints.length} sample=`, waypoints.slice(0, 3))
         if (waypoints.length >= 2 && planId) {
-          discoveryDriving.addPlanRoute(planId, waypoints)
-          resultDriving.addPlanRoute(planId, waypoints)
+          console.log(`[TripCreate] → addPlanRoute plan=${planId} discRef=${!!discoveryMapRef.value} resRef=${!!resultMapRef.value} resMap=${!!resultMapRef.value?.map}`)
+          discoveryDriving.addPlanRoute(planId, waypoints, form.origin)
+          resultDriving.addPlanRoute(planId, waypoints, form.origin)
         }
       },
       onPlanFailed(data) {
         console.warn(`[TripCreate] 方案 ${data.theme_id} 生成失败:`, data.error)
         ElMessage.warning(`方案${data.theme_id}生成失败: ${data.error || '未知错误'}`)
+        // 插入错误标记项，让 onDone 能正确统计失败数
+        streamPlans.value = [...streamPlans.value, {
+          plan_id: data.theme_id,
+          theme: data.theme,
+          error: true,
+        }]
       },
       onDone() {
         generating.value = false
@@ -574,6 +706,7 @@ async function generatePlan() {
           ElMessage.warning('未能生成方案，请重试')
           offlineFallback.value = mockPlan()
         }
+        autoSaveDraft()
       },
       onError(msg) {
         console.error('[TripCreate] SSE error:', msg)
@@ -596,6 +729,7 @@ async function generatePlan() {
 }
 
 function regeneratePlan() {
+  tripStore.clearAll()
   streamPlans.value = []
   streamNarration.value = ''
   offlineFallback.value = null
@@ -604,14 +738,44 @@ function regeneratePlan() {
   generatePlan()
 }
 
-function resetForm() {
+async function resetForm() {
+  // 第一次确认：放弃当前方案
+  try {
+    await ElMessageBox.confirm(
+      '确定要放弃当前行程方案吗？此操作不可恢复。',
+      '确认返回',
+      { confirmButtonText: '确定放弃', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return  // 用户取消
+  }
+
+  // 第二次确认（仅当有草稿时）：是否同步删除个人中心草稿
+  if (draftId.value) {
+    try {
+      await ElMessageBox.confirm(
+        '是否同时删除个人中心的草稿记录？选择"保留"可在个人中心继续查看。',
+        '草稿处理',
+        { confirmButtonText: '删除草稿', cancelButtonText: '保留草稿', type: 'warning' }
+      )
+      // 用户选择删除
+      try { await tripApi.delete(draftId.value) } catch { /* ignore */ }
+    } catch {
+      // 用户选择保留 — 什么都不做，草稿留在数据库
+    }
+    draftId.value = null
+    tripStore.draftId = null
+  }
+
+  tripStore.clearAll()
   streamPlans.value = []
   streamNarration.value = ''
   offlineFallback.value = null
   savingEnabled.value = false
-  sidebarLocked.value = false  // unlock sidebar when returning to form
+  sidebarLocked.value = false
   activeResultPlanId.value = null
   showRefinePanel.value = false
+  hasBeenSaved.value = false
   discoveryDriving.clearAll()
   resultDriving.clearAll()
 }
@@ -725,7 +889,7 @@ async function savePlan(selectedPlan) {
     return
   }
   try {
-    await tripApi.importPlan({
+    const payload = {
       title: form.title || plan?.title || plan?.theme || 'AI 行程方案',
       days: form.days,
       crowd_type: form.crowd_type,
@@ -733,9 +897,17 @@ async function savePlan(selectedPlan) {
       plan_content: plan
         ? { plans: [plan], enrichment: plan.enrichment || null, route_geo: plan.route_geo || null }
         : { plans: [], ...planResult.value },
-    })
+    }
+    if (draftId.value) {
+      // 升级草稿 → 正式方案
+      await tripApi.updatePlan(draftId.value, { ...payload, status: 'generated' })
+      draftId.value = null
+      tripStore.draftId = null
+    } else {
+      await tripApi.importPlan(payload)
+    }
+    hasBeenSaved.value = true
     ElMessage.success('行程已保存！可在个人中心查看')
-    setTimeout(() => router.push('/profile'), 800)
   } catch {
     ElMessage.error('保存失败，请重试')
   }
@@ -813,7 +985,7 @@ function mockPlan() {
   width: 420px;
 }
 
-.map-sidebar.sidebar--wide {
+.map-sidebar.sidebar--expanded.sidebar--wide {
   width: 600px;
 }
 
@@ -1266,6 +1438,26 @@ function mockPlan() {
   color: var(--muted);
 }
 
+.plan-generating {
+  text-align: center;
+  padding: 24px;
+  color: var(--muted);
+}
+
+.plan-generating p {
+  margin-top: 12px;
+}
+
+.plan-generating__sub {
+  font-size: 13px;
+  color: oklch(0 0 0 / 0.4);
+  margin-top: 6px !important;
+  max-height: 80px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .result-actions {
   display: flex;
   gap: 10px;
@@ -1296,9 +1488,75 @@ function mockPlan() {
 }
 
 /* ── 底部统计栏 ── */
+/* ── 方案路线切换条 ── */
+.route-switcher {
+  position: absolute;
+  bottom: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 110;
+  display: flex;
+  gap: 0;
+  background: rgba(255, 255, 255, 0.94);
+  border-radius: 24px;
+  padding: 4px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  backdrop-filter: blur(8px);
+}
+
+.rs-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 18px;
+  border: none;
+  background: transparent;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary, #666);
+  cursor: pointer;
+  transition: all 0.25s ease;
+  white-space: nowrap;
+  font-family: inherit;
+}
+
+.rs-btn:hover {
+  background: rgba(0, 0, 0, 0.04);
+  color: var(--text-primary, #333);
+}
+
+.rs-btn--active {
+  background: rgba(0, 0, 0, 0.08);
+  color: var(--text-primary, #222);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.rs-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .route-switcher {
+    bottom: 36px;
+  }
+  .rs-btn {
+    padding: 6px 12px;
+    font-size: 11px;
+    gap: 4px;
+  }
+  .rs-dot {
+    width: 8px;
+    height: 8px;
+  }
+}
 .map-stats-bar {
   position: absolute;
-  bottom: 0;
+  bottom: 12px;
   left: 0;
   right: 0;
   z-index: 900;

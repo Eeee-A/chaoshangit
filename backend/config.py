@@ -46,11 +46,12 @@ class Settings(BaseSettings):
     MODEL_CHAIN_HIGH: str = "zhipu:glm-4-plus,deepseek:deepseek-chat,qwen:qwen-max"
     MODEL_CHAIN_LOW: str = "zhipu:glm-4-flash,deepseek:deepseek-chat,qwen:qwen-turbo"
 
-    # --- 验证码 ---
-    SMS_ACCESS_KEY: str = ""
-    SMS_ACCESS_SECRET: str = ""
-    SMS_SIGN_NAME: str = "潮汕文化平台"
-    SMS_TEMPLATE_CODE: str = ""
+    # --- 163 SMTP 邮件 ---
+    SMTP_SERVER: str = "smtp.163.com"
+    SMTP_PORT: int = 465
+    SMTP_USERNAME: str = ""       # 163 邮箱地址
+    SMTP_PASSWORD: str = ""       # 163 SMTP 授权码（非登录密码）
+    SMTP_FROM: str = ""           # 发件人（同 SMTP_USERNAME）
 
     # --- 天气 API ---
     WEATHER_API_KEY: str = ""

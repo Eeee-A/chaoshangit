@@ -17,12 +17,11 @@
         class="auth-form"
         @submit.prevent="handleRegister"
       >
-        <el-form-item prop="phone">
+        <el-form-item prop="email">
           <el-input
-            v-model="form.phone"
-            placeholder="请输入手机号"
-            :prefix-icon="Phone"
-            maxlength="11"
+            v-model="form.email"
+            placeholder="请输入邮箱"
+            :prefix-icon="Message"
             size="large"
           />
         </el-form-item>
@@ -69,6 +68,17 @@
           />
         </el-form-item>
 
+        <el-form-item prop="confirmPassword">
+          <el-input
+            v-model="form.confirmPassword"
+            type="password"
+            placeholder="请再次输入密码"
+            :prefix-icon="Lock"
+            show-password
+            size="large"
+          />
+        </el-form-item>
+
         <el-form-item>
           <el-button
             type="primary"
@@ -94,7 +104,7 @@
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Phone, Key, User, Lock } from '@element-plus/icons-vue'
+import { Message, Key, User, Lock } from '@element-plus/icons-vue'
 import { sendCode as apiSendCode, register } from '@/api'
 import { useUserStore } from '@/stores/user'
 
@@ -108,16 +118,25 @@ const countdown = ref(0)
 let timer = null
 
 const form = reactive({
-  phone: '',
+  email: '',
   code: '',
   nickname: '',
   password: '',
+  confirmPassword: '',
 })
 
+const validateConfirmPassword = (rule, value, callback) => {
+  if (value !== form.password) {
+    callback(new Error('两次输入的密码不一致'))
+  } else {
+    callback()
+  }
+}
+
 const rules = {
-  phone: [
-    { required: true, message: '请输入手机号', trigger: 'blur' },
-    { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的手机号', trigger: 'blur' },
+  email: [
+    { required: true, message: '请输入邮箱', trigger: 'blur' },
+    { type: 'email', message: '邮箱格式不正确', trigger: 'blur' },
   ],
   code: [
     { required: true, message: '请输入验证码', trigger: 'blur' },
@@ -131,16 +150,20 @@ const rules = {
     { required: true, message: '请设置密码', trigger: 'blur' },
     { min: 6, message: '密码至少6位', trigger: 'blur' },
   ],
+  confirmPassword: [
+    { required: true, message: '请再次输入密码', trigger: 'blur' },
+    { validator: validateConfirmPassword, trigger: 'blur' },
+  ],
 }
 
 async function sendCode() {
-  const phoneValid = await formRef.value?.validateField('phone').catch(() => false)
-  if (!phoneValid) return
+  const emailValid = await formRef.value?.validateField('email').catch(() => false)
+  if (!emailValid) return
 
   sending.value = true
   try {
-    await apiSendCode(form.phone, '', 'register')
-    ElMessage.success('验证码已发送（开发阶段固定123456）')
+    await apiSendCode(form.email, 'register')
+    ElMessage.success('验证码已发送，请查收邮件')
     countdown.value = 60
     timer = setInterval(() => {
       countdown.value--
@@ -161,7 +184,7 @@ async function handleRegister() {
 
   loading.value = true
   try {
-    const data = await register(form.phone, form.code, form.password, form.nickname)
+    const data = await register(form.email, form.code, form.password, form.confirmPassword, form.nickname)
     userStore.setAuth(data.token, data.user)
     ElMessage.success('注册成功')
     router.push('/')

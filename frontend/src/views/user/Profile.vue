@@ -13,7 +13,7 @@
             {{ user?.nickname?.[0] || 'U' }}
           </el-avatar>
           <h2>{{ user?.nickname || '游客' }}</h2>
-          <p class="user-phone">{{ maskedPhone }}</p>
+          <p class="user-phone">{{ maskedEmail }}</p>
           <el-tag :type="personaLabel.type" size="small">
             {{ personaLabel.text }}
           </el-tag>
@@ -133,7 +133,12 @@
             <div v-for="trip in trips" :key="trip.id" class="trip-item">
               <div class="trip-info">
                 <h4>{{ trip.title }}</h4>
-                <p>{{ trip.days }}天 · {{ trip.status === 'generated' ? '已生成' : '生成中' }}</p>
+                <p>
+                  {{ trip.days }}天 ·
+                  <el-tag :type="trip.status === 'draft' ? 'warning' : 'success'" size="small">
+                    {{ trip.status === 'draft' ? '草稿' : '已生成' }}
+                  </el-tag>
+                </p>
               </div>
               <el-button size="small" @click="$router.push(`/trip/${trip.id}`)">查看</el-button>
             </div>
@@ -162,10 +167,11 @@ const favorites = ref([])
 const trips = ref([])
 
 const user = computed(() => userStore.user)
-const maskedPhone = computed(() => {
-  const phone = user.value?.phone || ''
-  if (phone.length === 11) return phone.slice(0, 3) + '****' + phone.slice(-4)
-  return phone
+const maskedEmail = computed(() => {
+  const email = user.value?.email || ''
+  const atIndex = email.indexOf('@')
+  if (atIndex > 1) return email[0] + '***' + email.slice(atIndex)
+  return email
 })
 
 const personaLabel = computed(() => {

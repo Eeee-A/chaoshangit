@@ -56,3 +56,19 @@ class TripPlanRefineRequest(BaseModel):
     """行程方案调整请求 — 用户对已生成方案提出修改意见。"""
     plan: dict  # 原始 plan 对象（含 plan_id/enrichment/route_geo）
     request: str = Field(min_length=1, max_length=500)  # 用户修改要求
+
+
+class TripPlanDraftCreate(BaseModel):
+    """AI 生成完成时自动保存 — 含完整方案内容。"""
+    title: str = Field(min_length=1, max_length=100)
+    days: int = Field(ge=1, le=30)
+    crowd_type: str = Field(default="solo")
+    preferences: list[str] = []
+    plan_content: dict  # 完整方案内容（与 importPlan 相同）
+
+
+class TripPlanUpdate(BaseModel):
+    """更新已有行程（草稿升级为正式方案等）。"""
+    title: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    plan_content: Optional[dict] = None
+    status: Optional[str] = None

@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models.trip import TripPlan
 from models.user import User
-from schemas.trip import TripPlanCreate, TripPlanOut, TripPlanImport, TripPlanStreamRequest, TripPlanRefineRequest, TripPlanListParams
+from schemas.trip import TripPlanCreate, TripPlanOut, TripPlanImport, TripPlanStreamRequest, TripPlanRefineRequest, TripPlanListParams, TripPlanDraftCreate, TripPlanUpdate
 from utils.response import success, paginated
 from utils.dependencies import get_current_user
 from ai.prompts import sse_event
@@ -154,6 +154,52 @@ async def import_trip_plan(
         status="generated",
     )
     db.add(plan)
+    await db.flush()
+    await db.refresh(plan)
+    return success(TripPlanOut.model_validate(plan).model_dump())
+
+
+@router.post("/plan/draft")
+async def create_trip_draft(
+    req: TripPlanDraftCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """AI 生成完成时自动保存草稿（含完整方案内容）。"""
+    plan = TripPlan(
+        user_id=current_user.id,
+        title=req.title,
+        days=req.days,
+        crowd_type=req.crowd_type,
+        preferences=req.preferences,
+        plan_content=req.plan_content,
+        status="draft",
+    )
+    db.add(plan)
+    await db.flush()
+    await db.refresh(plan)
+    return success({"id": plan.id})
+
+
+@router.put("/plans/{plan_id}")
+async def update_trip_plan(
+    plan_id: int,
+    req: TripPlanUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """更新已有行程（草稿升级为正式方案、修改标题/内容等）。"""
+    plan = (await db.execute(
+        select(TripPlan).where(TripPlan.id == plan_id, TripPlan.user_id == current_user.id)
+    )).scalar()
+    if not plan:
+        raise HTTPException(status_code=404, detail="行程不存在")
+    if req.title is not None:
+        plan.title = req.title
+    if req.plan_content is not None:
+        plan.plan_content = req.plan_content
+    if req.status is not None:
+        plan.status = req.status
     await db.flush()
     await db.refresh(plan)
     return success(TripPlanOut.model_validate(plan).model_dump())

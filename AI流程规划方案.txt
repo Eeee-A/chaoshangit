@@ -2,7 +2,7 @@
 # 最后更新: 2026-07-10 (晚间更新)
 # 此文件用于每次读取、追加和更新计划
 #
-# 当前进度: Phase 1 ✅ | Phase 2 ✅ | P0 修复 ✅ | Phase 3 ✅ | Phase 4.1 ✅ | Phase 5.1~5.6c ✅ | Phase 6 ✅ | Phase 7 ✅
+# 当前进度: Phase 1 ✅ | Phase 2 ✅ | P0 修复 ✅ | Phase 3 ✅ | Phase 4.1 ✅ | Phase 5.1~5.6c ✅ | Phase 6 ✅ | Phase 7 ✅ | Phase 7.1 ✅ | Phase 8 ✅
 
 
 ## Context
@@ -761,6 +761,84 @@ SSE 事件流 (逐方案增量)
 
 ---
 
+## Phase 7.1：起终点标记 + 方案切换按钮 + 状态持久化 ✅ COMPLETED (2026-07-10 下午)
+
+> **依赖**: Phase 7 (useRouteDriving.js + MapContainer 路线绘制) ✅ 全部满足
+> **背景**: Phase 7 路线可以绘制但存在 3 个 UX 缺陷：无起终点标记、无可见的方案切换按钮、离开页面数据全丢
+> **预计**: 3-4h / **实际**: 已完成
+
+### 问题 1: 起终点标记
+
+**根因**: `drawDirectLine()` 只创建 Polyline 图层，不创建起终点 Marker。且 AMap.Driving API 因 Key 权限不足 (`INVALID_USER_SCODE`) 无法使用，Phase 7 的双层实线 + TMC 分段着色方案降级为直接 Polyline 绘制。
+
+**修复**:
+- 完全移除 `AMap.Driving` 调用，改为双层实线 Polyline（outline + core）+ 方向箭头
+- 新增出发城市坐标映射表 `CITY_COORDS`（深圳/广州/厦门/福州/汕头/潮州/揭阳等 20 个城市）
+- `_geocodeCity()` 函数：优先查映射表 → 映射表未命中时调用 `AMap.Geocoder` 降级
+- `drawDirectLine()` 新参数 `originCoord`：
+  - **起点 Marker**：绿色圆点 + 城市名标签（如"深圳"），放在出发城市坐标处
+  - **终点 Marker**：红色圆点 + 景点名标签，放在最后一个 waypoint 处
+  - 出发城市 ≠ 第一个 waypoint 时：画虚线连接（approach line, `strokeStyle: 'dashed'`）
+- Marker 通过 `_createMarkerContent()` 生成自定义 HTML 内容（圆角胶囊样式 + 左侧色条）
+- Marker 生命周期：`addPlanRoute()` 创建 → `highlightPlan()` 同步透明度 → `clearAll()` 清理
+- 所有 `addPlanRoute()` 调用新增第三个参数 `originCity`（从 `form.origin` 传入）
+
+### 问题 2: 方案切换按钮
+
+**根因**: 路线图例 `.map-route-legend` 位于 MapContainer 内 `left: 12px`，TripCreate 的悬浮侧边栏覆盖了地图左侧区域，图例被遮挡不可见。
+
+**修复 (双方案并行)**:
+- **方案 2a**: MapContainer `.map-route-legend` CSS — `left: 12px` → `right: 12px`（地图右侧不被侧边栏遮挡）
+- **方案 2b**: TripCreate 底部新增 `.route-switcher` 横条（在 `.map-stats-bar` 上方）
+  - 三个方案按钮：🟢 方案A · 美食 | 🟠 方案B · 文化 | 🔵 方案C · 综合
+  - 当前活跃方案高亮（`rs-btn--active`）+ 阴影，非活跃方案灰色
+  - 点击调用 `onLegendClick(planId)` → 同步更新 `activeResultPlanId` → 地图高亮联动
+
+### 问题 3: 状态持久化
+
+**根因**: TripCreate.vue 所有状态均为组件局部 `ref`/`reactive`，Vue Router 的 `page-fade` transition 使用 `mode="out-in"`，离开时组件完全销毁，返回时重新创建，状态全丢。
+
+**修复**:
+- **新建 `frontend/src/stores/trip.js`** — Pinia store，持久化到 localStorage
+- **持久化内容**: `form` (出发地/天数/预算/人群/偏好/标题)、`streamPlans` (已生成的方案 A/B/C)、`streamNarration` (流式叙述)、`activeResultPlanId`
+- **不持久化内容**: 地图实例、SSE 连接、DOM 引用、abort controller
+- **自动保存**: 300ms 防抖 `watch([form, streamPlans, streamNarration, activeResultPlanId], ..., { deep: true })` → `localStorage.setItem()`
+- **自动恢复**: `onMounted` 时从 store 读取 `form`/`streamPlans`/`streamNarration`/`activeResultPlanId` 作为初始值
+- **路线重绘**: `onDiscoveryMapReady()` 中检测 `streamPlans.length > 0` → 遍历提取 waypoints → `discoveryDriving.addPlanRoute(planId, waypoints, form.origin)`
+- **清理时机**: `resetForm()` / `regeneratePlan()` 调用 `tripStore.clearAll()` → 清除 localStorage + 重置所有 state
+- **`hasSavedPlans`**: computed 标记，用于判断是否显示"恢复上次方案"提示
+
+### Bug 修复 (过程中)
+
+| # | 问题 | 根因 | 修复 |
+|---|------|------|------|
+| 1 | `t.add is not a function` | `getMap()` 返回 Vue 组件实例而非 AMap 实例，`polyline.setMap(vueComp)` 内部调用 `vueComp.add()` 不存在 | `getMap()` 增加 `typeof m.add === 'function'` 校验 |
+| 2 | MapContainer `defineExpose({ map })` 返回值始终为 null | Vue 3 `defineExpose` 对 `let` 变量捕获的是定义时的值而非 getter | TripCreate 新增 `discoveryMapInst`/`resultMapInst` refs，通过 `@ready` 事件直接获取 AMap 实例传入 `useRouteDriving` |
+| 3 | `INVALID_USER_SCODE` | AMap API Key 无 Driving API 权限 | 完全移除 `AMap.Driving` 调用，改用直接 Polyline 绘制（双层实线 + 方向箭头模拟路线风格） |
+
+### Phase 7.1 交付物总结
+
+| 文件 | 操作 | 行数 | 说明 |
+|------|------|------|------|
+| `frontend/src/composables/useRouteDriving.js` | **重写** | ~400 | 移除 AMap.Driving → 双层 Polyline + 起终点 Marker + 城市坐标映射表 + Geocoder 降级 |
+| `frontend/src/components/common/MapContainer.vue` | 修改 | +1 | 路线图例 CSS: `left: 12px` → `right: 12px` |
+| `frontend/src/views/trip/TripCreate.vue` | 修改 | ~80 | 路线切换横条 + trip store 接入 + 状态恢复/路线重绘 + `@ready` 事件处理 |
+| `frontend/src/stores/trip.js` | **新建** | 90 | Pinia store — localStorage 持久化 + 300ms 防抖自动保存 + clearAll |
+| **Phase 7.1 总计** | | **~570行** | **1 新建 + 1 重写 + 2 修改** |
+
+### 验证结果
+
+```
+前端编译: npx vite build → ✓ built in 12.68s, 零错误 ✅
+
+预期效果:
+  🟢 起点标记（出发城市名）+ 🔴 终点标记（目的地景点名）出现在路线上
+  地图右下角可见方案图例，底部有方案切换横条（A/B/C 三按钮）
+  生成方案后跳到其他页面再回来，方案和表单数据完整恢复，路线自动重绘
+```
+
+---
+
 ## 实施路线图
 
 ```
@@ -823,6 +901,15 @@ Phase 7: 地图路线可视化 ✅ COMPLETED (2026-07-10)
       [3 条路线不同颜色: 绿/橙/蓝，拥堵段: 黄/红/黑]
       [1 新建 + 4 修改，~455 行代码]
       [方案 Tab ↔ 地图图例双向联动 + 双地图同步高亮]
+  │
+  v
+Phase 7.1: 起终点标记 + 方案切换 + 状态持久化 ✅ COMPLETED (2026-07-10)
+      [移除 AMap.Driving(Key无权限) → 双层Polyline + 起终点Marker]
+      [城市坐标映射表(20城) + AMap.Geocoder 降级]
+      [路线图例右移 + 底部方案切换横条(A/B/C)]
+      [Pinia trip store + localStorage 持久化 + 300ms防抖自动保存]
+      [路线自动重绘 + 方案/表单完整恢复]
+      [1 新建 + 1 重写 + 2 修改，~570 行代码]
 ```
 
 ---
@@ -932,3 +1019,48 @@ Phase 7: 地图路线可视化 ✅ COMPLETED (2026-07-10)
 | `frontend/src/utils/mapAdapter.js` | 修改 | +25 | extractPlanWaypoints() 途经点坐标提取 |
 | `frontend/src/components/business/TripCard.vue` | 修改 | +10 | activePlanId prop 外部 Tab 控制 |
 | **Phase 7 总计** | | **~455行** | **1 新建 + 4 修改** |
+
+### 已完成（Phase 7.1: 起终点标记 + 方案切换 + 状态持久化）
+
+| 文件 | 操作 | 行数 | 说明 |
+|------|------|------|------|
+| `frontend/src/composables/useRouteDriving.js` | **重写** | ~400 | 移除 AMap.Driving → 双层 Polyline + 起终点 Marker + 城市坐标映射表(20城) + Geocoder 降级 + 路线高亮/半透明 + Marker 透明度同步 |
+| `frontend/src/components/common/MapContainer.vue` | 修改 | +1 | 路线图例 CSS: `left: 12px` → `right: 12px`（避免被侧边栏遮挡） |
+| `frontend/src/views/trip/TripCreate.vue` | 修改 | ~80 | 新增 route-switcher 横条(A/B/C 按钮) + tripStore 接入(状态持久化/恢复) + 路线重绘 + `@ready` 事件处理 |
+| `frontend/src/stores/trip.js` | **新建** | 90 | Pinia store — localStorage 持久化(form/streamPlans/streamNarration/activeResultPlanId) + 300ms 防抖自动保存 + clearAll |
+| **Phase 7.1 总计** | | **~570行** | **1 新建 + 1 重写 + 2 修改** |
+
+### 已完成（Phase 8: 认证系统邮箱迁移 — 手机号→163 SMTP 邮箱）
+
+| 文件 | 操作 | 说明 |
+|------|------|------|
+| `backend/utils/email_sender.py` | **新建** | 163 SMTP 邮件发送，EmailMessage + ssl.create_default_context |
+| `backend/config.py` | 修改 | SMS→SMTP 配置项(smtp.163.com:465) |
+| `backend/models/user.py` | 修改 | +email(unique), phone→nullable, SmsCode/LoginAttempt 列宽扩至255 |
+| `backend/services/auth_service.py` | **重写** | 6函数全部 phone→email + 真实发送 + 速率限制(60s+5次/h) |
+| `backend/schemas/auth.py` | **重写** | phone→email + confirm_password + model_validator |
+| `backend/schemas/user.py` | 修改 | UserOut +email, phone→Optional |
+| `backend/routers/auth.py` | **重写** | 所有端点 email 化 + email发送 + 速率限制 + _user_dict |
+| `backend/routers/admin.py` | 修改 | mask_phone→mask_email + 搜索keyword适配email + settings接口 |
+| `backend/utils/security.py` | 修改 | +mask_email(email); generate_sms_code 保留 |
+| `backend/seed.py` | 修改 | 种子用户 phone→email (admin@chaoshan.com 等) |
+| `data/migration_email.sql` | **新建** | 清空旧数据 + ALTER TABLE(users/sms_codes/login_attempts) |
+| `data/init_db.sql` | 修改 | users 表 email 替代 phone; sms_codes/login_attempts 列宽改255 |
+| `frontend/src/api/auth.js` | 修改 | 全部签名 phone→email + confirmPassword |
+| `frontend/src/api/index.js` | 无需改 | 绑定自动适配 |
+| `frontend/src/views/user/Login.vue` | 修改 | phone→email + Message 图标 |
+| `frontend/src/views/user/Register.vue` | 修改 | phone→email + 新增 confirmPassword 字段 + 验证码提示更新 |
+| `frontend/src/views/user/ForgotPassword.vue` | 修改 | phone→email + Message 图标 + 提示更新 |
+| `frontend/src/views/user/Profile.vue` | 修改 | maskedPhone→maskedEmail |
+| `frontend/src/views/admin/AdminUsers.vue` | 修改 | 搜索→邮箱 + 表格列 phone→email |
+| `frontend/src/utils/validators.js` | 修改 | phone 规则→email 规则 |
+| `backend/.env` | 修改 | +SMTP 配置(已填写实际163凭据) |
+| `backend/.env.example` | 修改 | SMS→SMTP 示例 |
+| **Phase 8 总计** | | **3 新建 + 4 重写 + 15 修改 = 22 文件** |
+
+**Phase 8 核心变更**:
+- 登录: 邮箱 + 密码（保留密码，标识符改为邮箱）
+- 注册: 邮箱 + 163真实验证码 + 密码 + 确认密码 + 昵称
+- 找回密码: 邮箱 + 163真实验证码 → 重置密码
+- 速率限制: 60秒冷却 + 每小时最多5次 + 验证码5分钟有效
+- 发送方式: smtplib.SMTP_SSL + ssl.create_default_context + EmailMessage
