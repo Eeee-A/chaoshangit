@@ -1,8 +1,8 @@
 import api from './request'
 
 export const eventApi = {
-  list(params) { return api.get('/events', { params }) },
-  detail(id) { return api.get(`/events/${id}`) },
+  list(params, signal) { return api.get('/events', { params, signal }) },
+  detail(id, signal) { return api.get(`/events/${id}`, { signal }) },
 }
 
 export default eventApi

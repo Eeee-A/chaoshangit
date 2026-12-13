@@ -1,6 +1,9 @@
 """
 智能客服服务 — 管理对话状态、知识检索、回复生成。
 
+⚠️ 死代码：未被任何 router 调用（真实链路为 ai/agent_dispatcher.chat_pipeline，
+LLM + RAG 驱动），本文件的关键词匹配为早期占位实现，保留仅作参考。
+
 当前为关键词匹配占位实现，后续通过 ai/ 模块接入：
 - LangChain ChatModel（Qwen / DeepSeek）
 - RAG 向量检索（FAISS / Chroma）

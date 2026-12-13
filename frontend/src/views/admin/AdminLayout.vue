@@ -42,6 +42,7 @@ const adminNavItems = [
 
 .admin-main {
   flex: 1;
+  min-width: 0; /* 防宽内容（表格/图表）撑破 flex 布局 */
   background: var(--bg);
   padding: 32px;
   overflow-y: auto;

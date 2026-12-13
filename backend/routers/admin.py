@@ -17,7 +17,7 @@ from models.user import User
 from models.food import Food, FoodCategory
 from models.heritage import Heritage
 from models.community import CommunityPost, PostComment
-from models.dashboard import WeatherRecord, CrowdRecord
+from models.dashboard import WeatherRecord
 from models.chat import ChatMessage
 from models.favorite import UserFavorite
 from models.trip import TripPlan
@@ -259,7 +259,7 @@ async def update_user(
     for key, value in update_data.items():
         setattr(user, key, value)
 
-    await db.commit()
+    await db.flush()
     await db.refresh(user)
     return success(data={"id": user.id, "is_disabled": user.is_disabled, "role": user.role}, message="已更新")
 
@@ -299,7 +299,7 @@ async def delete_user(
             await db.delete(r)
 
     await db.delete(user)
-    await db.commit()
+    await db.flush()
     return success(message="用户及关联数据已删除")
 
 
@@ -380,7 +380,7 @@ async def delete_post_admin(
     for l in likes:
         await db.delete(l)
     await db.delete(post)
-    await db.commit()
+    await db.flush()
     return success(message="已删除")
 
 
@@ -394,7 +394,7 @@ async def delete_comment_admin(
     if not comment:
         raise HTTPException(404, detail="评论不存在")
     await db.delete(comment)
-    await db.commit()
+    await db.flush()
     return success(message="已删除")
 
 
@@ -427,31 +427,6 @@ async def get_weather_logs(
     )
 
 
-@router.get("/crowd-logs")
-async def get_crowd_logs(
-    page: int = Query(1), page_size: int = Query(20),
-    region: str = Query(""),
-    db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_admin),
-):
-    q = select(CrowdRecord).order_by(CrowdRecord.record_time.desc())
-    if region:
-        q = q.where(CrowdRecord.region == region)
-    total = (await db.execute(select(func.count()).select_from(q.subquery()))).scalar()
-    rows = (await db.execute(q.offset((page - 1) * page_size).limit(page_size))).scalars().all()
-    return paginated(
-        items=[
-            {
-                "id": r.id, "region": r.region, "location_name": r.location_name,
-                "crowd_level": r.crowd_level, "estimated_count": r.estimated_count,
-                "record_time": str(r.record_time),
-            }
-            for r in rows
-        ],
-        total=total, page=page, page_size=page_size,
-    )
-
-
 @router.post("/refresh-weather")
 async def refresh_weather(current_user=Depends(require_admin)):
     try:
@@ -462,102 +437,63 @@ async def refresh_weather(current_user=Depends(require_admin)):
         raise HTTPException(500, detail=f"气象数据拉取失败: {str(e)}")
 
 
-@router.post("/generate-crowd")
-async def generate_crowd(current_user=Depends(require_admin)):
-    try:
-        from utils.weather_fetcher import generate_crowd_data
-        await generate_crowd_data()
-        return success(message="人流模拟数据已生成")
-    except Exception as e:
-        raise HTTPException(500, detail=f"人流数据生成失败: {str(e)}")
-
-
 # ─────────────────────────────────────────────────────────
 # 系统设置
+#
+# 安全原则：
+#   - GET 从 config.py Settings 对象读取，API 密钥仅返回 "configured: true/false"
+#   - PUT 非敏感设置存入 DB system_configs 表，敏感密钥禁止通过 API 修改（需手动编辑 .env）
 # ─────────────────────────────────────────────────────────
 
-def _read_env_file() -> dict[str, str]:
-    """读取 .env 文件为键值对字典。"""
-    env_path = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-        ".env",
-    )
-    result = {}
-    if os.path.exists(env_path):
-        with open(env_path, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line or line.startswith("#"):
-                    continue
-                if "=" in line:
-                    key, _, value = line.partition("=")
-                    result[key.strip()] = value.strip().strip('"').strip("'")
-    return result
-
-
-def _write_env_file(updates: dict[str, str]):
-    """将更新写入 .env 文件，保留原有注释和未修改的键。"""
-    env_path = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-        ".env",
-    )
-    if not os.path.exists(env_path):
-        # 新建 .env
-        with open(env_path, "w", encoding="utf-8") as f:
-            for key, value in updates.items():
-                if value:
-                    f.write(f"{key}={value}\n")
-        return
-
-    with open(env_path, "r", encoding="utf-8") as f:
-        lines = f.readlines()
-
-    updated_keys = set()
-    new_lines = []
-    for line in lines:
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            new_lines.append(line.rstrip("\n"))
-            continue
-        if "=" in stripped:
-            key = stripped.partition("=")[0].strip()
-            if key in updates:
-                new_lines.append(f"{key}={updates[key]}")
-                updated_keys.add(key)
-            else:
-                new_lines.append(line.rstrip("\n"))
-        else:
-            new_lines.append(line.rstrip("\n"))
-
-    # 追加新增的键
-    for key, value in updates.items():
-        if key not in updated_keys and value:
-            new_lines.append(f"{key}={value}")
-
-    with open(env_path, "w", encoding="utf-8") as f:
-        f.write("\n".join(new_lines) + "\n")
+def _mask_key(value: str, show_last: int = 4) -> str:
+    """脱敏显示密钥：保留后 N 位。"""
+    if not value:
+        return ""
+    if len(value) <= show_last:
+        return "****"
+    return "****" + value[-show_last:]
 
 
 @router.get("/settings")
-async def get_settings(current_user=Depends(require_admin)):
-    env = _read_env_file()
-    api_key = env.get("LLM_API_KEY", "") or env.get("QWEN_API_KEY", "") or env.get("DEEPSEEK_API_KEY", "")
+async def get_settings(
+    current_user=Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """读取系统设置 — 从 Settings 对象读取，API 密钥已脱敏。"""
+    from config import get_settings
+    s = get_settings()
+
+    # 从 DB 读取非敏感覆盖值
+    from models.system_config import SystemConfig
+    db_configs = (await db.execute(select(SystemConfig))).scalars().all()
+    db_overrides = {c.key: c.value for c in db_configs}
+
     return success(data={
-        # LLM
-        "llm_provider": env.get("LLM_PROVIDER", "qwen"),
-        "llm_model": env.get("QWEN_MODEL", "") or env.get("DEEPSEEK_MODEL", "qwen-turbo"),
-        "api_key": ("****" + api_key[-4:]) if len(api_key) > 4 else ("****" if api_key else ""),
+        # LLM — 仅返回 provider 和 model，API key 只显示是否已配置
+        "llm_provider": s.LLM_PROVIDER,
+        "llm_model": db_overrides.get("llm_model", s.ZHIPU_MODEL or s.DEEPSEEK_MODEL),
+        "api_key": ("****" + s.ZHIPU_API_KEY[-4:]) if s.ZHIPU_API_KEY else "",
+        "zhipu_configured": bool(s.ZHIPU_API_KEY),
+        "deepseek_configured": bool(s.DEEPSEEK_API_KEY),
+        "qwen_configured": bool(s.QWEN_API_KEY),
+
         # SMTP
-        "smtp_server": env.get("SMTP_SERVER", "smtp.163.com"),
-        "smtp_username": env.get("SMTP_USERNAME", ""),
-        "smtp_password": ("****" + env["SMTP_PASSWORD"][-2:]) if len(env.get("SMTP_PASSWORD", "")) > 2 else "",
-        "smtp_from": env.get("SMTP_FROM", ""),
-        # 短信
-        "sms_access_key": env.get("SMS_ACCESS_KEY", ""),
-        "sms_access_secret": ("******") if env.get("SMS_ACCESS_SECRET") else "",
-        "sms_sign_name": env.get("SMS_SIGN_NAME", "潮汕文化平台"),
+        "smtp_server": s.SMTP_SERVER,
+        "smtp_port": s.SMTP_PORT,
+        "smtp_username": s.SMTP_USERNAME,
+        "smtp_configured": bool(s.SMTP_PASSWORD),
+        "smtp_from": s.SMTP_FROM,
+
         # 天气
-        "weather_api_key": env.get("QWEATHER_API_KEY", ""),
+        "weather_configured": bool(s.QWEATHER_API_KEY),
+
+        # 应用
+        "app_version": s.APP_VERSION,
+        "debug": s.DEBUG,
+
+        # 功能开关
+        "enable_route_enricher": s.ENABLE_ROUTE_ENRICHER,
+        "parallel_plan_generation": s.PARALLEL_PLAN_GENERATION,
     })
 
 
@@ -565,33 +501,45 @@ async def get_settings(current_user=Depends(require_admin)):
 async def update_settings(
     body: SettingsAdminUpdate,
     current_user=Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
 ):
-    """更新 .env 中的系统配置。"""
+    """更新系统设置 — 非敏感设置存入 DB，API 密钥请手动编辑 .env 文件。"""
+    from models.system_config import SystemConfig
+
     update_data = body.model_dump(exclude_unset=True)
     if not update_data:
         raise HTTPException(400, detail="没有需要更新的字段")
 
-    # 映射前端字段 → .env 键
-    key_map = {
-        "llm_provider": "LLM_PROVIDER",
-        "llm_model": "QWEN_MODEL",
-        "api_key": "LLM_API_KEY",
-        "smtp_server": "SMTP_SERVER",
-        "smtp_username": "SMTP_USERNAME",
-        "smtp_password": "SMTP_PASSWORD",
-        "smtp_from": "SMTP_FROM",
-        "sms_access_key": "SMS_ACCESS_KEY",
-        "sms_access_secret": "SMS_ACCESS_SECRET",
-        "sms_sign_name": "SMS_SIGN_NAME",
-        "weather_api_key": "QWEATHER_API_KEY",
+    # 安全防护：禁止通过 API 修改 API 密钥
+    sensitive_fields = {"api_key", "smtp_password", "sms_access_key", "sms_access_secret", "weather_api_key", "qweather_api_key"}
+    blocked = [k for k in sensitive_fields if k in update_data and update_data[k]]
+    if blocked:
+        raise HTTPException(
+            status_code=400,
+            detail=f"出于安全考虑，以下密钥不能通过 API 修改，请直接编辑 .env 文件: {', '.join(blocked)}",
+        )
+
+    # 非敏感字段映射到 DB key
+    safe_keys = {
+        "llm_provider": "llm_provider",
+        "llm_model": "llm_model",
+        "smtp_server": "smtp_server",
+        "smtp_from": "smtp_from",
+        "sms_sign_name": "sms_sign_name",
     }
 
-    env_updates = {}
-    for field, env_key in key_map.items():
+    updated_count = 0
+    for field, db_key in safe_keys.items():
         if field in update_data and update_data[field] is not None:
-            env_updates[env_key] = update_data[field]
+            # upsert
+            existing = (await db.execute(
+                select(SystemConfig).where(SystemConfig.key == db_key)
+            )).scalar()
+            if existing:
+                existing.value = str(update_data[field])
+            else:
+                db.add(SystemConfig(key=db_key, value=str(update_data[field])))
+            updated_count += 1
 
-    if env_updates:
-        _write_env_file(env_updates)
-
-    return success(message="设置已保存，部分配置需重启服务生效")
+    await db.flush()
+    return success(message=f"已保存 {updated_count} 项设置，部分配置需重启服务生效")

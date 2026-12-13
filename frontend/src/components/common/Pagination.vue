@@ -5,6 +5,7 @@
       :page-size="pageSize"
       :total="total"
       :layout="layout"
+      :pager-count="5"
       background
       @current-change="$emit('change', $event)"
     />
@@ -37,5 +38,16 @@ const current = computed({
   display: flex;
   justify-content: center;
   margin-top: 32px;
+}
+
+@media (max-width: 767px) {
+  .pagination-wrap {
+    margin-top: 20px;
+  }
+  .pagination-wrap :deep(.el-pager li),
+  .pagination-wrap :deep(.btn-prev),
+  .pagination-wrap :deep(.btn-next) {
+    min-width: 28px;
+  }
 }
 </style>

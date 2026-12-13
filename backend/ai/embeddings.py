@@ -6,12 +6,15 @@ Embedding 模型加载 — BGE 中文小模型，本地 CPU 运行。
     HF_ENDPOINT=https://hf-mirror.com
 """
 import os
+import logging
 
 # 国内 HuggingFace 镜像 — 必须在 import HuggingFaceEmbeddings 前设置
 # pydantic-settings 加载 .env 时可能不会自动注入 os.environ
 os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
 
 from langchain_community.embeddings import HuggingFaceEmbeddings
+
+logger = logging.getLogger(__name__)
 
 # 全局单例
 _embedding_model: HuggingFaceEmbeddings | None = None
@@ -61,5 +64,5 @@ def get_embedding_model() -> HuggingFaceEmbeddings | None:
                 "\n      1. 检查 HF_ENDPOINT 环境变量是否可访问"
                 "\n      2. 当前镜像: https://hf-mirror.com"
             )
-        print(f"[AI] Embedding 模型加载失败（RAG 将降级为纯 LLM 模式）: {e}{hint}")
+        logger.warning("[AI] Embedding 模型加载失败（RAG 将降级为纯 LLM 模式）: %s%s", e, hint)
         return None

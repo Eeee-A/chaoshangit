@@ -43,6 +43,7 @@ async def list_posts(
     post_type: str | None = None,
     tag: str | None = None,
     keyword: str | None = None,
+    user_id: int | None = None,
     sort: str = "created_at",
     current_user: User | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_db),
@@ -61,6 +62,9 @@ async def list_posts(
         count_q = count_q.where(
             CommunityPost.title.contains(keyword) | CommunityPost.content.contains(keyword)
         )
+    if user_id:
+        q = q.where(CommunityPost.user_id == user_id)
+        count_q = count_q.where(CommunityPost.user_id == user_id)
 
     # 排序
     sort_map = {
@@ -138,6 +142,7 @@ async def create_post(
     )
     db.add(post)
     await db.flush()
+    await db.refresh(post)  # 加载 server_default 生成的 created_at / updated_at
 
     user_map = await _get_user_map(db, {current_user.id})
     return success(_enrich_post(post, user_map), "发布成功")
@@ -157,8 +162,9 @@ async def delete_post(
         raise HTTPException(status_code=403, detail="只能删除自己的动态")
 
     # 同时删除关联的评论和点赞
-    await db.execute(select(PostComment).where(PostComment.post_id == post_id).delete())
-    await db.execute(select(PostLike).where(PostLike.post_id == post_id).delete())
+    from sqlalchemy import delete as sa_delete
+    await db.execute(sa_delete(PostComment).where(PostComment.post_id == post_id))
+    await db.execute(sa_delete(PostLike).where(PostLike.post_id == post_id))
     await db.delete(post)
     await db.flush()
     return success(message="已删除")
@@ -184,6 +190,7 @@ async def update_post(
     post.tags = req.tags
     post.post_type = req.post_type
     await db.flush()
+    await db.refresh(post)  # 加载 onupdate 生成的 updated_at
 
     user_map = await _get_user_map(db, {current_user.id})
     return success(_enrich_post(post, user_map), "更新成功")
@@ -248,6 +255,7 @@ async def create_comment(
     # 更新评论数
     post.comment_count = (post.comment_count or 0) + 1
     await db.flush()
+    await db.refresh(comment)  # 加载 server_default 生成的 created_at
 
     user_map = await _get_user_map(db, {current_user.id})
     u = user_map.get(current_user.id, {})

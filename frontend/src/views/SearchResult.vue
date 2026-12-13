@@ -1,5 +1,6 @@
 <template>
   <div class="search-page">
+    <BackButton />
     <div class="search-header">
       <div class="search-bar-wrap">
         <el-input
@@ -140,11 +141,20 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
-import { getFoods, getHeritages, getEvents } from '@/api'
+import { foodApi } from '@/api/food'
+import { heritageApi } from '@/api/heritage'
+import { eventApi } from '@/api/event'
+const getFoods = foodApi.list.bind(foodApi)
+const getHeritages = heritageApi.list.bind(heritageApi)
+const getEvents = eventApi.list.bind(eventApi)
 import LoadingSkeleton from '@/components/common/LoadingSkeleton.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import BackButton from '@/components/common/BackButton.vue'
+
+const route = useRoute()
 
 const keyword = ref('')
 const searchedKeyword = ref('')
@@ -205,6 +215,15 @@ async function doSearch() {
     loading.value = false
   }
 }
+
+// 从 URL query 参数初始化搜索（导航栏 / SearchOverlay 跳转携带 ?keyword=xxx）
+onMounted(() => {
+  const q = route.query.keyword
+  if (q && typeof q === 'string' && q.trim()) {
+    keyword.value = q.trim()
+    doSearch()
+  }
+})
 </script>
 
 <style scoped>
@@ -329,5 +348,29 @@ async function doSearch() {
 
 .search-suggestions .el-button {
   margin: 4px;
+}
+
+/* ── 移动端 ── */
+@media (max-width: 767px) {
+  .search-page {
+    padding: var(--space-lg) var(--space-sm);
+  }
+  .filter-tabs {
+    padding: var(--space-sm);
+    margin-bottom: var(--space-lg);
+  }
+}
+
+/* masonry 一行两条配套：半宽卡片紧凑化 */
+@media (max-width: 639px) {
+  .result-img {
+    height: 120px;
+  }
+  .result-body {
+    padding: var(--space-sm);
+  }
+  .result-desc {
+    -webkit-line-clamp: 1;
+  }
 }
 </style>

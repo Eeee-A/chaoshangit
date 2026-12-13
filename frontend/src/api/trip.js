@@ -8,6 +8,7 @@ export const tripApi = {
   list(params) { return api.get('/trip/plans', { params }) },
   detail(id) { return api.get(`/trip/plans/${id}`) },
   delete(id) { return api.delete(`/trip/plans/${id}`) },
+  sendEmail(id, data) { return api.post(`/trip/plans/${id}/send-email`, data) },
 }
 
 export default tripApi

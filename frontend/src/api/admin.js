@@ -66,9 +66,7 @@ const adminApi = {
 
   // ── 数据管理 ─────────────────────────────────────────
   weatherLogs(params) { return api.get('/admin/weather-logs', { params }) },
-  crowdLogs(params) { return api.get('/admin/crowd-logs', { params }) },
   refreshWeather() { return api.post('/admin/refresh-weather') },
-  generateCrowd() { return api.post('/admin/generate-crowd') },
 }
 
 export { adminApi }

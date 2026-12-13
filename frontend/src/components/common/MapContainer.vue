@@ -46,26 +46,6 @@
       </div>
     </div>
 
-    <!-- 路线方案图例（行程规划三方案） -->
-    <div v-if="showRouteLegend && planRouteLegend.length > 0" class="map-route-legend">
-      <div
-        v-for="item in planRouteLegend"
-        :key="item.planId"
-        :class="['route-legend-item', { 'route-legend-item--active': highlightedPlanId === item.planId }]"
-        @click.stop="$emit('plan-legend-click', item.planId)"
-      >
-        <span
-          class="route-legend-line"
-          :style="{
-            background: item.color,
-            opacity: highlightedPlanId && highlightedPlanId !== item.planId ? 0.3 : 0.85,
-            height: highlightedPlanId === item.planId ? '4px' : '3px',
-          }"
-        />
-        <span class="route-legend-label">{{ item.label }}</span>
-      </div>
-    </div>
-
     <!-- 拥堵图例（仅在有拥堵段时显示） -->
     <div v-if="showCongestionLegend" class="map-congestion-legend">
       <div class="congestion-item">
@@ -102,7 +82,7 @@ const props = defineProps({
   routeLine: { type: Array, default: () => [] },
   /** 分段路线 { day: number, coords: [[lng, lat], ...] }[] */
   routeSegments: { type: Array, default: () => [] },
-  /** 人流热力图数据 [{lng, lat, count}, ...] */
+  /** 热力图数据 [{lng, lat, count}, ...]（人流功能已删除，始终为空） */
   heatmapData: { type: Array, default: () => [] },
   /** 地图高度 */
   height: { type: String, default: '500px' },
@@ -118,18 +98,12 @@ const props = defineProps({
   heatmapMinZoom: { type: Number, default: 14 },
   /** 是否显示实时交通图层 */
   showTraffic: { type: Boolean, default: false },
-  /** 路线方案图例 [{planId, color, label}] */
-  planRouteLegend: { type: Array, default: () => [] },
-  /** 当前高亮的方案 ID */
-  highlightedPlanId: { type: String, default: null },
-  /** 是否显示路线方案图例 */
-  showRouteLegend: { type: Boolean, default: false },
   /** 是否显示拥堵图例 */
   showCongestionLegend: { type: Boolean, default: false },
 })
 
 // ── Emits ──
-const emit = defineEmits(['marker-click', 'ready', 'plan-legend-click'])
+const emit = defineEmits(['marker-click', 'ready'])
 
 // ── State ──
 const configured = isAMapConfigured()
@@ -349,7 +323,7 @@ function buildInfoWindowContent(data) {
 
   const colorMap = {
     '天气': '#67C23A', '美食': '#E6A23C', '非遗': '#F56C6C',
-    '酒店': '#409EFF', '人流': '#909399', '途经点': '#36CFC9',
+    '酒店': '#409EFF', '途经点': '#36CFC9',
   }
   const color = colorMap[detail.label] || '#666'
 
@@ -459,7 +433,7 @@ function renderTraffic(show) {
   if (!map || !AMapInstance) return
   if (show && !trafficLayer) {
     trafficLayer = new AMapInstance.TileLayer.Traffic({
-      autoRefresh: true,
+      autoRefresh: false,
       interval: 180,
       zIndex: 10,
     })
@@ -472,14 +446,20 @@ function renderTraffic(show) {
 
 onBeforeUnmount(() => {
   clearMarkers()
-  if (routePolyline) routePolyline.setMap(null)
-  if (heatmap) heatmap.setMap(null)
-  if (trafficLayer) { trafficLayer.setMap(null); trafficLayer = null }
-  if (infoWindow) infoWindow.close()
+  if (routePolyline) { routePolyline.setMap(null); routePolyline = null }
+  if (heatmap) { heatmap.setMap(null); heatmap = null }
+  // 停止 Traffic 自动刷新（autoRefresh 会在后台持续请求）
+  if (trafficLayer) {
+    trafficLayer.setMap(null)
+    trafficLayer = null
+  }
+  if (infoWindow) { infoWindow.close(); infoWindow = null }
   if (map) {
+    map.clearMap()
     map.destroy()
     map = null
   }
+  AMapInstance = null
 })
 
 // ── Watchers ──
@@ -564,55 +544,6 @@ watch(() => props.showTraffic, (val) => { renderTraffic(val) })
   height: 10px;
   border-radius: 50%;
   flex-shrink: 0;
-}
-
-/* ── 路线方案图例 ── */
-.map-route-legend {
-  position: absolute;
-  bottom: 12px;
-  right: 12px;
-  z-index: 100;
-  background: rgba(255, 255, 255, 0.92);
-  border-radius: 10px;
-  padding: 8px 14px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 100px;
-}
-
-.route-legend-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  padding: 2px 6px;
-  border-radius: 6px;
-  transition: background 0.2s;
-}
-
-.route-legend-item:hover {
-  background: rgba(0, 0, 0, 0.04);
-}
-
-.route-legend-item--active {
-  background: rgba(0, 0, 0, 0.06);
-}
-
-.route-legend-line {
-  display: inline-block;
-  width: 24px;
-  border-radius: 2px;
-  flex-shrink: 0;
-  transition: height 0.2s, opacity 0.2s;
-}
-
-.route-legend-label {
-  font-size: 12px;
-  color: #333;
-  font-weight: 500;
-  white-space: nowrap;
 }
 
 /* ── 拥堵图例 ── */

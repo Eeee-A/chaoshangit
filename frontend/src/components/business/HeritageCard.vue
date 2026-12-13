@@ -27,8 +27,8 @@
           <span class="heritage-card__level" :class="'heritage-card__level--' + levelClass(item.category)">
             {{ item.category || '非遗' }}
           </span>
-          <span v-if="item.type" class="heritage-card__type">{{ item.type }}</span>
-          <span v-if="item.region" class="heritage-card__region">📍 {{ item.region }}</span>
+          <span class="heritage-card__type">{{ item.type || '未知类型' }}</span>
+          <span class="heritage-card__region">{{ item.region ? '📍 ' + item.region : '未知地区' }}</span>
         </div>
 
         <p class="heritage-card__desc">{{ item.description?.slice(0, 150) || '暂无描述' }}</p>
@@ -44,8 +44,12 @@
       <button class="heritage-card__btn heritage-card__btn--primary" @click.stop="goDetail">
         查看详情
       </button>
-      <button class="heritage-card__btn heritage-card__btn--ghost" @click.stop="$emit('favorite', item)">
-        ♥ 收藏
+      <button
+        class="heritage-card__btn heritage-card__btn--ghost"
+        :class="{ 'heritage-card__btn--favorited': isFavorited }"
+        @click.stop="$emit('favorite', item)"
+      >
+        {{ isFavorited ? '♥ 已收藏' : '♡ 收藏' }}
       </button>
     </div>
   </article>
@@ -56,6 +60,7 @@ import { useRouter } from 'vue-router'
 
 const props = defineProps({
   item: { type: Object, default: null },
+  isFavorited: { type: Boolean, default: false },
 })
 
 defineEmits(['favorite'])
@@ -171,10 +176,9 @@ function levelClass(category) {
 
 /* ── Tags ── */
 .heritage-card__tags {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
   gap: var(--space-xs);
-  flex-wrap: wrap;
   margin-bottom: var(--space-sm);
 }
 
@@ -183,6 +187,8 @@ function levelClass(category) {
   font-weight: var(--fw-semibold);
   padding: 2px 8px;
   border-radius: var(--radius-full);
+  text-align: center;
+  white-space: nowrap;
 }
 
 .heritage-card__level--national {
@@ -208,11 +214,13 @@ function levelClass(category) {
 .heritage-card__type {
   font-size: var(--fs-xs);
   color: var(--text-secondary);
+  text-align: center;
 }
 
 .heritage-card__region {
   font-size: var(--fs-xs);
   color: var(--text-secondary);
+  text-align: center;
 }
 
 /* ── Description ── */
@@ -286,6 +294,13 @@ function levelClass(category) {
   background: var(--brand-red-light);
 }
 
+.heritage-card__btn--favorited {
+  color: var(--brand-red) !important;
+  border-color: var(--brand-red) !important;
+  background: var(--brand-red-light) !important;
+  font-weight: var(--fw-semibold);
+}
+
 /* ── Responsive ── */
 @media (max-width: 480px) {
   .heritage-card__inner {
@@ -295,6 +310,50 @@ function levelClass(category) {
   .heritage-card__media {
     width: 100%;
     height: 160px;
+  }
+}
+
+/* ── 手机端 masonry 一行两条：半宽卡片强制纵排紧凑化
+      （用 .masonry-container 祖先限定，Home 推荐区 / ChatWidget 复用不受影响） ── */
+@media (max-width: 639px) {
+  .masonry-container .heritage-card {
+    padding: var(--space-sm);
+  }
+  .masonry-container .heritage-card__inner {
+    flex-direction: column;
+    gap: var(--space-sm);
+  }
+  .masonry-container .heritage-card__media {
+    width: 100%;
+    height: 110px;
+  }
+  .masonry-container .heritage-card__name {
+    font-size: var(--fs-base);
+    margin-bottom: var(--space-xs);
+  }
+  .masonry-container .heritage-card__tags {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .masonry-container .heritage-card__desc {
+    -webkit-line-clamp: 2;
+    font-size: var(--fs-xs);
+  }
+  .masonry-container .heritage-card__seal {
+    width: 32px;
+    height: 32px;
+  }
+  .masonry-container .heritage-card__seal-text {
+    font-size: 10px;
+  }
+  .masonry-container .heritage-card__actions {
+    margin-top: var(--space-sm);
+    padding-top: var(--space-sm);
+  }
+  .masonry-container .heritage-card__btn {
+    padding: var(--space-xs) var(--space-sm);
+    font-size: var(--fs-xs);
+    flex: 1;
   }
 }
 

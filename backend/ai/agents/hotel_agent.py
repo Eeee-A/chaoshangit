@@ -8,10 +8,13 @@ Phase 2: 使用 high-tier 模型 + response_format=json_object 生成带 reasoni
 """
 import json
 import asyncio
+import logging
 
 from ai.llm import get_llm
 from ai.agent_tools import HOTEL_TOOLS
 from ai.prompts.utils import clean_json
+
+logger = logging.getLogger(__name__)
 
 
 # ── Phase 1 Prompt: 工具调用采集数据 ──
@@ -99,11 +102,14 @@ async def hotel_agent_node(state: dict) -> dict:
     tool_results = await _collect_hotel_data(hotel_constraints, core_coords, budget)
 
     if not tool_results:
-        print("[HotelAgent] 工具未采集到数据，返回空结果")
+        logger.warning("[HotelAgent] 工具未采集到数据，返回空结果")
         return {"hotel_recommendations": _empty_hotel_result()}
 
     # ── Phase 2: JSON 格式化 (high-tier, 强制 JSON) ──
-    hotel_recs = await _format_hotel_json(tool_results, hotel_constraints, route_detail, budget)
+    hotel_recs = await _format_hotel_json(
+        tool_results, hotel_constraints, route_detail, budget,
+        avoid_items=state.get("avoid_items"),
+    )
 
     return {"hotel_recommendations": hotel_recs}
 
@@ -161,7 +167,7 @@ async def _collect_hotel_data(hotel_constraints: dict, core_coords: list[dict], 
                                 tool_call_id=tool_id,
                             ))
                         except Exception as e:
-                            print(f"[HotelAgent] Tool {tool_name} 执行失败: {e}")
+                            logger.error("[HotelAgent] Tool %s 执行失败: %s", tool_name, e)
                             from langchain_core.messages import ToolMessage
                             messages.append(ToolMessage(
                                 content=json.dumps({"error": str(e)}),
@@ -170,9 +176,9 @@ async def _collect_hotel_data(hotel_constraints: dict, core_coords: list[dict], 
             else:
                 break
     except asyncio.TimeoutError:
-        print("[HotelAgent] 工具调用超时")
+        logger.warning("[HotelAgent] 工具调用超时")
     except Exception as e:
-        print(f"[HotelAgent] 工具调用异常: {e}")
+        logger.error("[HotelAgent] 工具调用异常: %s", e)
 
     # 提取所有 ToolMessage 中的结果
     from langchain_core.messages import ToolMessage
@@ -199,7 +205,8 @@ async def _collect_hotel_data(hotel_constraints: dict, core_coords: list[dict], 
 # ═══════════════════════════════════════════
 
 async def _format_hotel_json(tool_results: list[dict], hotel_constraints: dict,
-                              route_detail: dict, budget: str) -> dict:
+                              route_detail: dict, budget: str,
+                              avoid_items: list | None = None) -> dict:
     """格式化阶段 — 使用 high-tier 模型 + response_format=json_object 生成最终 JSON。"""
     from langchain_core.messages import HumanMessage
 
@@ -240,14 +247,29 @@ async def _format_hotel_json(tool_results: list[dict], hotel_constraints: dict,
         budget=budget,
     )
 
+    # 换一换：上一版推荐过的酒店要求更换
+    if avoid_items:
+        from utils.prompt_guard import sanitize_user_input
+        avoid_names = [
+            sanitize_user_input(x, max_length=50).strip()
+            for x in avoid_items[:40] if isinstance(x, str)
+        ]
+        avoid_names = [n for n in avoid_names if n]
+        if avoid_names:
+            prompt += (
+                "\n\n## ⛔ 避开列表（用户对上一版不满意）\n"
+                "以下名单中如包含酒店，禁止再次推荐，请更换为其他酒店：\n"
+                + "、".join(avoid_names)
+            )
+
     try:
         response = await asyncio.wait_for(llm.ainvoke([HumanMessage(content=prompt)]), timeout=60)
         content = response.content if hasattr(response, "content") else str(response)
         return json.loads(str(content))
     except asyncio.TimeoutError:
-        print("[HotelAgent] JSON 格式化超时")
+        logger.warning("[HotelAgent] JSON 格式化超时")
     except json.JSONDecodeError as e:
-        print(f"[HotelAgent] JSON 解析失败: {e}")
+        logger.warning("[HotelAgent] JSON 解析失败: %s", e)
         raw = str(response.content) if hasattr(response, "content") else ""
         cleaned = clean_json(raw)
         if cleaned:
@@ -256,7 +278,7 @@ async def _format_hotel_json(tool_results: list[dict], hotel_constraints: dict,
             except json.JSONDecodeError:
                 pass
     except Exception as e:
-        print(f"[HotelAgent] JSON 格式化异常: {e}")
+        logger.error("[HotelAgent] JSON 格式化异常: %s", e)
 
     return _build_hotel_fallback(tool_results)
 

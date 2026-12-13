@@ -103,6 +103,32 @@
           </div>
         </div>
 
+        <!-- 我的动态 -->
+        <div v-if="activeTab === 'posts'" class="tab-panel">
+          <h3>我的动态</h3>
+          <div v-if="posts.length === 0" class="empty-tip">
+            <el-icon :size="48" color="var(--muted)"><Tickets /></el-icon>
+            <p>还没有发布过动态</p>
+            <el-button type="primary" @click="$router.push('/community/create')">去发布</el-button>
+          </div>
+          <div v-else class="post-list">
+            <div v-for="post in posts" :key="post.id" class="post-item">
+              <div class="post-info" @click="$router.push(`/community/post/${post.id}`)">
+                <h4>{{ post.title }}</h4>
+                <div class="post-meta">
+                  <el-tag size="small" :type="postTypeTag(post.post_type)">{{ postTypeLabel(post.post_type) }}</el-tag>
+                  <span class="post-time">{{ formatTime(post.created_at) }}</span>
+                  <span class="post-stats">👍 {{ post.like_count || 0 }} · 💬 {{ post.comment_count || 0 }}</span>
+                </div>
+              </div>
+              <div class="post-actions">
+                <el-button size="small" :icon="Edit" @click="openEditDialog(post)">编辑</el-button>
+                <el-button size="small" type="danger" :icon="Delete" @click="deletePost(post.id)">删除</el-button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- 修改密码 -->
         <div v-if="activeTab === 'security'" class="tab-panel">
           <h3>修改密码</h3>
@@ -146,6 +172,33 @@
         </div>
       </main>
     </div>
+
+    <!-- 编辑动态弹窗 -->
+    <el-dialog v-model="editDialogVisible" title="编辑动态" width="620px" destroy-on-close>
+      <el-form :model="editForm" label-width="60px">
+        <el-form-item label="类型">
+          <el-radio-group v-model="editForm.post_type">
+            <el-radio-button value="recommend">👍 推荐</el-radio-button>
+            <el-radio-button value="challenge">🎯 挑战</el-radio-button>
+            <el-radio-button value="social">👋 社交</el-radio-button>
+            <el-radio-button value="study">📚 文化</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="标题">
+          <el-input v-model="editForm.title" maxlength="200" show-word-limit />
+        </el-form-item>
+        <el-form-item label="内容">
+          <el-input v-model="editForm.content" type="textarea" :rows="6" maxlength="10000" show-word-limit />
+        </el-form-item>
+        <el-form-item label="标签">
+          <TagInput v-model="editForm.tags" :limit="5" placeholder="输入标签，回车添加" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="editDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="editSaving" @click="saveEdit">保存修改</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -153,9 +206,17 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { User, Star, Lock, Guide, Delete, Tickets, Setting } from '@element-plus/icons-vue'
-import { getUserProfile, updateUserProfile, getUserFavorites, removeFavorite, getTripPlans } from '@/api'
+import { User, Star, Lock, Guide, Delete, Tickets, Edit } from '@element-plus/icons-vue'
+import { userApi } from '@/api/user'
+import { tripApi } from '@/api/trip'
+import { communityApi } from '@/api/community'
+const getUserProfile = userApi.getProfile.bind(userApi)
+const updateUserProfile = userApi.updateProfile.bind(userApi)
+const getUserFavorites = userApi.getFavorites.bind(userApi)
+const removeFavorite = userApi.removeFavorite.bind(userApi)
+const getTripPlans = tripApi.list.bind(tripApi)
 import { useUserStore } from '@/stores/user'
+import TagInput from '@/components/common/TagInput.vue'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -165,6 +226,11 @@ const saving = ref(false)
 const changingPwd = ref(false)
 const favorites = ref([])
 const trips = ref([])
+const posts = ref([])
+const postLoading = ref(false)
+const editDialogVisible = ref(false)
+const editSaving = ref(false)
+const editingPostId = ref(null)
 
 const user = computed(() => userStore.user)
 const maskedEmail = computed(() => {
@@ -187,6 +253,7 @@ const tabs = [
   { key: 'profile', label: '编辑资料', icon: 'User' },
   { key: 'favorites', label: '我的收藏', icon: 'Star' },
   { key: 'trips', label: '我的行程', icon: 'Guide' },
+  { key: 'posts', label: '我的动态', icon: 'Tickets' },
   { key: 'security', label: '修改密码', icon: 'Lock' },
 ]
 
@@ -268,21 +335,101 @@ async function changePassword() {
   }
   changingPwd.value = true
   try {
-    await updateUserProfile({ /* 实际调用 change password API */ })
+    await userApi.changePassword({
+      old_password: passwordForm.old_password,
+      new_password: passwordForm.new_password,
+    })
     ElMessage.success('密码修改成功，请重新登录')
+    passwordForm.old_password = ''
+    passwordForm.new_password = ''
     userStore.logout()
     router.push('/login')
   } catch (e) {
-    ElMessage.error(e.message || '修改失败')
+    ElMessage.error(e.response?.data?.detail || e.message || '修改失败')
   } finally {
     changingPwd.value = false
   }
+}
+
+// ── 动态管理 ──
+function postTypeLabel(type) {
+  const map = { recommend: '推荐', challenge: '挑战', social: '社交', study: '文化' }
+  return map[type] || type
+}
+
+function postTypeTag(type) {
+  const map = { recommend: '', challenge: 'warning', social: 'primary', study: 'success' }
+  return map[type] || ''
+}
+
+function formatTime(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  const pad = n => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+async function loadMyPosts() {
+  if (!userStore.user?.id) return
+  postLoading.value = true
+  try {
+    const data = await communityApi.posts({ user_id: userStore.user.id, page_size: 100 })
+    posts.value = data.items || []
+  } catch { /* 静默失败 */ }
+  finally { postLoading.value = false }
+}
+
+function openEditDialog(post) {
+  editingPostId.value = post.id
+  editForm.title = post.title
+  editForm.content = post.content
+  editForm.post_type = post.post_type
+  editForm.tags = post.tags || []
+  editForm.images = post.images || []
+  editDialogVisible.value = true
+}
+
+async function saveEdit() {
+  if (!editForm.title.trim() || !editForm.content.trim()) {
+    ElMessage.warning('标题和内容不能为空')
+    return
+  }
+  editSaving.value = true
+  try {
+    await communityApi.update(editingPostId.value, {
+      title: editForm.title,
+      content: editForm.content,
+      post_type: editForm.post_type,
+      tags: editForm.tags,
+      images: editForm.images,
+    })
+    ElMessage.success('修改成功')
+    editDialogVisible.value = false
+    await loadMyPosts()
+  } catch (e) {
+    ElMessage.error(e.message || '修改失败')
+  } finally {
+    editSaving.value = false
+  }
+}
+
+async function deletePost(id) {
+  try {
+    await ElMessageBox.confirm('确定删除这条动态？删除后不可恢复。', '确认删除', {
+      type: 'warning',
+      confirmButtonText: '删除',
+    })
+    await communityApi.delete(id)
+    ElMessage.success('已删除')
+    await loadMyPosts()
+  } catch { /* 取消或不处理 */ }
 }
 
 onMounted(() => {
   loadProfile()
   loadFavorites()
   loadTrips()
+  loadMyPosts()
 })
 </script>
 
@@ -471,6 +618,73 @@ onMounted(() => {
   color: var(--muted);
   font-size: var(--fs-sm);
   margin: 0;
+}
+
+/* ── 我的动态列表 ── */
+.post-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.post-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-md) var(--space-lg);
+  border-radius: 10px;
+  border: 1px solid oklch(0 0 0 / 0.06);
+  transition: background 0.2s;
+}
+
+.post-item:hover {
+  background: oklch(0.52 0.16 248 / 0.03);
+}
+
+.post-info {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.post-info h4 {
+  font-size: var(--fs-base);
+  color: var(--ink);
+  margin: 0 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.post-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.post-stats {
+  color: var(--text-tertiary);
+}
+
+.post-actions {
+  display: flex;
+  gap: var(--space-xs);
+  flex-shrink: 0;
+  margin-left: var(--space-md);
+}
+
+@media (max-width: 640px) {
+  .post-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-sm);
+  }
+  .post-actions {
+    margin-left: 0;
+    align-self: flex-end;
+  }
 }
 
 @media (max-width: 768px) {

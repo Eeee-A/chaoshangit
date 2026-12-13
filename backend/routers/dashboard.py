@@ -1,20 +1,20 @@
-"""
-数据大屏路由 — 天气/人流/平台概览。
-"""
+"""数据大屏路由 — 天气/平台概览。"""
+
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select, func, desc
+from sqlalchemy import select, func, desc, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
-from models.dashboard import WeatherRecord, CrowdRecord, CrowdLocation
+from models.dashboard import WeatherRecord
 from models.user import User
-from models.food import Food
-from models.heritage import Heritage
+from models.food import Food, FoodCategory
+from models.heritage import Heritage, FolkEvent
 from models.community import CommunityPost
 from models.chat import ChatMessage
 from schemas.dashboard import (
-    WeatherOut, CrowdOut, CrowdGeoOut,
+    WeatherOut,
     WeatherGeoOut, WeatherRouteOut, DashboardOverview,
 )
 from utils.response import success, paginated
@@ -39,60 +39,89 @@ async def get_weather(
     return success(items)
 
 
-@router.get("/crowd")
-async def get_crowd(
-    region: str | None = None,
-    limit: int = Query(24, ge=1, le=168),
-    db: AsyncSession = Depends(get_db),
-):
-    """获取人流数据（最近 N 条）。"""
-    q = select(CrowdRecord).order_by(desc(CrowdRecord.record_time))
-    if region:
-        q = q.where(CrowdRecord.region == region)
-    q = q.limit(limit)
-    rows = (await db.execute(q)).scalars().all()
-    items = [CrowdOut.model_validate(r).model_dump() for r in rows]
-    return success(items)
-
-
 @router.get("/overview")
 async def get_overview(db: AsyncSession = Depends(get_db)):
-    """获取数据大屏概览数据。"""
+    """获取数据大屏概览数据（含图表聚合数据）。"""
+    # ── 基础计数 ──
     total_users = (await db.execute(select(func.count(User.id)))).scalar() or 0
     total_foods = (await db.execute(select(func.count(Food.id)))).scalar() or 0
     total_heritages = (await db.execute(select(func.count(Heritage.id)))).scalar() or 0
     total_posts = (await db.execute(select(func.count(CommunityPost.id)))).scalar() or 0
+    total_events = (await db.execute(select(func.count(FolkEvent.id)))).scalar() or 0
     today_chats = (await db.execute(
         select(func.count(ChatMessage.id)).where(
             func.date(ChatMessage.created_at) == func.current_date()
         )
     )).scalar() or 0
 
-    # 热门区域人流
-    crowd_rows = (await db.execute(
-        select(
-            CrowdRecord.region,
-            CrowdRecord.location_name,
-            CrowdRecord.crowd_level,
-        ).order_by(desc(CrowdRecord.crowd_level)).limit(10)
+    # ── 聚合查询（顺序执行，避免 AsyncSession 竞态） ──
+
+    # 1) 美食类型 dish/shop
+    rows = (await db.execute(
+        select(Food.type, func.count(Food.id)).group_by(Food.type)
     )).all()
+    foods_by_type = [{"type": r[0], "count": r[1]} for r in rows]
 
-    hot_regions = [
-        {"region": r[0], "location_name": r[1], "crowd_level": r[2]}
-        for r in crowd_rows
-    ]
-
-    # 最新天气
-    weather_rows = (await db.execute(
-        select(WeatherRecord.region, WeatherRecord.temperature).order_by(
-            desc(WeatherRecord.record_time)
-        ).limit(10)
+    # 2) 美食分类
+    rows = (await db.execute(
+        select(FoodCategory.name, func.count(Food.id))
+        .join(Food, Food.category_id == FoodCategory.id, isouter=True)
+        .group_by(FoodCategory.name)
     )).all()
+    foods_by_category = [{"name": r[0] or "未分类", "count": r[1]} for r in rows]
 
-    # 合并天气到区域
-    weather_map = {r[0]: float(r[1]) for r in weather_rows}
-    for item in hot_regions:
-        item["temperature"] = weather_map.get(item["region"], 0)
+    # 3) 非遗地域
+    rows = (await db.execute(
+        select(Heritage.region, func.count(Heritage.id)).group_by(Heritage.region)
+    )).all()
+    heritages_by_region = [{"name": r[0], "count": r[1]} for r in rows]
+
+    # 4) 非遗等级（国家级/省级/市级）
+    rows = (await db.execute(
+        select(Heritage.category, func.count(Heritage.id)).group_by(Heritage.category)
+    )).all()
+    heritages_by_level = [{"name": r[0], "count": r[1]} for r in rows]
+
+    # 5) 非遗类型
+    rows = (await db.execute(
+        select(Heritage.type, func.count(Heritage.id)).group_by(Heritage.type)
+    )).all()
+    heritages_by_type = [{"name": r[0], "count": r[1]} for r in rows]
+
+    # 6) 近 7 天每日帖子 + AI 咨询
+    rows_posts = (await db.execute(
+        text("SELECT DATE(created_at) as d, COUNT(*) as c FROM community_posts "
+             "WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 7 DAY) GROUP BY d ORDER BY d")
+    )).fetchall()
+    rows_chats = (await db.execute(
+        text("SELECT DATE(created_at) as d, COUNT(*) as c FROM chat_messages "
+             "WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 7 DAY) GROUP BY d ORDER BY d")
+    )).fetchall()
+    date_map: dict[str, dict] = {}
+    for r in rows_posts:
+        d = str(r[0])
+        date_map.setdefault(d, {"posts": 0, "chats": 0})["posts"] = r[1]
+    for r in rows_chats:
+        d = str(r[0])
+        date_map.setdefault(d, {"posts": 0, "chats": 0})["chats"] = r[1]
+    activity_7d = [{"date": d, "posts": v["posts"], "chats": v["chats"]}
+                   for d, v in sorted(date_map.items())]
+
+    # 7) 热门美食 Top 8（去掉 view_count>0 限制，排序后截断）
+    rows = (await db.execute(
+        select(Food.name, Food.view_count)
+        .order_by(desc(Food.view_count))
+        .limit(8)
+    )).all()
+    top_foods = [{"name": r[0], "view_count": r[1] or 0} for r in rows]
+
+    # 8) 热门非遗 Top 8
+    rows = (await db.execute(
+        select(Heritage.name, Heritage.view_count)
+        .order_by(desc(Heritage.view_count))
+        .limit(8)
+    )).all()
+    top_heritages = [{"name": r[0], "view_count": r[1] or 0} for r in rows]
 
     return success(DashboardOverview(
         total_users=total_users,
@@ -100,70 +129,18 @@ async def get_overview(db: AsyncSession = Depends(get_db)):
         total_heritages=total_heritages,
         total_posts=total_posts,
         today_chats=today_chats,
-        active_users_today=0,  # 需要埋点数据
-        hot_regions=hot_regions,
+        total_events=total_events,
+        active_users_today=0,
+        hot_regions=[],
+        foods_by_type=foods_by_type,
+        foods_by_category=foods_by_category,
+        heritages_by_region=heritages_by_region,
+        heritages_by_level=heritages_by_level,
+        heritages_by_type=heritages_by_type,
+        activity_7d=activity_7d,
+        top_foods=top_foods,
+        top_heritages=top_heritages,
     ).model_dump())
-
-
-# ── 地图坐标查询端点 ──
-
-
-@router.get("/crowd/geo")
-async def get_crowd_geo(
-    region: str | None = None,
-    lat: float | None = None,
-    lng: float | None = None,
-    radius_km: float | None = Query(None, ge=0.5, le=50),
-    db: AsyncSession = Depends(get_db),
-):
-    """
-    获取带经纬度的人流数据（供地图使用）。
-    支持按 region 筛选或按坐标+半径筛选。
-
-    返回 crowd_locations 的固定坐标 + 最新 crowd_records 的人流等级。
-    """
-    # 查询所有监测点坐标
-    loc_q = select(CrowdLocation)
-    if region:
-        loc_q = loc_q.where(CrowdLocation.region == region)
-    all_locations = (await db.execute(loc_q)).scalars().all()
-
-    # 查询最新一批人流记录
-    latest_time = (await db.execute(
-        select(func.max(CrowdRecord.record_time))
-    )).scalar() or None
-
-    crowd_map: dict[str, CrowdRecord] = {}
-    if latest_time:
-        cr_rows = (await db.execute(
-            select(CrowdRecord).where(CrowdRecord.record_time == latest_time)
-        )).scalars().all()
-        crowd_map = {r.location_name: r for r in cr_rows}
-
-    items = []
-    for loc in all_locations:
-        # 按坐标范围筛选
-        if lat is not None and lng is not None:
-            dist = haversine(lat, lng, float(loc.latitude), float(loc.longitude))
-            if radius_km and dist > radius_km:
-                continue
-        else:
-            dist = 0.0
-
-        crowd = crowd_map.get(loc.location_name)
-        items.append({
-            "id": loc.id,
-            "region": loc.region,
-            "location_name": loc.location_name,
-            "latitude": float(loc.latitude),
-            "longitude": float(loc.longitude),
-            "crowd_level": crowd.crowd_level if crowd else 1,
-            "estimated_count": crowd.estimated_count if crowd else 0,
-            "base_capacity": loc.base_capacity,
-            "record_time": crowd.record_time.isoformat() if crowd and crowd.record_time else None,
-        })
-
-    return success(items)
 
 
 @router.get("/weather/geo")

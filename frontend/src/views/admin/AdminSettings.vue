@@ -2,7 +2,12 @@
   <div class="admin-page">
     <h1>系统设置</h1>
     <el-card style="max-width: 640px;">
-      <el-form :model="form" label-width="140px" v-loading="loading">
+      <el-form
+        :model="form"
+        :label-position="isMobile ? 'top' : 'right'"
+        :label-width="isMobile ? undefined : '140px'"
+        v-loading="loading"
+      >
 
         <!-- LLM -->
         <el-divider content-position="left">LLM 配置</el-divider>
@@ -98,7 +103,9 @@
 import { ref, reactive, onMounted } from 'vue'
 import adminApi from '@/api/admin'
 import { toast } from '@/utils/toast'
+import { useIsMobile } from '@/composables/useMediaQuery'
 
+const isMobile = useIsMobile()
 const loading = ref(false)
 const saving = ref(false)
 
@@ -141,4 +148,10 @@ onMounted(() => loadSettings())
 
 <style scoped>
 .admin-page h1 { font-size: 1.5rem; margin-bottom: 24px; }
+
+/* radio 组手机端换行不溢出 */
+:deep(.el-radio-group) {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
 </style>

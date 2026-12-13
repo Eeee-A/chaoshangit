@@ -55,32 +55,56 @@ async def list_conversations(
         users = {u.id: u for u in user_rows}
 
     items = []
+    if not rows:
+        return paginated([], 0, page, page_size)
+
+    # ── 批量获取最后一条消息（避免 N+1） ──
+    # 对每个 other_id 构建 (current_user, other_id) 或 (other_id, current_user) 的消息对
+    # MySQL 5.7 不支持窗口函数，使用 MAX(id) GROUP BY 两段式
+    last_msg_ids = []
+    for row in rows:
+        pair_condition = or_(
+            and_(PrivateMessage.sender_id == current_user.id, PrivateMessage.receiver_id == row.other_id),
+            and_(PrivateMessage.sender_id == row.other_id, PrivateMessage.receiver_id == current_user.id),
+        )
+        last_id = (await db.execute(
+            select(func.max(PrivateMessage.id)).where(pair_condition)
+        )).scalar()
+        last_msg_ids.append(last_id)
+
+    last_msg_map = {}
+    valid_ids = [i for i in last_msg_ids if i is not None]
+    if valid_ids:
+        last_msgs = (await db.execute(
+            select(PrivateMessage).where(PrivateMessage.id.in_(valid_ids))
+        )).scalars().all()
+        for msg in last_msgs:
+            partner_id = msg.receiver_id if msg.sender_id == current_user.id else msg.sender_id
+            last_msg_map[partner_id] = msg.content[:50]
+
+    # ── 批量获取未读数（避免 N+1） ──
+    unread_map = {}
+    unread_rows = (await db.execute(
+        select(
+            PrivateMessage.sender_id,
+            func.count(PrivateMessage.id).label("cnt"),
+        ).where(
+            PrivateMessage.receiver_id == current_user.id,
+            PrivateMessage.is_read == False,
+            PrivateMessage.sender_id.in_(other_ids),
+        ).group_by(PrivateMessage.sender_id)
+    )).all()
+    unread_map = {r.sender_id: r.cnt for r in unread_rows}
+
+    # ── 组装结果 ──
     for row in rows:
         u = users.get(row.other_id)
-        # 获取最后一条消息和未读数
-        last_msg = (await db.execute(
-            select(PrivateMessage).where(
-                or_(
-                    and_(PrivateMessage.sender_id == current_user.id, PrivateMessage.receiver_id == row.other_id),
-                    and_(PrivateMessage.sender_id == row.other_id, PrivateMessage.receiver_id == current_user.id),
-                )
-            ).order_by(desc(PrivateMessage.created_at)).limit(1)
-        )).scalar()
-
-        unread = (await db.execute(
-            select(func.count(PrivateMessage.id)).where(
-                PrivateMessage.sender_id == row.other_id,
-                PrivateMessage.receiver_id == current_user.id,
-                PrivateMessage.is_read == False,
-            )
-        )).scalar()
-
         items.append(ConversationOut(
             user_id=row.other_id,
             user_nickname=u.nickname if u else "",
             user_avatar=u.avatar_url if u else "",
-            last_message=last_msg.content[:50] if last_msg else "",
-            unread_count=unread or 0,
+            last_message=last_msg_map.get(row.other_id, ""),
+            unread_count=unread_map.get(row.other_id, 0),
             updated_at=row.updated_at,
         ).model_dump())
 

@@ -1,5 +1,6 @@
 <template>
   <div class="trip-detail-page">
+    <BackButton />
     <LoadingSkeleton v-if="loading" type="detail" />
 
     <div v-else-if="error" class="error-state">
@@ -23,9 +24,17 @@
         </div>
       </div>
 
+      <!-- 发送邮件按钮 -->
+      <div class="trip-email-action">
+        <el-button type="primary" size="large" :loading="sendingEmail" :disabled="!currentPlan" @click="sendTripEmail">
+          📧 发送行程到邮箱
+        </el-button>
+      </div>
+
       <!-- 🆕 Phase 3: 路线地图 -->
       <div v-if="hasGeoData" class="trip-map-section">
         <MapContainer
+          ref="detailMapRef"
           height="400px"
           :center="mapData.center"
           :markers="mapData.markers"
@@ -104,11 +113,14 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getTripPlanDetail, deleteTripPlan } from '@/api'
+import { tripApi } from '@/api/trip'
+const getTripPlanDetail = tripApi.detail.bind(tripApi)
+const deleteTripPlan = tripApi.delete.bind(tripApi)
 import LoadingSkeleton from '@/components/common/LoadingSkeleton.vue'
 import TripCard from '@/components/business/TripCard.vue'
 import MapContainer from '@/components/common/MapContainer.vue'
 import { planToMapData } from '@/utils/mapAdapter'
+import BackButton from '@/components/common/BackButton.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -117,6 +129,8 @@ const trip = ref(null)
 const loading = ref(true)
 const error = ref('')
 const activePlanTab = ref('A')
+const sendingEmail = ref(false)
+const detailMapRef = ref(null)
 
 // Detect plan format: 'plans' (new AI format) vs 'days' (old/template format)
 const planFormat = computed(() => {
@@ -166,6 +180,27 @@ async function deleteTrip() {
   } catch { /* 取消 */ }
 }
 
+async function sendTripEmail() {
+  if (!currentPlan.value) { ElMessage.warning('没有可发送的行程'); return }
+  sendingEmail.value = true
+  try {
+    let mapBase64 = null
+    try {
+      const mapCanvas = detailMapRef.value?.getMapCanvas?.()
+      if (mapCanvas) {
+        mapBase64 = mapCanvas.toDataURL('image/png').replace(/^data:image\/png;base64,/, '')
+      }
+    } catch { console.warn('[TripDetail] 地图截图不可用，发送纯文字邮件') }
+    await tripApi.sendEmail(route.params.id, {
+      plan_content: { plans: [currentPlan.value], origin: trip.value?.plan_content?.origin || '' },
+      map_image_base64: mapBase64,
+    })
+    ElMessage.success('行程已发送至您的注册邮箱')
+  } catch (e) {
+    ElMessage.error(e.message || '发送失败，请重试')
+  } finally { sendingEmail.value = false }
+}
+
 onMounted(() => fetchDetail())
 </script>
 
@@ -175,6 +210,13 @@ onMounted(() => fetchDetail())
 .trip-hero { max-width: var(--content-narrow, 800px); margin: 0 auto var(--space-2xl); text-align: center; }
 .trip-hero h1 { font-size: var(--fs-2xl); color: var(--ink); margin: 0 0 var(--space-md); }
 .trip-meta { display: flex; gap: var(--space-sm); justify-content: center; align-items: center; color: var(--muted); }
+
+/* 发送邮件按钮 */
+.trip-email-action {
+  max-width: var(--content-narrow, 800px);
+  margin: 0 auto var(--space-lg);
+  text-align: center;
+}
 
 /* Phase 3: 地图区块 */
 .trip-map-section {

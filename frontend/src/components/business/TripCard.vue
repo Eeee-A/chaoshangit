@@ -16,8 +16,15 @@
     </el-tabs>
 
     <template v-if="currentPlan">
-      <!-- 概览 -->
-      <div class="trip-plan__summary">{{ currentPlan.summary }}</div>
+      <div class="trip-card__content">
+        <!-- 换一换重新生成遮罩（只罩当前 plan，切 Tab 浏览其他方案不受影响） -->
+        <div v-if="isRegenerating" class="trip-card__regen-mask">
+          <span class="regen-spinner" />
+          <span>AI 正在重新生成方案{{ currentPlan.plan_id }}...</span>
+        </div>
+
+        <!-- 概览 -->
+        <div class="trip-plan__summary">{{ currentPlan.summary }}</div>
 
       <!-- 交通 -->
       <div class="trip-plan__section" v-if="currentPlan.transport">
@@ -65,7 +72,7 @@
             :name="day.day"
           >
             <div
-              v-for="act in day.activities"
+              v-for="act in sortedActivities(day.activities)"
               :key="act.time + act.name"
               class="activity-item"
             >
@@ -75,6 +82,25 @@
                 <strong>{{ act.name }}</strong>
                 <span v-if="act.cost" class="activity-cost">{{ act.cost }}</span>
                 <p class="activity-desc">{{ act.description }}</p>
+              </div>
+              <button
+                v-if="act.type !== 'transport' && act.type !== 'rest'"
+                class="activity-swap-btn"
+                title="不喜欢这个地点？换一个"
+                @click="$emit('refineActivity', { plan: currentPlan, day: day.day, activity: act })"
+              >
+                🔁 换掉
+              </button>
+              <!-- AI 正在调整此活动的遮罩 -->
+              <div
+                v-if="act.type !== 'transport' && act.type !== 'rest'
+                  && refiningActivity
+                  && refiningActivity.day === day.day
+                  && refiningActivity.activityName === act.name"
+                class="activity-refining-mask"
+              >
+                <span class="refining-spinner" />
+                <span>AI 正在调整中...</span>
               </div>
             </div>
           </el-collapse-item>
@@ -107,7 +133,7 @@
       <div class="trip-plan__section" v-if="currentPlan.tips?.length">
         <h4>📝 出行贴士</h4>
         <ul class="trip-tips">
-          <li v-for="tip in currentPlan.tips" :key="tip">{{ tip }}</li>
+          <li v-for="(tip, i) in currentPlan.tips" :key="i">{{ tip }}</li>
         </ul>
       </div>
 
@@ -117,7 +143,7 @@
         <div v-if="currentPlan.enrichment.weather?.length" class="trip-plan__section enrich-section">
           <h4>🌤️ 沿途天气</h4>
           <div class="enrich-chips">
-            <span v-for="w in currentPlan.enrichment.weather" :key="w.city" class="enrich-chip weather">
+            <span v-for="(w, i) in currentPlan.enrichment.weather" :key="`${w.city}-${i}`" class="enrich-chip weather">
               {{ w.city }} {{ w.temperature }}℃ {{ w.weather_desc }}
             </span>
           </div>
@@ -152,34 +178,45 @@
             </span>
           </div>
         </div>
-        <!-- 人流 -->
-        <div v-if="currentPlan.enrichment.crowd?.length" class="trip-plan__section enrich-section">
-          <h4>👥 实时人流</h4>
-          <div class="enrich-chips">
-            <span v-for="c in currentPlan.enrichment.crowd" :key="c.location_name" class="enrich-chip crowd">
-              {{ crowdLevelEmoji(c.crowd_level) }} {{ c.location_name }}
-              <small>{{ c.crowd_level || '—' }} · {{ c.estimated_count || '—' }}人</small>
-            </span>
-          </div>
-        </div>
+      </div>
       </div>
     </template>
 
     <!-- 操作栏 -->
     <div class="trip-card__actions">
-      <el-button type="primary" size="small" @click="$emit('save', currentPlan)" :disabled="!currentPlan || !savingEnabled">
-        💾 保存到我的行程
+      <el-button
+        type="primary"
+        size="small"
+        @click="handleSave"
+        :disabled="!currentPlan || isRegenerating || operationLocked"
+      >
+        💾 {{ localSaved || saved ? '已保存' : '保存到我的行程' }}
       </el-button>
-      <el-button size="small" @click="copyPlan">
+      <el-button
+        v-if="saved"
+        type="primary"
+        size="small"
+        :loading="sendingEmail"
+        :disabled="isRegenerating || operationLocked"
+        @click="$emit('sendEmail', currentPlan)"
+      >
+        📧 发送行程到邮箱
+      </el-button>
+      <el-button size="small" :disabled="isRegenerating || operationLocked" @click="copyPlan">
         📋 复制
       </el-button>
-      <el-button size="small" @click="$emit('refine', currentPlan)">
+      <el-button size="small" :disabled="isRegenerating || operationLocked" @click="$emit('refine', currentPlan)">
         ✏️ 调整
       </el-button>
-      <el-button size="small" @click="$emit('export', currentPlan)">
+      <el-button size="small" :disabled="isRegenerating || operationLocked" @click="$emit('export', currentPlan)">
         🖼️ 导出
       </el-button>
-      <el-button size="small" @click="$emit('refresh')">
+      <el-button
+        size="small"
+        :loading="isRegenerating"
+        :disabled="(!!regeneratingPlanId && !isRegenerating) || operationLocked"
+        @click="$emit('refresh', currentPlan)"
+      >
         🔄 换一换
       </el-button>
     </div>
@@ -195,15 +232,30 @@ const props = defineProps({
   savingEnabled: { type: Boolean, default: true },
   /** 外部控制选中的方案 ID（地图图例 ↔ Tab 双向联动） */
   activePlanId: { type: String, default: null },
+  /** 是否已保存（控制保存/发送按钮切换） */
+  saved: { type: Boolean, default: false },
+  /** 邮件发送中 loading 状态 */
+  sendingEmail: { type: Boolean, default: false },
+  /** 正在"换一换"重新生成的方案 ID（null=无） */
+  regeneratingPlanId: { type: String, default: null },
+  /** 正在调整中的活动 { day: number, activityName: string } | null */
+  refiningActivity: { type: Object, default: null },
+  /** 全局操作锁：任意SSE操作进行中时为true，禁用所有操作按钮 */
+  operationLocked: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['save', 'refresh', 'planChange', 'refine', 'export'])
+const emit = defineEmits(['save', 'refresh', 'planChange', 'refine', 'export', 'sendEmail', 'refineActivity'])
 
 const activePlan = ref(props.plans[0]?.plan_id || 'A')
 const activeDays = ref(1)
 
 const currentPlan = computed(() =>
   props.plans.find(p => p.plan_id === activePlan.value)
+)
+
+/** 当前 Tab 的方案是否正在重新生成 */
+const isRegenerating = computed(() =>
+  !!props.regeneratingPlanId && currentPlan.value?.plan_id === props.regeneratingPlanId
 )
 
 // Phase 3: 通知父组件方案切换，用于地图联动
@@ -227,16 +279,125 @@ function typeIcon(type) {
   return map[type] || '📍'
 }
 
-function crowdLevelEmoji(level) {
-  const map = { '低': '🟢', '中': '🟡', '高': '🔴' }
-  return map[level] || '🔵'
+/** 按时间排序 activities，确保显示顺序从早到晚 */
+function sortedActivities(activities) {
+  if (!activities?.length) return []
+  return [...activities].sort((a, b) => {
+    const tA = a.time || '00:00'
+    const tB = b.time || '00:00'
+    return tA.localeCompare(tB)
+  })
+}
+
+const localSaved = ref(false)
+
+function handleSave() {
+  if (localSaved.value || props.saved) {
+    ElMessage.info('该行程已经保存成功，可在个人中心查看')
+    return
+  }
+  if (!props.savingEnabled) {
+    ElMessage.warning('行程数据加载中，请稍后再试')
+    return
+  }
+  localSaved.value = true
+  emit('save', currentPlan.value)
+}
+
+function formatPlanAsText(plan) {
+  if (!plan) return ''
+  const lines = []
+
+  // 标题
+  const title = plan.title || plan.theme || 'AI 行程方案'
+  lines.push(`🌊 ${title}`)
+  lines.push('━━━━━━━━━━━━━━━━━━━━')
+
+  // 概述
+  if (plan.summary) {
+    lines.push('')
+    lines.push('📋 方案概述')
+    lines.push(plan.summary)
+  }
+
+  // 交通
+  if (plan.transport) {
+    lines.push('')
+    lines.push('🚗 交通方案')
+    if (plan.transport.to) {
+      const t = plan.transport.to
+      lines.push(`  去程：${t.route || ''} · ${t.duration || ''} · ¥${t.cost || 0}/人`)
+    }
+    if (plan.transport.return) {
+      const t = plan.transport.return
+      lines.push(`  返程：${t.route || ''} · ${t.duration || ''} · ¥${t.cost || 0}/人`)
+    }
+  }
+
+  // 酒店
+  if (plan.hotels?.length) {
+    lines.push('')
+    lines.push('🏨 推荐住宿')
+    plan.hotels.forEach((h, i) => {
+      const stars = '⭐'.repeat(h.stars || 0)
+      lines.push(`  ${i + 1}. ${h.name} ${stars} ¥${h.price || '—'}/晚`)
+      if (h.reason) lines.push(`     ${h.reason}`)
+    })
+  }
+
+  // 每日行程
+  if (plan.days?.length) {
+    lines.push('')
+    lines.push('📅 每日行程')
+    plan.days.forEach(day => {
+      lines.push('')
+      lines.push(`Day ${day.day} · ${day.title || ''}`)
+      lines.push('─'.repeat(30))
+      if (day.activities?.length) {
+        sortedActivities(day.activities).forEach(act => {
+          const time = act.time || ''
+          const icon = typeIcon(act.type)
+          const cost = act.cost ? ` ¥${act.cost}` : ''
+          lines.push(`  ${time}  ${icon}  ${act.name}${cost}`)
+          if (act.description) lines.push(`       ${act.description}`)
+        })
+      }
+    })
+  }
+
+  // 费用
+  if (plan.estimated_cost) {
+    const c = plan.estimated_cost
+    lines.push('')
+    lines.push('💰 预估费用（每人）')
+    const parts = []
+    if (c.transport) parts.push(`交通 ¥${c.transport}`)
+    if (c.hotel) parts.push(`住宿 ¥${c.hotel}`)
+    if (c.food) parts.push(`餐饮 ¥${c.food}`)
+    if (c.tickets) parts.push(`门票 ¥${c.tickets}`)
+    if (parts.length) lines.push(`  ${parts.join(' | ')}`)
+    if (c.total) lines.push(`  合计：¥${c.total}`)
+  }
+
+  // 贴士
+  if (plan.tips?.length) {
+    lines.push('')
+    lines.push('📝 出行贴士')
+    plan.tips.forEach(tip => lines.push(`  · ${tip}`))
+  }
+
+  lines.push('')
+  lines.push('━━━━━━━━━━━━━━━━━━━━')
+  lines.push('✨ 由 AI 潮汕旅行助手生成')
+
+  return lines.join('\n')
 }
 
 function copyPlan() {
   if (!currentPlan.value) return
-  const text = JSON.stringify(currentPlan.value, null, 2)
+  const text = formatPlanAsText(currentPlan.value)
   navigator.clipboard.writeText(text).then(() => {
-    ElMessage.success('已复制到剪贴板')
+    ElMessage.success('行程已复制到剪贴板，可直接粘贴分享')
   }).catch(() => {
     ElMessage.info('复制失败，请手动选择')
   })
@@ -249,6 +410,8 @@ function copyPlan() {
   border-radius: var(--radius-lg);
   padding: var(--space-md);
   max-width: 100%;
+  min-width: 0;
+  width: 100%;
   font-size: var(--fs-sm);
 }
 
@@ -264,6 +427,42 @@ function copyPlan() {
 .trip-card__icon { font-size: 18px; }
 
 .trip-tabs { margin-bottom: var(--space-sm); }
+
+/* ── 换一换重新生成遮罩 ── */
+.trip-card__content {
+  position: relative;
+  min-width: 0;
+  width: 100%;
+}
+
+.trip-card__regen-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  background: oklch(1 0 0 / 0.75);
+  backdrop-filter: blur(2px);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.regen-spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid oklch(0 0 0 / 0.1);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: regen-spin 0.8s linear infinite;
+}
+
+@keyframes regen-spin {
+  to { transform: rotate(360deg); }
+}
 
 .trip-plan__summary {
   color: var(--muted);
@@ -334,6 +533,64 @@ function copyPlan() {
 
 .activity-item:last-child { border-bottom: none; }
 
+/* 活动行内"换掉"快捷按钮（hover 显示） */
+.activity-swap-btn {
+  align-self: flex-start;
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border: 1px solid oklch(0 0 0 / 0.12);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s, border-color 0.15s;
+  white-space: nowrap;
+}
+
+.activity-item:hover .activity-swap-btn { opacity: 1; }
+
+.activity-swap-btn:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+/* 触屏设备无 hover，始终显示 */
+@media (hover: none) {
+  .activity-swap-btn { opacity: 1; }
+}
+
+/* ── 活动行 AI 调整遮罩 ── */
+.activity-item {
+  position: relative;
+}
+
+.activity-refining-mask {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: oklch(1 0 0 / 0.7);
+  backdrop-filter: blur(2px);
+  border-radius: var(--radius-sm);
+  z-index: 5;
+  font-weight: 600;
+  color: var(--ink);
+  font-size: var(--fs-sm);
+}
+
+.refining-spinner {
+  width: 20px;
+  height: 20px;
+  border: 2.5px solid oklch(0 0 0 / 0.1);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: regen-spin 0.8s linear infinite;
+}
+
 .activity-time {
   font-size: var(--fs-xs);
   color: var(--muted);
@@ -366,9 +623,16 @@ function copyPlan() {
   padding-left: var(--space-lg);
   font-size: var(--fs-xs);
   color: var(--muted);
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
-.trip-tips li { margin-bottom: var(--space-xs); }
+.trip-tips li {
+  margin-bottom: var(--space-xs);
+  overflow-wrap: break-word;
+  word-break: break-word;
+  white-space: normal;
+}
 
 .trip-card__actions {
   display: flex;
@@ -432,8 +696,4 @@ function copyPlan() {
   color: #1565C0;
 }
 
-.enrich-chip.crowd {
-  background: #F3E5F5;
-  color: #6A1B9A;
-}
 </style>

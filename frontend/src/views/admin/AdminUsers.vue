@@ -1,5 +1,5 @@
 <template>
-  <AdminCrud :config="config">
+  <AdminCrud ref="crudRef" :config="config">
     <template #column-role="{ row }">
       <el-tag :type="row.role === 'admin' ? 'danger' : 'info'" size="small">
         {{ row.role === 'admin' ? '管理员' : '用户' }}
@@ -43,6 +43,7 @@ const crudRef = ref(null)
 const config = {
   resource: 'users',
   title: '用户管理',
+  cardTitle: 'nickname', // 手机卡片模式用昵称做标题
   columns: [
     { prop: 'id', label: 'ID', width: 60 },
     { prop: 'email', label: '邮箱', width: 180 },

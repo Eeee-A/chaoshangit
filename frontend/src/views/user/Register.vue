@@ -101,11 +101,13 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Message, Key, User, Lock } from '@element-plus/icons-vue'
-import { sendCode as apiSendCode, register } from '@/api'
+import { authApi } from '@/api/auth'
+const apiSendCode = authApi.sendCode.bind(authApi)
+const register = authApi.register.bind(authApi)
 import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
@@ -194,16 +196,30 @@ async function handleRegister() {
     loading.value = false
   }
 }
+
+onUnmounted(() => {
+  if (timer) {
+    clearInterval(timer)
+    timer = null
+  }
+})
 </script>
 
 <style scoped>
 .auth-page {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--bg);
   padding: var(--space-lg);
+}
+
+@media (max-width: 479px) {
+  .auth-card {
+    padding: var(--space-xl) var(--space-lg);
+  }
 }
 
 .auth-card {

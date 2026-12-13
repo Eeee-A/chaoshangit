@@ -1,0 +1,1 @@
+import{ag as e}from"./vue-vendor-Dm60DHY9.js";import"./vendor-SWSXnHBr.js";const s=1500,r=2e3,o=3e3,a={success(s){e({type:"success",message:s,duration:r})},error(s){e({type:"error",message:s,duration:o})},warning(s){e({type:"warning",message:s,duration:r})},info(r){e({type:"info",message:r,duration:s})}};export{a as t};

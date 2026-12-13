@@ -24,6 +24,7 @@ class TripState(TypedDict):
 
     # ── 输入参数（外循环注入，只读）──
     origin: str                     # 出发地，如 "深圳"
+    arrival: str                    # 到达站点，如 "汕头站"/"潮汕站"/"揭阳站"
     days: int                       # 行程天数，如 3
     crowd_type: str                 # 出行人群：solo/couple/family/friends
     interests: list[str]            # 兴趣偏好，如 ["美食","非遗"]
@@ -76,6 +77,15 @@ class TripState(TypedDict):
     #     ... (3档各1家)
     #   ]
     # }
+
+    # ── 用户指定必经点（前端传入，route_agent 使用）──
+    user_waypoints: list[dict]     # [{name, lng, lat, reason}]
+
+    # ── 用户ID（route_agent 用于查询用户兴趣数据）──
+    user_id: int | None            # 未登录时为 None
+
+    # ── 换一换避开列表（上一版方案的景点/餐厅/酒店名，各 Agent 选点时避开）──
+    avoid_items: list[str]
 
     # ── orchestrator_merge 输出 ──
     merged_plan: dict | None       # 完整 plan JSON（兼容现有 TripCard 格式）

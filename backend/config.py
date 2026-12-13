@@ -46,6 +46,14 @@ class Settings(BaseSettings):
     MODEL_CHAIN_HIGH: str = "zhipu:glm-4-plus,deepseek:deepseek-chat,qwen:qwen-max"
     MODEL_CHAIN_LOW: str = "zhipu:glm-4-flash,deepseek:deepseek-chat,qwen:qwen-turbo"
 
+    # --- RAG / Web Search ---
+    # FAISS 平方 L2 距离阈值（bge 归一化向量: score = 2(1-cos)，0.9 ≈ cos 0.55）
+    # 只有 score <= 阈值的知识条目才注入 prompt；调大更宽松、调小更严格
+    RAG_SCORE_THRESHOLD: float = 0.9
+    WEB_SEARCH_ENABLE: bool = True       # 知识库未命中且意图判定需要时，启用智谱内置联网搜索
+    WEB_SEARCH_ENGINE: str = "search_std"  # 智谱基础搜索引擎（0.01 元/次）
+    WEB_SEARCH_COUNT: int = 5
+
     # --- 163 SMTP 邮件 ---
     SMTP_SERVER: str = "smtp.163.com"
     SMTP_PORT: int = 465
@@ -53,14 +61,20 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str = ""       # 163 SMTP 授权码（非登录密码）
     SMTP_FROM: str = ""           # 发件人（同 SMTP_USERNAME）
 
-    # --- 天气 API ---
-    WEATHER_API_KEY: str = ""
+    # --- 天气 API（和风天气）---
+    # 免费 50,000 次/月，注册: https://console.qweather.com
+    QWEATHER_API_KEY: str = ""
 
     # --- AI Feature Flags ---
-    ENABLE_ROUTE_ENRICHER: bool = True   # Phase 2: 路线富化（天气/美食/非遗/酒店/人流）
+    ENABLE_ROUTE_OPTIMIZER: bool = True  # Phase 1: 空间聚类+就近排序+折返校验
+    ENABLE_ROUTE_ENRICHER: bool = True   # Phase 2: 路线富化（天气/美食/非遗/酒店+微节点补全）
     PARALLEL_PLAN_GENERATION: bool = True  # Phase 5.2: 并行生成方案
     MAX_CONCURRENT_PLANS: int = 3          # Phase 5.2: 最大并行方案数
     PLAN_MAX_RETRIES: int = 1              # Phase 5.2: 单方案失败最大重试次数
+
+    # --- Cookie ---
+    COOKIE_SECURE: bool = False    # 生产环境必须设为 True (HTTPS only)
+    COOKIE_SAMESITE: str = "lax"   # lax | strict | none
 
     # --- CORS ---
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
@@ -68,6 +82,8 @@ class Settings(BaseSettings):
     # --- 上传 ---
     UPLOAD_DIR: str = "uploads"
     MAX_UPLOAD_SIZE_MB: int = 5
+    IMAGE_MAX_DIMENSION: int = 1920   # 图片长边最大像素，超过则等比缩放
+    IMAGE_QUALITY: int = 85           # JPEG/WebP 压缩质量 (1-100)
 
     # HuggingFace 镜像
     HF_ENDPOINT: str = ""

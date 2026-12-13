@@ -82,14 +82,14 @@ function selectHot(keyword) {
   border-radius: var(--radius-full);
   padding: 0 var(--space-md);
   height: 38px;
-  width: 240px;
-  transition: border-color 0.2s, box-shadow 0.2s, width 0.2s;
+  width: 160px;
+  transition: border-color 0.2s, box-shadow 0.2s, width 0.35s cubic-bezier(0.25, 0.1, 0.25, 1);
 }
 
 .search-bar.focused {
   border-color: var(--primary);
   box-shadow: 0 0 0 3px oklch(0.52 0.16 248 / 0.12);
-  width: 280px;
+  width: 340px;
 }
 
 .search-icon {
@@ -164,8 +164,4 @@ function selectHot(keyword) {
 .fade-enter-from,
 .fade-leave-to { opacity: 0; }
 
-@media (max-width: 767px) {
-  .search-bar { width: 160px; }
-  .search-bar.focused { width: 200px; }
-}
 </style>

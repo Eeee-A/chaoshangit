@@ -5,19 +5,29 @@
     cd backend
     uvicorn main:app --reload --host 0.0.0.0 --port 8000
 """
+import logging
 import os
+import sys
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from sqlalchemy import text
-
 from config import get_settings
 from database import engine
+from db_init import init_database
 
 settings = get_settings()
+
+# --- 日志配置 ---
+logging.basicConfig(
+    level=logging.DEBUG if settings.DEBUG else logging.INFO,
+    format="%(asctime)s [%(name)s] %(levelname)s - %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+    stream=sys.stdout,
+)
+logger = logging.getLogger("app")
 
 # 国内 HuggingFace 镜像 — 必须在所有 AI 模块导入前写入 os.environ
 # （routers.ai → agent_dispatcher → food_recommend 会间接导入 huggingface_hub，
@@ -40,39 +50,7 @@ from routers.festival import router as festival_router
 from routers.ai import router as ai_router
 from routers.hotel import router as hotel_router
 from routers.upload import router as upload_router
-
-
-async def init_db():
-    """从 SQL 文件建表 — 保留 FULLTEXT 索引、生成列等 MySQL 特性。"""
-    import os
-    sql_path = os.path.join(
-        os.path.dirname(os.path.dirname(__file__)), "data", "init_db.sql"
-    )
-    if not os.path.exists(sql_path):
-        print(f"[DB] SQL 文件不存在: {sql_path}，回退到 ORM create_all")
-        from database import Base
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-        return
-
-    with open(sql_path, "r", encoding="utf-8") as f:
-        sql = f.read()
-
-    # 去掉行注释，避免拆分语句时把注释行当前导跳过
-    lines = [l for l in sql.split("\n") if not l.strip().startswith("--")]
-    clean_sql = "\n".join(lines)
-
-    async with engine.begin() as conn:
-        for statement in clean_sql.split(";"):
-            stmt = statement.strip()
-            if stmt:
-                try:
-                    await conn.execute(text(stmt))
-                except Exception as e:
-                    err_msg = str(e).lower()
-                    if not any(kw in err_msg for kw in
-                               ["already exists", "duplicate", "1050"]):
-                        print(f"[DB] skip: {stmt[:60].split(chr(10))[0]} — {e}")
+from routers.xinqi import router as xinqi_router
 
 
 async def init_ai_modules():
@@ -80,30 +58,30 @@ async def init_ai_modules():
     try:
         from ai.embeddings import get_embedding_model
         get_embedding_model()
-        print("[AI] Embedding 模型加载完成")
+        logger.info("Embedding 模型加载完成")
 
         from ai.vector_store import load_knowledge_base
         kb = load_knowledge_base()
         if kb is not None:
-            print("[AI] FAISS 知识库加载完成")
+            logger.info("FAISS 知识库加载完成")
         else:
-            print("[AI] FAISS 知识库不可用，将使用纯 LLM 降级模式")
+            logger.warning("FAISS 知识库不可用，将使用纯 LLM 降级模式")
 
         from ai.cs_agent import init_rag_chain
         await init_rag_chain()
-        print("[AI] RAG Chain 初始化完成")
+        logger.info("RAG Chain 初始化完成")
 
         from ai.trip_agent import get_trip_app
         get_trip_app()
-        print("[AI] TripAgent 初始化完成")
+        logger.info("TripAgent 初始化完成")
     except Exception as e:
-        print(f"[AI] 初始化部分失败（将使用降级方案）: {e}")
+        logger.error("AI 初始化部分失败（将使用降级方案）: %s", e)
 
 
 async def cleanup_expired_sessions():
     """清理 7 天未活动的 chat_sessions — 标记为 closed。"""
     try:
-        from datetime import timedelta
+        from datetime import datetime, timedelta
         from sqlalchemy import update
         from models.session import ChatSession
 
@@ -118,9 +96,9 @@ async def cleanup_expired_sessions():
                 .values(status='closed')
             )
             if result.rowcount:
-                print(f"[Cleanup] 已将 {result.rowcount} 个过期会话标记为 closed")
+                logger.info("已将 %d 个过期会话标记为 closed", result.rowcount)
     except Exception as e:
-        print(f"[Cleanup] 会话清理失败: {e}")
+        logger.error("会话清理失败: %s", e)
 
 
 def setup_scheduler():
@@ -132,17 +110,17 @@ def setup_scheduler():
         scheduler = AsyncIOScheduler()
         register_scheduler_jobs(scheduler)
         scheduler.start()
-        print("[Scheduler] APScheduler 已启动")
+        logger.info("APScheduler 已启动")
         return scheduler
     except Exception as e:
-        print(f"[Scheduler] 启动失败: {e}")
+        logger.error("APScheduler 启动失败: %s", e)
         return None
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # 启动时
-    await init_db()
+    await init_database()
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     await init_ai_modules()
     await cleanup_expired_sessions()
@@ -160,6 +138,20 @@ app = FastAPI(
     version=settings.APP_VERSION,
     lifespan=lifespan,
 )
+
+# --- 安全响应头中间件 ---
+@app.middleware("http")
+async def security_headers_middleware(request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-XSS-Protection"] = "0"  # 现代浏览器不再需要，显式关闭旧版
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if not settings.DEBUG:
+        # HSTS: 仅生产环境启用（HTTPS）
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
 
 # --- CORS ---
 # 开发环境：覆盖所有本地地址变体 (localhost / 127.0.0.1 / [::1])
@@ -199,6 +191,7 @@ app.include_router(festival_router, prefix="/api/v1")
 app.include_router(ai_router, prefix="/api/v1")
 app.include_router(hotel_router, prefix="/api/v1")
 app.include_router(upload_router, prefix="/api/v1")
+app.include_router(xinqi_router, prefix="/api/v1")
 
 
 # --- 健康检查 ---

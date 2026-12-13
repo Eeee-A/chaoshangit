@@ -6,7 +6,7 @@ from .chat import ChatMessageOut, ChatSendRequest, ChatSendOut, ChatSessionOut, 
 from .trip import TripPlanCreate, TripPlanOut, TripPlanListParams
 from .community import PostCreate, PostOut, PostListParams, CommentCreate, CommentOut, CommentListParams
 from .message import MessageSend, MessageOut, ConversationOut, MessageListParams
-from .dashboard import WeatherOut, WeatherQuery, CrowdOut, CrowdQuery, DashboardOverview
+from .dashboard import WeatherOut, WeatherQuery, DashboardOverview
 
 __all__ = [
     "FoodOut", "FoodListParams", "CategoryOut", "RecommendRequest", "RecommendItem", "RecommendOut",
@@ -17,5 +17,5 @@ __all__ = [
     "TripPlanCreate", "TripPlanOut", "TripPlanListParams",
     "PostCreate", "PostOut", "PostListParams", "CommentCreate", "CommentOut", "CommentListParams",
     "MessageSend", "MessageOut", "ConversationOut", "MessageListParams",
-    "WeatherOut", "WeatherQuery", "CrowdOut", "CrowdQuery", "DashboardOverview",
+    "WeatherOut", "WeatherQuery", "DashboardOverview",
 ]

@@ -45,7 +45,7 @@
       @change="handleFiles"
     />
 
-    <p class="image-uploader__hint">支持 {{ acceptLabels }}，单张不超过 {{ maxSizeMB }}MB</p>
+    <p class="image-uploader__hint">支持 {{ acceptLabels }}，上传前自动压缩，单张不超过 {{ maxSizeMB }}MB</p>
   </div>
 </template>
 
@@ -54,6 +54,7 @@ import { ref } from 'vue'
 import { Plus, Delete } from '@element-plus/icons-vue'
 import { toast } from '@/utils/toast'
 import { validateFileSize, validateImageType } from '@/utils/validators'
+import { compressImage } from '@/utils/imageCompress'
 import api from '@/api/request'
 
 const props = defineProps({
@@ -89,8 +90,19 @@ async function handleFiles(e) {
       toast.warning(`"${file.name}" 格式不支持，请上传 JPG/PNG/GIF/WebP`)
       continue
     }
-    if (!validateFileSize(file, props.maxSizeMB)) {
-      toast.warning(`"${file.name}" 超过 ${props.maxSizeMB}MB 限制`)
+
+    // 原始文件超过 20MB 直接拒绝（避免 Canvas 加载超大图片卡死浏览器）
+    if (file.size > 20 * 1024 * 1024) {
+      toast.warning(`"${file.name}" 文件过大（${(file.size / 1024 / 1024).toFixed(1)}MB），请选择 20MB 以内的图片`)
+      continue
+    }
+
+    // 前端压缩（静默降级，失败返回原文件）
+    const compressed = await compressImage(file)
+
+    // 压缩后仍超限则拒绝
+    if (!validateFileSize(compressed, props.maxSizeMB)) {
+      toast.warning(`"${file.name}" 图片过大，超过 ${props.maxSizeMB}MB 限制`)
       continue
     }
 
@@ -104,7 +116,7 @@ async function handleFiles(e) {
       progress.value[placeholderIdx] = 0
 
       const formData = new FormData()
-      formData.append('file', file)
+      formData.append('file', compressed)
 
       const response = await api.post('/upload', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },

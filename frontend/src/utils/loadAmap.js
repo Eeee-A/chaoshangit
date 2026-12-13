@@ -9,6 +9,7 @@
  */
 const AMAP_KEY = import.meta.env.VITE_AMAP_KEY || ''
 const AMAP_VERSION = import.meta.env.VITE_AMAP_VERSION || '2.0'
+const AMAP_SECURITY_CODE = import.meta.env.VITE_AMAP_SECURITY_CODE || ''
 
 let loadingPromise = null
 let AMapInstance = null
@@ -22,10 +23,14 @@ export function loadAMap() {
 
   loadingPromise = new Promise((resolve, reject) => {
     // 安全密钥（必须在 JSAPI 加载前设置）
+    // ⚠️ 仅在有 securityJsCode 时才设置，空值会导致 INVALID_USER_SCODE
     if (AMAP_KEY && AMAP_KEY !== 'your_amap_jsapi_key_here') {
-      ;window._AMapSecurityConfig = {
-        securityJsCode: '', // 如有安全密钥可填入
+      if (AMAP_SECURITY_CODE) {
+        window._AMapSecurityConfig = {
+          securityJsCode: AMAP_SECURITY_CODE,
+        }
       }
+      // 无 securityJsCode 时不设置 _AMapSecurityConfig，避免空值触发校验失败
     }
 
     // 如果已有 CDN 脚本且已加载

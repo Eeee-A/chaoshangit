@@ -39,4 +39,4 @@
 - `backend/services/` — 业务逻辑层 (auth_service / food_service / trip_service / community_service)
 - `backend/ai/knowledge/` — RAG 知识库 (food_knowledge.json 25 条 + culture_knowledge.json 26 条)
 - `frontend/src/components/common/` — 通用组件 (含 SortDropdown / Pagination / EmptyState / LoadingSkeleton 等)
-- `data/init_db.sql` — 16 张表的完整 DDL
+- `data/init_db.sql` — 19 张表的完整 DDL

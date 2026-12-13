@@ -55,20 +55,20 @@ async def search_foods_by_location(
         )
         foods = result.scalars().all()
 
-    nearby = []
-    for f in foods:
-        d = haversine(lat, lng, float(f.latitude), float(f.longitude))
-        if d <= radius_km:
-            tags = f.tags if isinstance(f.tags, list) else []
-            nearby.append({
-                "food_id": f.id,
-                "name": f.name,
-                "type": f.type,
-                "price_range": f.price_range or "",
-                "distance_km": round(d, 2),
-                "tags": tags,
-                "address": f.address or "",
-            })
+        nearby = []
+        for f in foods:
+            d = haversine(lat, lng, float(f.latitude), float(f.longitude))
+            if d <= radius_km:
+                tags = f.tags if isinstance(f.tags, list) else []
+                nearby.append({
+                    "food_id": f.id,
+                    "name": f.name,
+                    "type": f.type,
+                    "price_range": f.price_range or "",
+                    "distance_km": round(d, 2),
+                    "tags": tags,
+                    "address": f.address or "",
+                })
 
     nearby.sort(key=lambda x: x["distance_km"])
     return nearby[:limit]
@@ -102,26 +102,26 @@ async def search_foods_by_type(
         )
         candidates = result.scalars().all()
 
-    items = []
-    for f in candidates:
-        tags = f.tags if isinstance(f.tags, list) else []
-        # tags 也参与匹配（JSON 数组字段）
-        tag_match = any(type_keyword in (t or "") for t in tags)
-        name_match = type_keyword in (f.name or "")
-        type_match = type_keyword in (f.type or "")
+        items = []
+        for f in candidates:
+            tags = f.tags if isinstance(f.tags, list) else []
+            # tags 也参与匹配（JSON 数组字段）
+            tag_match = any(type_keyword in (t or "") for t in tags)
+            name_match = type_keyword in (f.name or "")
+            type_match = type_keyword in (f.type or "")
 
-        if name_match or type_match or tag_match:
-            items.append({
-                "food_id": f.id,
-                "name": f.name,
-                "type": f.type,
-                "price_range": f.price_range or "",
-                "address": f.address or "",
-                "tags": tags,
-                "image_url": f.image_url or "",
-                "lat": float(f.latitude) if f.latitude else None,
-                "lng": float(f.longitude) if f.longitude else None,
-            })
+            if name_match or type_match or tag_match:
+                items.append({
+                    "food_id": f.id,
+                    "name": f.name,
+                    "type": f.type,
+                    "price_range": f.price_range or "",
+                    "address": f.address or "",
+                    "tags": tags,
+                    "image_url": f.image_url or "",
+                    "lat": float(f.latitude) if f.latitude else None,
+                    "lng": float(f.longitude) if f.longitude else None,
+                })
 
     # 优先返回有坐标的
     items.sort(key=lambda x: (0 if x["lat"] else 1, x["name"]))
@@ -142,22 +142,22 @@ async def get_food_detail(food_id: int) -> Optional[dict]:
             select(Food).where(Food.id == food_id)
         )).scalars().first()
 
-    if not f:
-        return None
+        if not f:
+            return None
 
-    tags = f.tags if isinstance(f.tags, list) else []
-    return {
-        "food_id": f.id,
-        "name": f.name,
-        "type": f.type,
-        "description": f.description or "",
-        "price_range": f.price_range or "",
-        "image_url": f.image_url or "",
-        "address": f.address or "",
-        "tags": tags,
-        "lat": float(f.latitude) if f.latitude else None,
-        "lng": float(f.longitude) if f.longitude else None,
-    }
+        tags = f.tags if isinstance(f.tags, list) else []
+        return {
+            "food_id": f.id,
+            "name": f.name,
+            "type": f.type,
+            "description": f.description or "",
+            "price_range": f.price_range or "",
+            "image_url": f.image_url or "",
+            "address": f.address or "",
+            "tags": tags,
+            "lat": float(f.latitude) if f.latitude else None,
+            "lng": float(f.longitude) if f.longitude else None,
+        }
 
 
 # ═══════════════════════════════════════════
@@ -190,22 +190,24 @@ async def search_hotels_by_location(
         )
         hotels = result.scalars().all()
 
-    nearby = []
-    for h in hotels:
-        d = haversine(lat, lng, float(h.latitude), float(h.longitude))
-        if d <= radius_km:
-            tags = h.tags if isinstance(h.tags, list) else []
-            nearby.append({
-                "hotel_id": h.id,
-                "name": h.name,
-                "region": h.region or "",
-                "stars": h.stars,
-                "price_min": h.price_min or 0,
-                "price_max": h.price_max or 0,
-                "distance_km": round(d, 2),
-                "address": h.address or "",
-                "tags": tags,
-            })
+        nearby = []
+        for h in hotels:
+            d = haversine(lat, lng, float(h.latitude), float(h.longitude))
+            if d <= radius_km:
+                tags = h.tags if isinstance(h.tags, list) else []
+                nearby.append({
+                    "hotel_id": h.id,
+                    "name": h.name,
+                    "region": h.region or "",
+                    "stars": h.stars,
+                    "price_min": h.price_min or 0,
+                    "price_max": h.price_max or 0,
+                    "distance_km": round(d, 2),
+                    "address": h.address or "",
+                    "tags": tags,
+                    "lat": float(h.latitude),
+                    "lng": float(h.longitude),
+                })
 
     nearby.sort(key=lambda x: x["distance_km"])
     return nearby[:limit]
@@ -235,21 +237,21 @@ async def search_hotels_by_stars(
         )
         hotels = result.scalars().all()
 
-    items = []
-    for h in hotels:
-        tags = h.tags if isinstance(h.tags, list) else []
-        items.append({
-            "hotel_id": h.id,
-            "name": h.name,
-            "region": h.region or "",
-            "stars": h.stars,
-            "price_min": h.price_min or 0,
-            "price_max": h.price_max or 0,
-            "address": h.address or "",
-            "tags": tags,
-            "lat": float(h.latitude) if h.latitude else None,
-            "lng": float(h.longitude) if h.longitude else None,
-        })
+        items = []
+        for h in hotels:
+            tags = h.tags if isinstance(h.tags, list) else []
+            items.append({
+                "hotel_id": h.id,
+                "name": h.name,
+                "region": h.region or "",
+                "stars": h.stars,
+                "price_min": h.price_min or 0,
+                "price_max": h.price_max or 0,
+                "address": h.address or "",
+                "tags": tags,
+                "lat": float(h.latitude) if h.latitude else None,
+                "lng": float(h.longitude) if h.longitude else None,
+            })
 
     items.sort(key=lambda x: (-x["stars"], x["price_min"]))
     return items
@@ -269,24 +271,24 @@ async def get_hotel_detail(hotel_id: int) -> Optional[dict]:
             select(Hotel).where(Hotel.id == hotel_id)
         )).scalars().first()
 
-    if not h:
-        return None
+        if not h:
+            return None
 
-    tags = h.tags if isinstance(h.tags, list) else []
-    return {
-        "hotel_id": h.id,
-        "name": h.name,
-        "region": h.region or "",
-        "address": h.address or "",
-        "stars": h.stars,
-        "price_min": h.price_min or 0,
-        "price_max": h.price_max or 0,
-        "image_url": h.image_url or "",
-        "tags": tags,
-        "description": h.description or "",
-        "lat": float(h.latitude) if h.latitude else None,
-        "lng": float(h.longitude) if h.longitude else None,
-    }
+        tags = h.tags if isinstance(h.tags, list) else []
+        return {
+            "hotel_id": h.id,
+            "name": h.name,
+            "region": h.region or "",
+            "address": h.address or "",
+            "stars": h.stars,
+            "price_min": h.price_min or 0,
+            "price_max": h.price_max or 0,
+            "image_url": h.image_url or "",
+            "tags": tags,
+            "description": h.description or "",
+            "lat": float(h.latitude) if h.latitude else None,
+            "lng": float(h.longitude) if h.longitude else None,
+        }
 
 
 # ═══════════════════════════════════════════

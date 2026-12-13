@@ -1,6 +1,8 @@
 """
 非遗 & 民俗活动路由。
 """
+import os
+import glob
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +13,9 @@ from schemas.heritage import HeritageOut
 from utils.response import success, paginated
 
 router = APIRouter(tags=["非遗与民俗"])
+
+# 非遗图片根目录（映射到 backend/uploads/images/events/Heritage）
+HERITAGE_IMG_DIR = os.path.join(os.path.dirname(__file__), "..", "uploads", "images", "events", "Heritage")
 
 
 # ===== 非遗 =====
@@ -59,6 +64,30 @@ async def get_heritage(heritage_id: int, db: AsyncSession = Depends(get_db)):
     h.view_count += 1
     await db.flush()
     return success(HeritageOut.model_validate(h).model_dump())
+
+
+@router.get("/heritages/{heritage_id}/images")
+async def get_heritage_images(heritage_id: int, db: AsyncSession = Depends(get_db)):
+    """获取非遗项目的轮播图片列表"""
+    h = (await db.execute(select(Heritage).where(Heritage.id == heritage_id))).scalar()
+    if not h:
+        raise HTTPException(status_code=404, detail="非遗项目不存在")
+
+    images = []
+    if os.path.isdir(HERITAGE_IMG_DIR):
+        # 按名称前缀匹配图片文件
+        for ext in ("*.jpg", "*.jpeg", "*.png", "*.webp"):
+            for filepath in glob.glob(os.path.join(HERITAGE_IMG_DIR, ext)):
+                filename = os.path.basename(filepath)
+                # 文件名以 heritage.name 开头则匹配
+                name_no_space = h.name.replace(" ", "").replace("　", "")
+                fname_no_space = filename.replace(" ", "").replace("　", "")
+                if fname_no_space.startswith(name_no_space):
+                    images.append(f"/uploads/images/events/Heritage/{filename}")
+
+    # 按文件名排序
+    images.sort()
+    return success(images)
 
 
 # ===== 民俗活动路由已迁移至 routers/festival.py =====

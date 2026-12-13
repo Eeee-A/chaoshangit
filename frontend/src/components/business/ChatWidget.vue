@@ -66,6 +66,24 @@
           <div v-if="msg.type === 'text'" class="chat-message__bubble">
             <div class="chat-message__text">{{ msg.content }}</div>
             <span v-if="isStreaming && msg.id === lastMessageId && msg.role === 'assistant'" class="chat-cursor">|</span>
+            <div v-if="msg.stopped" class="chat-message__stopped">已停止生成</div>
+            <!-- 意图导航按钮（放在回答框内部底部） -->
+            <div
+              v-if="msg.intents?.length && msg.role === 'assistant'"
+              class="intent-nav"
+            >
+              <el-button
+                v-for="(item, idx) in msg.intents.filter(i => INTENT_CONFIG[i.intent]).slice(0, 3)"
+                :key="item.intent"
+                :type="item.primary ? 'primary' : 'default'"
+                :class="{ 'is-primary-intent': item.primary, 'is-secondary-intent': !item.primary }"
+                round
+                size="small"
+                @click="router.push(INTENT_CONFIG[item.intent].path)"
+              >
+                {{ item.primary ? INTENT_CONFIG[item.intent].label : (INTENT_CONFIG[item.intent].secondaryLabel || INTENT_CONFIG[item.intent].label) }}
+              </el-button>
+            </div>
           </div>
 
           <!-- 行程方案（纯文字排版） -->
@@ -82,6 +100,23 @@
                 🔄 换一换
               </el-button>
             </div>
+            <!-- 意图导航按钮（放在方案卡片内部底部） -->
+            <div
+              v-if="msg.intents?.length && msg.role === 'assistant'"
+              class="intent-nav"
+            >
+              <el-button
+                v-for="(item, idx) in msg.intents.filter(i => INTENT_CONFIG[i.intent]).slice(0, 3)"
+                :key="item.intent"
+                :type="item.primary ? 'primary' : 'default'"
+                :class="{ 'is-primary-intent': item.primary, 'is-secondary-intent': !item.primary }"
+                round
+                size="small"
+                @click="router.push(INTENT_CONFIG[item.intent].path)"
+              >
+                {{ item.primary ? INTENT_CONFIG[item.intent].label : (INTENT_CONFIG[item.intent].secondaryLabel || INTENT_CONFIG[item.intent].label) }}
+              </el-button>
+            </div>
           </div>
 
           <!-- 美食卡片 -->
@@ -89,6 +124,7 @@
             v-else-if="msg.type === 'food_card'"
             :items="msg.cardData?.items || []"
             :summary="msg.cardData?.summary || ''"
+            :favorited-ids="favoritedIds"
             @favorite="handleFavorite"
           />
 
@@ -96,26 +132,9 @@
           <HeritageCard
             v-else-if="msg.type === 'heritage_card'"
             :item="msg.cardData"
+            :is-favorited="!!favoritedMap[`heritage_${msg.cardData?.id}`]"
             @favorite="handleFavorite"
           />
-
-          <!-- 意图导航按钮（多意图，主次分明） -->
-          <div
-            v-if="msg.intents?.length && msg.role === 'assistant'"
-            class="intent-nav"
-          >
-            <el-button
-              v-for="(item, idx) in msg.intents.filter(i => INTENT_CONFIG[i.intent]).slice(0, 3)"
-              :key="item.intent"
-              :type="item.primary ? 'primary' : 'default'"
-              :class="{ 'is-primary-intent': item.primary, 'is-secondary-intent': !item.primary }"
-              round
-              size="small"
-              @click="router.push(INTENT_CONFIG[item.intent].path)"
-            >
-              {{ item.primary ? INTENT_CONFIG[item.intent].label : (INTENT_CONFIG[item.intent].secondaryLabel || INTENT_CONFIG[item.intent].label) }}
-            </el-button>
-          </div>
         </div>
 
         <!-- 冲泡中 — 茶叙 thinking 状态 -->
@@ -125,17 +144,16 @@
             <span class="steam-dot"></span>
             <span class="steam-dot"></span>
           </span>
-          <span class="chat-thinking__label">冲泡中...</span>
+          <span class="chat-thinking__label">{{ chatStore.thinkingLabel || '冲泡中...' }}</span>
         </div>
 
-        <!-- 快捷选项 -->
+        <!-- 快捷选项（生成中可点击 — 点选即打断当前生成重新提问） -->
         <div v-if="quickOptions.length" class="chat-quick-options">
           <el-button
             v-for="opt in quickOptions"
             :key="opt"
             size="small"
             round
-            :disabled="isStreaming"
             @click="sendMessage(opt)"
           >
             {{ opt }}
@@ -152,15 +170,20 @@
         <el-input
           v-model="inputText"
           placeholder="输入问题..."
-          :disabled="isStreaming"
           :maxlength="2000"
           @keyup.enter="sendCurrentMessage"
           class="chat-input"
         >
           <template #append>
             <el-button
-              :disabled="!inputText.trim() || isStreaming"
-              :loading="isStreaming"
+              v-if="isStreaming"
+              class="chat-stop-btn"
+              :icon="VideoPause"
+              @click="stopGeneration"
+            />
+            <el-button
+              v-else
+              :disabled="!inputText.trim()"
               @click="sendCurrentMessage"
               :icon="Promotion"
             />
@@ -172,28 +195,33 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
-import { ChatDotRound, Plus, Close, FullScreen, Promotion, Loading } from '@element-plus/icons-vue'
+import { ChatDotRound, Plus, Close, FullScreen, Promotion, Loading, VideoPause } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { useChatStore, INTENT_CONFIG } from '@/stores/chat'
 import { useUserStore } from '@/stores/user'
 import { useSSE } from '@/composables/useSSE'
+import { isStopIntent } from '@/utils/stopIntent'
 import { tripApi } from '@/api/trip'
 import { userApi } from '@/api/user'
+import { chatApi } from '@/api/chat'
+const getChatSession = chatApi.session.bind(chatApi)
+const getChatHistory = chatApi.history.bind(chatApi)
 import FoodCard from './FoodCard.vue'
 import HeritageCard from './HeritageCard.vue'
 
 const router = useRouter()
 const chatStore = useChatStore()
 const userStore = useUserStore()
-const { isStreaming, streamChat } = useSSE()
+const { isStreaming, streamChat, abort } = useSSE()
 
 const inputText = ref('')
 const streamError = ref(null)
 const msgContainer = ref(null)
 const quickOptions = ref([])
 const lastTripParams = ref(null)
+const favoritedIds = ref({})   // food items favorite state (collection mode)
 const tripPlans = ref([])
 const savedTripPlans = ref([])       // persisted across onDone for save button
 const enrichmentByPlanId = ref({})  // Phase 2: enrichment data keyed by plan_id
@@ -280,6 +308,73 @@ const lastMessageId = computed(() => {
 watch(() => chatStore.isOpen, v => { isOpen.value = v })
 watch(isOpen, v => { v ? chatStore.open() : chatStore.close() })
 
+// 监听用户身份变化：登出/切换账号时重置聊天状态，防止跨用户数据混淆
+let _lastUserId2 = userStore.user?.id
+watch(() => userStore.user?.id, (newId) => {
+  if (newId === _lastUserId2) return
+  _lastUserId2 = newId
+  if (isStreaming.value) abort()
+  chatStore.resetSession()
+  streamError.value = null
+  quickOptions.value = []
+  lastTripParams.value = null
+  tripPlans.value = []
+  savedTripPlans.value = []
+  enrichmentByPlanId.value = {}
+  favoritedIds.value = {}
+})
+
+// 挂载时恢复历史会话
+onMounted(async () => {
+  if (chatStore.messages.length > 0) return  // 已有消息（当前会话进行中），不覆盖
+
+  if (userStore.isLoggedIn) {
+    // 登录用户：从 API 加载最近会话
+    try {
+      const data = await getChatHistory({ page_size: 1 })
+      if (data.items?.length > 0) {
+        const last = data.items[0]
+        const sessionData = await getChatSession(last.session_id)
+        if (sessionData.items?.length > 0) {
+          chatStore.messages = sessionData.items.map(item => ({
+            id: item.id || Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+            role: item.role || 'assistant',
+            type: 'text',
+            content: item.content || '',
+            cardData: null,
+            time: item.created_at || new Date().toISOString(),
+            sources: item.sources || [],
+            tripPlans: item.tripPlans || [],
+            foodItems: [],
+            foodSummary: '',
+            isStreaming: false,
+          }))
+          chatStore.sessionId = last.session_id
+        }
+      }
+    } catch { /* 静默 */ }
+  } else {
+    // 游客：从 localStorage 恢复
+    const lastSid = localStorage.getItem('guest_last_session_id')
+    if (lastSid) {
+      const msgs = chatStore.loadGuestMessages(lastSid)
+      if (msgs.length > 0) {
+        chatStore.messages = msgs
+        chatStore.sessionId = lastSid
+      }
+    }
+  }
+})
+
+// 组件卸载时中止 SSE + 清理拖拽事件监听，防止内存泄漏
+onBeforeUnmount(() => {
+  abort()
+  document.removeEventListener('mousemove', onDrag)
+  document.removeEventListener('mouseup', stopDrag)
+  document.removeEventListener('touchmove', onDrag)
+  document.removeEventListener('touchend', stopDrag)
+})
+
 const suggestedQuestions = [
   '帮我规划3天潮汕美食之旅',
   '潮汕有什么必吃的美食？',
@@ -295,6 +390,7 @@ function goFullscreen() {
 }
 
 function startNewChat() {
+  if (isStreaming.value) finalizeAborted()
   chatStore.startNewSession()
   streamError.value = null
   quickOptions.value = []
@@ -302,29 +398,75 @@ function startNewChat() {
   tripPlans.value = []
   savedTripPlans.value = []
   enrichmentByPlanId.value = {}
+  favoritedIds.value = {}
+  favoritedMap.value = {}
 }
 
 function sendCurrentMessage() {
   const text = inputText.value.trim()
-  if (!text || isStreaming.value) return
+  if (!text) return
   sendMessage(text)
   inputText.value = ''
 }
 
+// ============ 停止 / 打断 ============
+
+/** 中止当前流：abort SSE + 给被打断的 assistant 消息打"已停止生成"标记 */
+function finalizeAborted() {
+  abort()
+  chatStore.clearThinking()
+  // 清掉未完成的行程卡片累积，避免残留合并进下一轮
+  tripPlans.value = []
+  enrichmentByPlanId.value = {}
+  const last = chatStore.messages[chatStore.messages.length - 1]
+  if (last && last.role === 'assistant' && last.type === 'text' && last.content) {
+    chatStore.updateMessage(last.id, { stopped: true })
+  }
+  // 游客：停止生成时保存已有消息
+  if (!userStore.isLoggedIn) {
+    chatStore.saveCurrentGuestSession()
+  }
+  // 服务端说明：abort 断开 SSE 后该轮不落库，本地保留 partial — 预期行为
+}
+
+/** 输入条 ⏹ 停止按钮 */
+function stopGeneration() {
+  if (isStreaming.value) finalizeAborted()
+}
+
 async function sendMessage(text) {
-  if (isStreaming.value) return
+  // 生成中的新输入：先打断当前生成
+  if (isStreaming.value) {
+    finalizeAborted()
+    if (isStopIntent(text)) {
+      // 停止指令：上屏用户气泡，不发后端，就绪下一轮
+      chatStore.addMessage('user', text)
+      scrollToBottom()
+      return
+    }
+    // 非停止 → 作为新提问继续发送
+  }
   streamError.value = null
   quickOptions.value = []
   tripPlans.value = []
   chatStore.addMessage('user', text)
+  chatStore.setThinking('冲泡中...')  // 即时显示思考态，不等后端 thinking 事件
 
   await streamChat(chatStore.sessionId, text, {
     onToken(token) {
       chatStore.appendToken(token)
       scrollToBottom()
     },
-    onDone(sessionId) {
-      if (sessionId) chatStore.setSessionId(sessionId)
+    onDone(data) {
+      if (data?.session_id) chatStore.setSessionId(data.session_id)
+      // 游客：流结束时存档完整消息到 localStorage
+      if (!userStore.isLoggedIn) {
+        chatStore.saveCurrentGuestSession()
+      }
+      // 保存原始问题以便"换一换"（单轮场景下 onAsk 不会触发）
+      if (chatStore.currentIntent === 'trip' && !lastTripParams.value) {
+        lastTripParams.value = { question: text }
+      }
       // Phase 2: merge enrichment into trip plans before formatting
       if (tripPlans.value.length > 0) {
         for (const plan of tripPlans.value) {
@@ -379,16 +521,28 @@ async function sendMessage(text) {
     onFoodCard(items, summary) {
       chatStore.clearThinking()
       chatStore.addCardMessage('food_card', { items, summary })
+      // 批量检查收藏状态
+      if (userStore.isLoggedIn && items?.length) {
+        batchCheckFoodFavorites(items)
+      }
       scrollToBottom()
     },
     onHeritageCard(item) {
       chatStore.clearThinking()
       chatStore.addCardMessage('heritage_card', item)
+      // 检查非遗收藏状态
+      if (userStore.isLoggedIn && item?.id) {
+        checkHeritageFavorite(item)
+      }
       scrollToBottom()
     },
     onError(msg) {
       chatStore.clearThinking()
       streamError.value = msg
+      // 游客：出错时也保存已有消息
+      if (!userStore.isLoggedIn) {
+        chatStore.saveCurrentGuestSession()
+      }
     },
     // ── Phase 2: Route Enrichment Callbacks ──
     onRouteWeather(data) {
@@ -413,12 +567,6 @@ async function sendMessage(text) {
       if (data.plan_id) {
         if (!enrichmentByPlanId.value[data.plan_id]) enrichmentByPlanId.value[data.plan_id] = {}
         enrichmentByPlanId.value[data.plan_id].hotels = data.hotels || data
-      }
-    },
-    onRouteCrowd(data) {
-      if (data.plan_id) {
-        if (!enrichmentByPlanId.value[data.plan_id]) enrichmentByPlanId.value[data.plan_id] = {}
-        enrichmentByPlanId.value[data.plan_id].crowd = data.crowd || data
       }
     },
   })
@@ -536,15 +684,6 @@ function formatTripPlansAsText(plans) {
         })
         html += '</div>'
       }
-      // 人流
-      if (enrich.crowd?.length) {
-        html += '<h4 class="trip-h4">👥 实时人流</h4><div class="trip-enrich-grid">'
-        const levelEmoji = { '低': '🟢', '中': '🟡', '高': '🔴' }
-        enrich.crowd.forEach(c => {
-          html += `<span class="enrich-chip crowd">${levelEmoji[c.crowd_level] || '🔵'} ${escapeHtml(c.location_name || '')}<small>${c.crowd_level || '—'} · ${c.estimated_count || '—'}人</small></span>`
-        })
-        html += '</div>'
-      }
     }
   })
 
@@ -625,19 +764,72 @@ async function handleRefreshTrip() {
   await sendMessage(lastTripParams.value.question || '重新规划行程')
 }
 
+const favoritedMap = ref({})
+
+// 批量检查美食收藏状态（用于 FoodCard collection 模式）
+async function batchCheckFoodFavorites(items) {
+  try {
+    // 并行检查所有 food items
+    const checks = items.map(async (item) => {
+      const id = item.id || item.food_id
+      if (!id || favoritedIds.value[id] !== undefined) return null
+      try {
+        const res = await userApi.checkFavorite({ item_type: 'food', item_id: id })
+        if (res.is_favorited) {
+          favoritedIds.value[id] = true
+          favoritedMap.value[`food_${id}`] = { favoriteId: res.favorite_id }
+        }
+        return res
+      } catch { return null }
+    })
+    await Promise.all(checks)
+  } catch { /* 静默失败 */ }
+}
+
+// 检查非遗收藏状态
+async function checkHeritageFavorite(item) {
+  if (!item?.id || favoritedMap.value[`heritage_${item.id}`] !== undefined) return
+  try {
+    const res = await userApi.checkFavorite({ item_type: 'heritage', item_id: item.id })
+    if (res.is_favorited) {
+      favoritedMap.value[`heritage_${item.id}`] = { favoriteId: res.favorite_id }
+    }
+  } catch { /* 静默失败 */ }
+}
+
 async function handleFavorite(item) {
   if (!userStore.isLoggedIn) {
     ElMessage.warning('请先登录')
     return
   }
+  const itemId = item.id || item.food_id
+  if (!itemId) return
+  const itemType = item.food_id ? 'food' : 'heritage'
+  const state = favoritedMap.value[`${itemType}_${itemId}`]
   try {
-    await userApi.addFavorite({
-      item_type: 'food',
-      item_id: item.id || item.food_id,
-    })
-    ElMessage.success('已收藏')
-  } catch {
-    ElMessage.info('已收藏或收藏失败')
+    if (state) {
+      await userApi.removeFavorite(state.favoriteId)
+      favoritedMap.value[`${itemType}_${itemId}`] = null
+      if (itemType === 'food') favoritedIds.value[itemId] = false
+      ElMessage.success('已取消收藏')
+    } else {
+      const res = await userApi.addFavorite({ item_type: itemType, item_id: itemId })
+      favoritedMap.value[`${itemType}_${itemId}`] = { favoriteId: res.id }
+      if (itemType === 'food') favoritedIds.value[itemId] = true
+      ElMessage.success('已收藏')
+    }
+  } catch (e) {
+    // 如果后端返回"已收藏"，同步本地状态
+    if (e.message?.includes('已收藏')) {
+      try {
+        const check = await userApi.checkFavorite({ item_type: itemType, item_id: itemId })
+        if (check.is_favorited) {
+          favoritedMap.value[`${itemType}_${itemId}`] = { favoriteId: check.favorite_id }
+          if (itemType === 'food') favoritedIds.value[itemId] = true
+        }
+      } catch { /* ignore */ }
+    }
+    ElMessage.error(e.message || '操作失败')
   }
 }
 
@@ -843,6 +1035,18 @@ function scrollToBottom() {
   50% { opacity: 0; }
 }
 
+/* 已停止生成标记 */
+.chat-message__stopped {
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  margin-top: 4px;
+}
+
+/* 生成中：发送钮切换成停止钮 */
+.chat-stop-btn {
+  color: var(--brand-red);
+}
+
 /* ── 冲泡中 thinking — 三颗蒸汽圆点 ── */
 .chat-thinking {
   display: flex;
@@ -1036,17 +1240,15 @@ function scrollToBottom() {
 .trip-text__content :deep(.enrich-chip small) {
   opacity: 0.7; font-size: 10px;
 }
+/* 富化 chips — 品牌 token wash（替换原 Material 硬编码色） */
 .trip-text__content :deep(.enrich-chip.food) {
-  background: #FFF3E0; color: #E65100;
+  background: oklch(0.58 0.18 80 / 0.12); color: var(--brand-amber);
 }
 .trip-text__content :deep(.enrich-chip.heritage) {
-  background: #FFEBEE; color: #C62828;
+  background: oklch(0.47 0.22 25 / 0.08); color: var(--brand-red);
 }
 .trip-text__content :deep(.enrich-chip.hotel) {
-  background: #E3F2FD; color: #1565C0;
-}
-.trip-text__content :deep(.enrich-chip.crowd) {
-  background: #F3E5F5; color: #6A1B9A;
+  background: oklch(0.15 0.01 25 / 0.06); color: var(--text-secondary);
 }
 
 .trip-text__actions {
@@ -1058,12 +1260,17 @@ function scrollToBottom() {
 }
 
 @media (max-width: 767px) {
+  /* 底部适中悬浮窗（非全屏）：锚点与 FAB 一致，避开行程页 60px 固定底栏 */
   .chat-panel {
     position: fixed;
-    inset: 0;
-    width: 100vw;
-    height: 100vh;
-    border-radius: 0;
+    left: 12px;
+    right: 12px;
+    top: auto;
+    bottom: calc(80px + env(safe-area-inset-bottom));
+    width: auto;
+    height: 65vh;
+    height: 65dvh; /* 移动浏览器地址栏收展时保持输入框可见 */
+    max-height: 540px;
   }
 
   .drag-handle {
@@ -1072,7 +1279,7 @@ function scrollToBottom() {
 
   .chat-widget {
     right: 16px;
-    bottom: 80px;
+    bottom: calc(80px + env(safe-area-inset-bottom));
   }
 }
 </style>

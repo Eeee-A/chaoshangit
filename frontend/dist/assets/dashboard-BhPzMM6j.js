@@ -1,0 +1,1 @@
+import{a}from"./index-BUdZZpwK.js";const e={overview:e=>a.get("/dashboard/overview",{signal:e}),weather:(e,r)=>a.get("/dashboard/weather",{params:e,signal:r}),weatherGeo:(e,r)=>a.get("/dashboard/weather/geo",{params:e,signal:r})};export{e as d};

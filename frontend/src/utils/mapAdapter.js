@@ -15,7 +15,7 @@ export const ZOOM_THRESHOLDS = {
   food: 11,
   heritage: 13,
   hotel: 13,
-  interest: 15,    // crowd 复用
+  interest: 15,    // 兴趣点
 }
 
 // ── 内部 helper：key 规范化（兼容 route_ 前缀旧数据） ──
@@ -54,7 +54,7 @@ function computeCenter(waypoints) {
 }
 
 // ── Marker 工厂 ──
-const T = { WAYPOINT: 'transport', WEATHER: 'weather', FOOD: 'food', HERITAGE: 'heritage', HOTEL: 'hotel', CROWD: 'interest' }
+const T = { WAYPOINT: 'transport', WEATHER: 'weather', FOOD: 'food', HERITAGE: 'heritage', HOTEL: 'hotel' }
 
 function mk(lat, lng, type, opts) {
   if (lat == null || lng == null) return null
@@ -79,7 +79,7 @@ export function planToMapData(plan, opts = {}) {
     center: computeCenter(waypoints),
     markers,
     routeLine: toLngLatArray(geo?.route_line || []),
-    heatmapData: crowdToHeatmap(getEnrichmentArray(enr, 'crowd')),
+    heatmapData: [],
   }
 }
 
@@ -171,40 +171,41 @@ export function enrichmentToMarkers(enrichment, maxPerType = 10) {
     }))
   })
 
-  // ── 人流 ──
-  getEnrichmentArray(enrichment, 'crowd').slice(0, maxPerType).forEach(c => {
-    markers.push(mk(c.lat, c.lng, T.CROWD, {
-      title: c.location_name,
-      subtitle: `${c.crowd_level || '—'} · ${c.estimated_count || 0}人`,
-      detail: {
-        label: '人流',
-        fields: [
-          { key: '地点', val: c.location_name },
-          { key: '拥挤度', val: c.crowd_level || '—' },
-          { key: '预估人数', val: c.estimated_count ? `${c.estimated_count}人` : '—' },
-          { key: '距离', val: c.distance_km != null ? `${c.distance_km.toFixed(1)}km` : '—' },
-        ],
-      },
-    }))
-  })
-
   return markers.filter(Boolean)
 }
 
 export function crowdToHeatmap(crowdItems) {
-  return crowdItems
-    .filter(c => c.estimated_count > 0 && c.lat != null && c.lng != null)
-    .map(c => ({ lng: c.lng, lat: c.lat, count: c.estimated_count }))
+  // DEPRECATED: 人流功能已删除，保留空函数以兼容旧引用
+  return []
 }
 
 // ─────────────────────────────────────────────
 //  路线途经点提取（Phase 7 — 地图路线可视化）
 // ─────────────────────────────────────────────
 
+// 潮汕四市合理坐标范围（前端兜底过滤）
+const CHAOSHAN_LAT_MIN = 22.4, CHAOSHAN_LAT_MAX = 24.2
+const CHAOSHAN_LNG_MIN = 115.1, CHAOSHAN_LNG_MAX = 117.5
+
+/**
+ * 校验坐标是否在潮汕合理范围内（前端兜底过滤，异常坐标直接丢弃）。
+ * @param {number} lat
+ * @param {number} lng
+ * @returns {boolean}
+ */
+function isValidChaoshanCoord(lat, lng) {
+  if (lat == null || lng == null) return false
+  if (typeof lat !== 'number' || typeof lng !== 'number') return false
+  if (isNaN(lat) || isNaN(lng)) return false
+  return lat >= CHAOSHAN_LAT_MIN && lat <= CHAOSHAN_LAT_MAX &&
+         lng >= CHAOSHAN_LNG_MIN && lng <= CHAOSHAN_LNG_MAX
+}
+
 /**
  * 从 plan 中提取 AMap.Driving 所需的途经点坐标。
  * 顺序：从 plan.days[].activities[] 按时间排列提取所有有坐标的 activity，
  *       优先使用 route_geo.waypoints，fallback 到 days 中的 activities。
+ * 坐标超出潮汕合理范围的节点会被丢弃。
  *
  * @param {Object} plan — enriched trip plan
  * @returns {Array<{lng: number, lat: number, name: string}>}
@@ -213,11 +214,19 @@ export function extractPlanWaypoints(plan) {
   // 优先：route_geo.waypoints（后端已整理好顺序和坐标）
   const geoWaypoints = plan?.route_geo?.waypoints
   if (geoWaypoints && geoWaypoints.length >= 2) {
-    return geoWaypoints.map(wp => ({
-      lng: wp.lng,
-      lat: wp.lat,
-      name: wp.name || '',
-    }))
+    const filtered = []
+    for (const wp of geoWaypoints) {
+      if (isValidChaoshanCoord(wp.lat, wp.lng)) {
+        filtered.push({
+          lng: wp.lng,
+          lat: wp.lat,
+          name: wp.name || '',
+        })
+      } else {
+        console.warn(`[mapAdapter] Filtered invalid waypoint: "${wp.name}" (${wp.lat}, ${wp.lng})`)
+      }
+    }
+    return filtered
   }
 
   // Fallback：从 days[].activities[] 中按时间提取
@@ -226,7 +235,7 @@ export function extractPlanWaypoints(plan) {
   for (const day of days) {
     const activities = day.activities || []
     for (const act of activities) {
-      if (act.lat != null && act.lng != null) {
+      if (isValidChaoshanCoord(act.lat, act.lng)) {
         waypoints.push({
           lng: act.lng,
           lat: act.lat,
@@ -238,16 +247,199 @@ export function extractPlanWaypoints(plan) {
   return waypoints
 }
 
+// ── Phase 5: 提取微节点（micro_stops）──
+export function extractPlanMicroStops(plan) {
+  const days = plan?.days || []
+  const microStops = []
+  for (const day of days) {
+    const activities = day.activities || []
+    for (const act of activities) {
+      const msList = act.micro_stops || []
+      for (const ms of msList) {
+        if (ms.lat != null && ms.lng != null) {
+          microStops.push({
+            lng: ms.lng,
+            lat: ms.lat,
+            name: ms.name || '',
+            distance_km: ms.distance_km,
+            type: ms.type || 'micro',
+          })
+        }
+      }
+    }
+  }
+  return microStops
+}
+
+// ── Phase 5: 提取服务附着点（food/hotel/transport 类型 activity）──
+export function extractPlanServicePoints(plan) {
+  const days = plan?.days || []
+  const servicePoints = []
+  for (const day of days) {
+    const activities = day.activities || []
+    for (const act of activities) {
+      const actType = act.type || ''
+      if (['food', 'hotel', 'transport'].includes(actType)) {
+        if (act.lat != null && act.lng != null) {
+          servicePoints.push({
+            lng: act.lng,
+            lat: act.lat,
+            name: act.name || '',
+            type: actType,
+          })
+        }
+      }
+    }
+  }
+  return servicePoints
+}
+
+// ── Phase 8: 提取每日活动节点（回退路线节点）──
+
+/**
+ * 从 AI 每日行程中提取有坐标的活动作为回退路线节点。
+ * 当用户没有激活足够多的必经节点（≤1个）时使用。
+ * 优先提取景点(scenery)、住宿(hotel)、美食(food)类型。
+ *
+ * @param {Object} plan — enriched trip plan
+ * @returns {Array<{lng: number, lat: number, name: string, type: string, day: number, priority: boolean}>}
+ */
+export function extractDailyActivityNodes(plan) {
+  const days = plan?.days || []
+  const nodes = []
+  const priorityTypes = ['scenery', 'food', 'hotel']
+  for (const day of days) {
+    for (const act of (day.activities || [])) {
+      if (act.lat != null && act.lng != null) {
+        nodes.push({
+          lng: act.lng,
+          lat: act.lat,
+          name: act.name || '',
+          type: act.type || '',
+          day: day.day,
+          priority: priorityTypes.includes(act.type),
+        })
+      }
+    }
+  }
+  // 排序：优先节点（景点/美食/住宿）在前
+  nodes.sort((a, b) => (b.priority ? 1 : 0) - (a.priority ? 1 : 0))
+  return nodes
+}
+
+// ── Phase 10: 按天提取活动段（用于按天分段路线绘制）──
+
+/**
+ * 从 plan.days 中提取按天分组的 activities，每条 activity 必须有 lat/lng。
+ * 不再按 type 区分景点/美食/住宿——所有活动都纳入主路线。
+ *
+ * @param {Object} plan
+ * @returns {Array<{day: number, title: string, activities: Array<{lng, lat, name, type}>}>}
+ */
+export function extractPlanDaySegments(plan) {
+  return (plan?.days || []).map(day => ({
+    day: day.day,
+    title: day.title || `Day ${day.day}`,
+    activities: (day.activities || []).filter(a => a.lat != null && a.lng != null),
+  })).filter(d => d.activities.length >= 1)
+}
+
+// ── Phase 9: 提取推荐住宿用于地图标记 ──
+
+/**
+ * 从 plan 中提取推荐住宿并补全坐标，返回可用于地图标记的酒店列表。
+ *
+ * 坐标补全优先级:
+ *  1. plan.hotels[] 里直接有 lat/lng → 直接用（后端修复后）
+ *  2. 按名称模糊匹配 plan.days[].activities[] 中 type='hotel' 的坐标
+ *  3. 都匹配不到 → 跳过该酒店（无法在地图上显示）
+ *
+ * @param {Object} plan — 完整的行程方案
+ * @returns {Array<{name: string, stars: number, price: number, level: string, lat: number, lng: number, reason: string}>}
+ */
+export function extractHotelsForMap(plan) {
+  if (!plan) return []
+
+  // 建立 activity 坐标索引 — 按名称完全匹配 + 酒店名包含关系
+  const activityCoords = new Map()
+  for (const day of (plan.days || [])) {
+    for (const act of (day.activities || [])) {
+      if (act.type === 'hotel' && act.lat != null && act.lng != null) {
+        activityCoords.set(act.name, { lat: act.lat, lng: act.lng })
+      }
+    }
+  }
+
+  const hotels = plan.hotels || []
+  return hotels
+    .filter(h => {
+      if (h.lat != null && h.lng != null) return true
+      // 尝试精确匹配
+      if (activityCoords.has(h.name)) return true
+      // 尝试包含匹配
+      for (const [actName] of activityCoords) {
+        if (actName.includes(h.name) || (h.name && h.name.includes(actName))) {
+          return true
+        }
+      }
+      return false
+    })
+    .map(h => {
+      if (h.lat != null && h.lng != null) {
+        return {
+          name: h.name || '',
+          stars: h.stars || 0,
+          price: h.price || 0,
+          level: h.level || 'comfort',
+          lat: h.lat,
+          lng: h.lng,
+          reason: h.reason || '',
+        }
+      }
+      // 查找匹配坐标
+      let coords = activityCoords.get(h.name)
+      if (!coords) {
+        for (const [actName, c] of activityCoords) {
+          if (actName.includes(h.name) || (h.name && h.name.includes(actName))) {
+            coords = c
+            break
+          }
+        }
+      }
+      return {
+        name: h.name || '',
+        stars: h.stars || 0,
+        price: h.price || 0,
+        level: h.level || 'comfort',
+        lat: coords ? coords.lat : null,
+        lng: coords ? coords.lng : null,
+        reason: h.reason || '',
+      }
+    })
+}
+
 // ─────────────────────────────────────────────
 //  平台数据 → Markers 转换器（新增 Phase 3.5）
 // ─────────────────────────────────────────────
+//  探索地图（首页/行程创建页默认 zoom=11）专用：
+//  - 先过滤有坐标条目再截断，避免无坐标的 dish 挤占名额
+//  - 显式 minZoom 低于默认 zoom，保证默认视野下全部可见
+//    （行程图的渐进式 ZOOM_THRESHOLDS 不受影响）
+
+const DISCOVERY_ZOOM = { food: 10, heritage: 10, hotel: 11 }
+
+/** 过滤出有坐标的条目（latitude/longitude 字段） */
+function withCoords(items) {
+  return (items || []).filter(x => x.latitude != null && x.longitude != null)
+}
 
 /** 美食列表 → food markers */
-export function foodsToMarkers(foods, maxCount = 30) {
-  return foods.slice(0, maxCount).map(f => {
-    const lat = f.latitude != null ? Number(f.latitude) : null
-    const lng = f.longitude != null ? Number(f.longitude) : null
+export function foodsToMarkers(foods, maxCount = 60) {
+  return withCoords(foods).slice(0, maxCount).map(f => {
+    const lat = Number(f.latitude)
+    const lng = Number(f.longitude)
     return mk(lat, lng, T.FOOD, {
+      minZoom: DISCOVERY_ZOOM.food,
       title: f.name,
       subtitle: [f.category_name, f.price_range].filter(Boolean).join(' · '),
       detail: {
@@ -256,7 +448,7 @@ export function foodsToMarkers(foods, maxCount = 30) {
           { key: '名称', val: f.name },
           { key: '分类', val: f.category_name || '—' },
           { key: '价格', val: f.price_range || '—' },
-          { key: '区域', val: f.region || '—' },
+          { key: '地址', val: f.address || '—' },
           { key: '热度', val: f.view_count != null ? `${f.view_count}次浏览` : '—' },
         ],
       },
@@ -265,11 +457,12 @@ export function foodsToMarkers(foods, maxCount = 30) {
 }
 
 /** 非遗项目列表 → heritage markers */
-export function heritagesToMarkers(heritages, maxCount = 30) {
-  return heritages.slice(0, maxCount).map(h => {
-    const lat = h.latitude != null ? Number(h.latitude) : null
-    const lng = h.longitude != null ? Number(h.longitude) : null
+export function heritagesToMarkers(heritages, maxCount = 60) {
+  return withCoords(heritages).slice(0, maxCount).map(h => {
+    const lat = Number(h.latitude)
+    const lng = Number(h.longitude)
     return mk(lat, lng, T.HERITAGE, {
+      minZoom: DISCOVERY_ZOOM.heritage,
       title: h.name,
       subtitle: [h.category, h.type].filter(Boolean).join(' · '),
       detail: {
@@ -287,12 +480,13 @@ export function heritagesToMarkers(heritages, maxCount = 30) {
 }
 
 /** 民俗活动列表 → heritage markers（用 🎭 标识区分） */
-export function eventsToMarkers(events, maxCount = 30) {
-  return events.slice(0, maxCount).map(e => {
-    const lat = e.latitude != null ? Number(e.latitude) : null
-    const lng = e.longitude != null ? Number(e.longitude) : null
+export function eventsToMarkers(events, maxCount = 60) {
+  return withCoords(events).slice(0, maxCount).map(e => {
+    const lat = Number(e.latitude)
+    const lng = Number(e.longitude)
     const dateStr = e.event_date || ''
     return mk(lat, lng, T.HERITAGE, {
+      minZoom: DISCOVERY_ZOOM.heritage,
       title: e.name,
       subtitle: [e.region, dateStr].filter(Boolean).join(' · '),
       icon: '🎭',
@@ -311,14 +505,15 @@ export function eventsToMarkers(events, maxCount = 30) {
 }
 
 /** 酒店列表 → hotel markers */
-export function hotelsToMarkers(hotels, maxCount = 30) {
-  return hotels.slice(0, maxCount).map(h => {
-    const lat = h.latitude != null ? Number(h.latitude) : null
-    const lng = h.longitude != null ? Number(h.longitude) : null
+export function hotelsToMarkers(hotels, maxCount = 60) {
+  return withCoords(hotels).slice(0, maxCount).map(h => {
+    const lat = Number(h.latitude)
+    const lng = Number(h.longitude)
     const priceStr = h.price_min != null
       ? `¥${h.price_min}~${h.price_max || '—'}/晚`
       : ''
     return mk(lat, lng, T.HOTEL, {
+      minZoom: DISCOVERY_ZOOM.hotel,
       title: h.name,
       subtitle: [`${'⭐'.repeat(h.stars || 0)}`, priceStr].filter(Boolean).join(' '),
       detail: {
@@ -329,30 +524,6 @@ export function hotelsToMarkers(hotels, maxCount = 30) {
           { key: '价格', val: priceStr || '—' },
           { key: '区域', val: h.region || '—' },
           { key: '地址', val: h.address || '—' },
-        ],
-      },
-    })
-  })
-}
-
-/** 人流监测点列表 → interest markers */
-export function crowdLocationsToMarkers(crowdItems, maxCount = 30) {
-  const levelLabels = { 1: '低', 2: '较低', 3: '中', 4: '较高', 5: '高' }
-  return crowdItems.slice(0, maxCount).map(c => {
-    const lat = c.latitude != null ? Number(c.latitude) : null
-    const lng = c.longitude != null ? Number(c.longitude) : null
-    const levelLabel = levelLabels[c.crowd_level] || '—'
-    return mk(lat, lng, T.CROWD, {
-      title: c.location_name,
-      subtitle: `人流${levelLabel} · ${c.estimated_count || 0}人`,
-      detail: {
-        label: '人流',
-        fields: [
-          { key: '地点', val: c.location_name },
-          { key: '拥挤度', val: levelLabel },
-          { key: '预估人数', val: c.estimated_count ? `${c.estimated_count}人` : '—' },
-          { key: '承载量', val: c.base_capacity ? `${c.base_capacity}人` : '—' },
-          { key: '区域', val: c.region || '—' },
         ],
       },
     })
@@ -384,16 +555,15 @@ export function weatherToMarkers(weatherItems, maxCount = 10) {
 
 /**
  * 编排器：将全部平台数据转换为 MapContainer props。
- * @param {Object}  data - { foods, heritages, events, hotels, crowd, weather }
+ * @param {Object}  data - { foods, heritages, events, hotels, weather }
  * @returns {{ center: [lng, lat], markers: Array, heatmapData: Array }}
  */
-export function platformDataToMapData({ foods = [], heritages = [], events = [], hotels = [], crowd = [], weather = [] } = {}) {
+export function platformDataToMapData({ foods = [], heritages = [], events = [], hotels = [], weather = [] } = {}) {
   const markers = [
     ...foodsToMarkers(foods),
     ...heritagesToMarkers(heritages),
     ...eventsToMarkers(events),
     ...hotelsToMarkers(hotels),
-    ...crowdLocationsToMarkers(crowd),
     ...weatherToMarkers(weather),
   ].filter(Boolean)
 
@@ -406,15 +576,5 @@ export function platformDataToMapData({ foods = [], heritages = [], events = [],
       ]
     : [116.68, 23.35]
 
-  // 热力图数据来自人流点中 estimated_count > 0 的条目
-  const heatmapData = crowd
-    .filter(c => (c.estimated_count > 0 || c.crowd_level > 0))
-    .map(c => ({
-      lng: Number(c.longitude),
-      lat: Number(c.latitude),
-      count: c.estimated_count || (c.crowd_level || 1) * 20,
-    }))
-    .filter(d => !isNaN(d.lng) && !isNaN(d.lat))
-
-  return { center, markers, heatmapData }
+  return { center, markers, heatmapData: [] }
 }

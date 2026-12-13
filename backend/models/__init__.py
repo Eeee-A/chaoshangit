@@ -5,8 +5,13 @@ from .chat import ChatMessage
 from .trip import TripPlan
 from .community import CommunityPost, PostComment, PostLike
 from .message import PrivateMessage
-from .dashboard import WeatherRecord, CrowdRecord
+from .dashboard import WeatherRecord
 from .favorite import UserFavorite
+from .click_log import UserClickLog
+from .session import ChatSession
+from .system_config import SystemConfig
+from .hotel import Hotel
+from .xinqi import XinqiSpot
 
 __all__ = [
     "User", "SmsCode", "LoginAttempt",
@@ -16,6 +21,11 @@ __all__ = [
     "TripPlan",
     "CommunityPost", "PostComment", "PostLike",
     "PrivateMessage",
-    "WeatherRecord", "CrowdRecord",
+    "WeatherRecord",
     "UserFavorite",
+    "UserClickLog",
+    "ChatSession",
+    "SystemConfig",
+    "Hotel",
+    "XinqiSpot",
 ]

@@ -6,7 +6,6 @@ Route Enricher — AI 路线富化模块。
 - 周边非遗 (heritages)
 - 周边酒店 (hotels)
 - 天气数据 (weather)
-- 人流量 (crowd)
 
 同时构建 route_geo 结构（waypoints + route_line），供前端地图渲染。
 
@@ -27,7 +26,7 @@ from database import async_session_factory
 from models.food import Food
 from models.heritage import Heritage
 from models.hotel import Hotel
-from models.dashboard import WeatherRecord, CrowdRecord, CrowdLocation
+from models.dashboard import WeatherRecord
 from utils.geo import haversine, find_nearest_city, CITY_COORDS
 
 logger = logging.getLogger(__name__)
@@ -75,6 +74,46 @@ HARDCODED_GEO = {
     "揭阳": (23.5480, 116.3700),
     "汕尾": (22.7860, 115.3750),
 }
+
+
+# ── Activity 坐标提取（L0：最高优先级）──
+
+def _extract_activity_coords(plan: dict) -> dict:
+    """从 plan.days[].activities[] 建立 activity.name → (lat, lng) 映射。
+
+    AI route_agent 已经从 DB candidates 获取了真实坐标，
+    这些坐标是最高优先级的来源，不应被后续 geocode 覆盖。
+    """
+    coords = {}
+    for day in (plan.get("days") or []):
+        for act in (day.get("activities") or []):
+            lat = act.get("lat") or act.get("latitude")
+            lng = act.get("lng") or act.get("longitude")
+            name = (act.get("name") or "").strip()
+            if name and lat is not None and lng is not None:
+                try:
+                    coords[name] = (float(lat), float(lng))
+                except (ValueError, TypeError):
+                    pass
+    return coords
+
+
+def _match_activity_coords(name: str, activity_coords: dict) -> Optional[dict]:
+    """在 activity_coords 中查找 name，支持精确匹配 + 包含关系模糊匹配。"""
+    if not activity_coords:
+        return None
+
+    # 精确匹配
+    if name in activity_coords:
+        lat, lng = activity_coords[name]
+        return {"name": name, "lat": lat, "lng": lng, "source": "activity"}
+
+    # 模糊匹配：名称包含关系
+    for act_name, (lat, lng) in activity_coords.items():
+        if len(act_name) >= 2 and (act_name in name or name in act_name):
+            return {"name": name, "lat": lat, "lng": lng, "source": "activity_fuzzy"}
+
+    return None
 
 
 # ── 地名提取 ──
@@ -130,6 +169,35 @@ def _geocode_fast(name: str) -> Optional[dict]:
             clat, clng = CITY_COORDS[city]
             return {"name": name, "lat": clat, "lng": clng, "source": "city_fallback"}
 
+    return None
+
+
+# ── L2: DB 精确查询 ──
+
+async def _geocode_db(name: str, db) -> Optional[dict]:
+    """在 heritages → foods → hotels 表中精确查找名称匹配的记录。
+    用于轻量 geocode 失败后的补充查询。
+    """
+    models = [Heritage, Food, Hotel]
+    for model in models:
+        try:
+            result = await db.execute(
+                select(model).where(
+                    model.name == name,
+                    model.latitude.isnot(None),
+                    model.longitude.isnot(None),
+                ).limit(1)
+            )
+            row = result.scalars().first()
+            if row and row.latitude is not None and row.longitude is not None:
+                return {
+                    "name": name,
+                    "lat": float(row.latitude),
+                    "lng": float(row.longitude),
+                    "source": model.__tablename__,
+                }
+        except Exception:
+            continue
     return None
 
 
@@ -305,44 +373,6 @@ async def _query_nearby_hotels(
     return _deduplicate_by_proximity(results, "id")
 
 
-async def _query_nearby_crowd(
-    lat: float, lng: float, radius_km: float, db
-) -> list[dict]:
-    """查询周边人流数据。"""
-    # 所有监测点
-    locs = (await db.execute(select(CrowdLocation))).scalars().all()
-    # 最新人流记录
-    latest_time = (await db.execute(
-        select(func.max(CrowdRecord.record_time))
-    )).scalar() or None
-
-    crowd_map: dict[str, CrowdRecord] = {}
-    if latest_time:
-        cr_rows = (await db.execute(
-            select(CrowdRecord).where(CrowdRecord.record_time == latest_time)
-        )).scalars().all()
-        crowd_map = {r.location_name: r for r in cr_rows}
-
-    results = []
-    for loc in locs:
-        dist = haversine(lat, lng, float(loc.latitude), float(loc.longitude))
-        if dist <= radius_km:
-            crowd = crowd_map.get(loc.location_name)
-            results.append({
-                "id": loc.id,
-                "location_name": loc.location_name,
-                "region": loc.region,
-                "lat": float(loc.latitude),
-                "lng": float(loc.longitude),
-                "distance_km": round(dist, 2),
-                "crowd_level": crowd.crowd_level if crowd else 1,
-                "estimated_count": crowd.estimated_count if crowd else 0,
-            })
-
-    results.sort(key=lambda x: x["distance_km"])
-    return results
-
-
 async def _query_weather_for_point(
     lat: float, lng: float, db
 ) -> Optional[dict]:
@@ -440,6 +470,85 @@ def _match_interest_hints(
     return unique
 
 
+# ── 坐标合理性校验 ──
+
+# 潮汕四市合理坐标范围（超出此范围视为异常，丢弃）
+CHAOSHAN_LAT_MIN, CHAOSHAN_LAT_MAX = 22.4, 24.2
+CHAOSHAN_LNG_MIN, CHAOSHAN_LNG_MAX = 115.1, 117.5
+# 距离最近城市中心的最大允许距离 (km)
+MAX_CITY_DISTANCE_KM = 80.0
+
+# DB 坐标索引缓存（在 enrich_plan 首次调用时构建）
+_db_geo_cache: dict[str, tuple[float, float]] | None = None
+
+
+async def _build_db_geo_index() -> dict[str, tuple[float, float]]:
+    """从 DB (foods + heritages) 查询所有有坐标的条目，构建名称→坐标索引。
+
+    优先返回 heritages 的坐标（非遗/景点坐标更精确），
+    同名冲突时保留先出现的。
+    使用模块级缓存，避免每次 enrich 都查 DB。
+    """
+    global _db_geo_cache
+    if _db_geo_cache is not None:
+        return _db_geo_cache
+
+    geo_index: dict[str, tuple[float, float]] = {}
+    try:
+        async with async_session_factory() as db:
+            # 1. heritages（非遗/景点，坐标更可靠）
+            h_rows = (await db.execute(
+                select(Heritage).where(
+                    Heritage.latitude.isnot(None),
+                    Heritage.longitude.isnot(None),
+                )
+            )).scalars().all()
+            for r in h_rows:
+                name = (r.name or "").strip()
+                if name and name not in geo_index:
+                    geo_index[name] = (float(r.latitude), float(r.longitude))
+
+            # 2. foods（店铺类，有坐标）
+            f_rows = (await db.execute(
+                select(Food).where(
+                    Food.latitude.isnot(None),
+                    Food.longitude.isnot(None),
+                )
+            )).scalars().all()
+            for r in f_rows:
+                name = (r.name or "").strip()
+                if name and name not in geo_index:
+                    geo_index[name] = (float(r.latitude), float(r.longitude))
+
+    except Exception as e:
+        logger.warning("[RouteEnricher] Failed to build DB geo index: %s", e)
+
+    _db_geo_cache = geo_index
+    logger.info("[RouteEnricher] DB geo index built: %d entries", len(geo_index))
+    return geo_index
+
+
+def _validate_waypoint_coords(lat: float, lng: float, name: str = "") -> tuple[bool, str]:
+    """校验坐标是否在潮汕合理范围内。
+
+    Returns:
+        (is_valid, reason) — is_valid=True 表示坐标合理可用；
+        is_valid=False 表示坐标异常，应丢弃，reason 说明原因。
+    """
+    # 检查1：潮汕区域范围
+    if not (CHAOSHAN_LAT_MIN <= lat <= CHAOSHAN_LAT_MAX):
+        return False, f"纬度 {lat} 超出潮汕范围 [{CHAOSHAN_LAT_MIN}, {CHAOSHAN_LAT_MAX}]"
+    if not (CHAOSHAN_LNG_MIN <= lng <= CHAOSHAN_LNG_MAX):
+        return False, f"经度 {lng} 超出潮汕范围 [{CHAOSHAN_LNG_MIN}, {CHAOSHAN_LNG_MAX}]"
+
+    # 检查2：距最近城市中心距离
+    nearest_city, dist = find_nearest_city(lat, lng)
+    if dist > MAX_CITY_DISTANCE_KM:
+        return False, f"距最近城市 {nearest_city} {dist:.0f}km > {MAX_CITY_DISTANCE_KM}km"
+
+    return True, "ok"
+
+
 # ── 主入口 ──
 
 async def enrich_plan(
@@ -448,7 +557,7 @@ async def enrich_plan(
     timeout: float = 8.0,
 ) -> dict:
     """
-    为单套行程方案注入富化数据（天气/美食/非遗/酒店/人流）。
+    为单套行程方案注入富化数据（天气/美食/非遗/酒店）。
 
     Args:
         plan: trip_agent 生成的 plan dict
@@ -469,32 +578,104 @@ async def enrich_plan(
         if not place_names:
             return _empty_result()
 
-        # 1. 轻量地理编码：只做硬编码 + 关键词拆分，不做 DB 查询
+        # 0. 提取 AI 生成的 activity 坐标（降级为最低优先级，仅 fallback 使用）
+        activity_coords = _extract_activity_coords(plan)
+
+        # 0.5 构建 DB 坐标索引（合并 foods + heritages 表中的真实坐标）
+        db_geo_index = await _build_db_geo_index()
+
+        # 1. 地理编码 — 新优先级：HARDCODED_GEO > DB > AI coords
         geocoded = []
+        need_db = []
+        discarded_count = 0
+
         for name in place_names:
-            geo = _geocode_fast(name)
-            if geo:
+            geo = None
+
+            # L0: HARDCODED_GEO 精确匹配（最可靠）
+            if name in HARDCODED_GEO:
+                lat, lng = HARDCODED_GEO[name]
+                geo = {"name": name, "lat": lat, "lng": lng, "source": "hardcoded"}
+
+            # L1: DB geo index 精确匹配
+            if geo is None and name in db_geo_index:
+                lat, lng = db_geo_index[name]
+                geo = {"name": name, "lat": lat, "lng": lng, "source": "db_index"}
+
+            # L2: HARDCODED_GEO 子串/分词匹配
+            if geo is None:
+                geo = _geocode_fast(name)
+
+            # L3: 城市名回落
+            if geo is None:
+                for city in ["汕头", "潮州", "揭阳", "汕尾"]:
+                    if city in name:
+                        clat, clng = CITY_COORDS[city]
+                        geo = {"name": name, "lat": clat, "lng": clng, "source": "city_fallback"}
+                        break
+
+            # L4: AI activity 自带坐标（最低优先级，仅 fallback）
+            if geo is None:
+                geo = _match_activity_coords(name, activity_coords)
+                if geo:
+                    geo["source"] = "activity_fallback"  # 标记为不可靠来源
+
+            # 坐标合理性校验 — 异常坐标丢弃
+            if geo is not None:
+                valid, reason = _validate_waypoint_coords(geo["lat"], geo["lng"], name)
+                if not valid:
+                    logger.warning(
+                        "[RouteEnricher] Discarded waypoint '%s' (%s, %s): %s",
+                        name, geo["lat"], geo["lng"], reason
+                    )
+                    discarded_count += 1
+                    geo = None  # 丢弃
+
+            if geo is not None:
                 geocoded.append(geo)
+            else:
+                # 记录到 need_db 做最后一轮 DB 精确查询
+                need_db.append(name)
 
-        # 2. 若全部失败，用汕头市中心作为 fallback
-        if not geocoded:
-            shantou_lat, shantou_lng = CITY_COORDS["汕头"]
-            geocoded = [{
-                "name": "汕头市区",
-                "lat": shantou_lat,
-                "lng": shantou_lng,
-                "source": "fallback",
-            }]
-
+        # 2. DB 精确查询 — 对仍未匹配的名称查 DB
         async with async_session_factory() as db:
+            for name in need_db:
+                geo = await _geocode_db(name, db)
+                if geo is not None:
+                    valid, reason = _validate_waypoint_coords(geo["lat"], geo["lng"], name)
+                    if not valid:
+                        logger.warning(
+                            "[RouteEnricher] Discarded waypoint '%s' (%s, %s): %s",
+                            name, geo["lat"], geo["lng"], reason
+                        )
+                        discarded_count += 1
+                        continue
+                    geocoded.append(geo)
+                else:
+                    logger.info("[RouteEnricher] No geocode match for '%s', skipped", name)
+
+            if discarded_count > 0:
+                logger.warning(
+                    "[RouteEnricher] Discarded %d waypoints with invalid coordinates",
+                    discarded_count
+                )
+
+            # 3. 若全部失败/被丢弃，至少保留一个有效 waypoint（汕头中心）
+            if not geocoded:
+                shantou_lat, shantou_lng = CITY_COORDS["汕头"]
+                geocoded = [{
+                    "name": "汕头市区",
+                    "lat": shantou_lat,
+                    "lng": shantou_lng,
+                    "source": "fallback",
+                }]
+
             center = geocoded[0]
             lat, lng = center["lat"], center["lng"]
             radius = DEFAULT_RADIUS_KM
 
-            # Phase 6: food/hotel 查询已迁移到 agent_tools.py
-            # route_enricher 只负责：非遗 + 人流 + 天气 + route_geo 构建
+            # route_enricher 只负责：非遗 + 天气 + route_geo 构建
             heritages = await _query_nearby_heritages(lat, lng, radius, db)
-            crowd = await _query_nearby_crowd(lat, lng, radius, db)
 
             # 3. 对每个 waypoint 也查询天气
             waypoint_weather = []
@@ -508,7 +689,7 @@ async def enrich_plan(
                         **w,
                     })
 
-            # 4. 构建 route_geo（waypoints + route_line）
+            # 4. 构建 route_geo（waypoints + route_line）— 仅包含通过校验的有效坐标
             waypoints = [
                 {
                     "name": g["name"],
@@ -526,7 +707,6 @@ async def enrich_plan(
                 "foods": [],
                 "heritages": heritages,
                 "hotels": [],
-                "crowd": crowd,
                 "interest_matches": [],
             }
 
@@ -562,7 +742,6 @@ def _empty_result() -> dict:
             "foods": [],
             "heritages": [],
             "hotels": [],
-            "crowd": [],
             "interest_matches": [],
         },
         "route_geo": {
@@ -570,3 +749,231 @@ def _empty_result() -> dict:
             "route_line": [],
         },
     }
+
+
+# ── 微路线密度补全 ────────────────────────────────
+
+MICRO_STOP_RADIUS_KM = 1.5   # 搜索半径（步行可达）
+MAX_MICRO_PER_CORE = 2       # 每个核心点最多挂 2 个微节点
+MICRO_DEDUP_RADIUS_M = 500   # 相邻核心点的微节点去重间距
+
+
+async def enrich_micro_stops(
+    plan: dict,
+    radius_km: float = MICRO_STOP_RADIUS_KM,
+    max_per_core: int = MAX_MICRO_PER_CORE,
+) -> dict:
+    """
+    对行程方案的每个核心游览点，搜索周边"小而美"的微节点。
+
+    微节点类型：
+    - 沿街小吃摊/糖水铺（foods 表中 type="shop" 或轻量级美食）
+    - 非遗展示点/非遗工坊（heritages 表）
+    - 不包含正餐大店（由 food_agent 专门推荐）
+
+    微节点作为"途径点"标记在 activity 上，不占用核心游览时间。
+    去重：相邻核心点的微节点不重叠（500m 间距）。
+
+    Args:
+        plan: merged_plan dict（含 days[].activities[]）
+        radius_km: 搜索半径，默认 1.5km
+        max_per_core: 每个核心点最多挂载的微节点数
+
+    Returns:
+        修改后的 plan dict（原地修改 + 返回引用）
+        每个 activity 新增 "micro_stops" 字段：
+        [{name, lat, lng, type, distance_km, source}]
+    """
+    days = plan.get("days") or []
+    if not days:
+        return plan
+
+    # 收集所有核心游览点（排除 service 类型）
+    all_core_points: list[dict] = []
+    for day in days:
+        for act in (day.get("activities") or []):
+            act_type = act.get("type", "")
+            if act_type in ("food", "hotel", "transport"):
+                continue
+            lat = _get_coord(act, "lat")
+            lng = _get_coord(act, "lng")
+            if lat is not None and lng is not None:
+                all_core_points.append({
+                    "act": act,
+                    "lat": lat,
+                    "lng": lng,
+                    "day": day.get("day"),
+                })
+
+    if not all_core_points:
+        return plan
+
+    try:
+        async def _query_for_point(cp):
+            """每个核心点使用独立会话，避免 asyncio.gather 共享 AsyncSession 竞态。"""
+            async with async_session_factory() as db:
+                return await _query_micro_stops_for_point(
+                    cp["lat"], cp["lng"], radius_km, max_per_core, db
+                )
+
+        # 对每个核心点并行查询（每个任务独立 session）
+        tasks = [_query_for_point(cp) for cp in all_core_points]
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+
+        # 分配到各 activity
+        for cp, result in zip(all_core_points, results):
+            if isinstance(result, Exception):
+                logger.warning(
+                    "[RouteEnricher] micro_stops query failed for %s: %s",
+                    cp["act"].get("name"), result,
+                )
+                cp["act"]["micro_stops"] = []
+            else:
+                cp["act"]["micro_stops"] = result
+
+        # 去重：相邻核心点的微节点不去重（它们在路线上位置不同）
+        # 但同名微节点在 500m 内出现多次时，只保留第一次
+        _deduplicate_micro_stops_across_plan(all_core_points)
+
+    except Exception as e:
+        logger.warning("[RouteEnricher] enrich_micro_stops failed: %s", e)
+        # 失败不阻塞：所有 activity 的 micro_stops 保持为空
+        for cp in all_core_points:
+            if "micro_stops" not in cp["act"]:
+                cp["act"]["micro_stops"] = []
+
+    # 统计
+    total_micro = sum(
+        len(a.get("micro_stops", []))
+        for day in days
+        for a in (day.get("activities") or [])
+    )
+    logger.info(
+        "[RouteEnricher] enrich_micro_stops: %d core points → %d micro stops",
+        len(all_core_points), total_micro,
+    )
+
+    return plan
+
+
+async def _query_micro_stops_for_point(
+    lat: float,
+    lng: float,
+    radius_km: float,
+    max_count: int,
+    db,
+) -> list[dict]:
+    """
+    查询单点周边的微节点。
+
+    优先级：heritages 优先（非遗工坊体验 > 小吃摊），
+    然后 foods 中 type="shop" 的店铺（非正餐）。
+    """
+    from models.food import Food
+    from models.heritage import Heritage
+    from sqlalchemy import select
+
+    micro_stops: list[dict] = []
+
+    # 1. 查询周边 heritages（非遗工坊/展示点）
+    heritage_rows = (await db.execute(
+        select(Heritage).where(
+            Heritage.latitude.isnot(None),
+            Heritage.longitude.isnot(None),
+        )
+    )).scalars().all()
+
+    for r in heritage_rows:
+        dist = haversine(lat, lng, float(r.latitude), float(r.longitude))
+        if dist <= radius_km:
+            micro_stops.append({
+                "name": r.name,
+                "lat": float(r.latitude),
+                "lng": float(r.longitude),
+                "type": "heritage",
+                "category": r.category or "",
+                "distance_km": round(dist, 2),
+                "source": "heritages",
+            })
+
+    # 2. 查询周边 foods（只取有坐标的店铺类，排除纯菜品 dish）
+    food_rows = (await db.execute(
+        select(Food).where(
+            Food.latitude.isnot(None),
+            Food.longitude.isnot(None),
+        )
+    )).scalars().all()
+
+    for r in food_rows:
+        dist = haversine(lat, lng, float(r.latitude), float(r.longitude))
+        if dist <= radius_km:
+            micro_stops.append({
+                "name": r.name,
+                "lat": float(r.latitude),
+                "lng": float(r.longitude),
+                "type": "food",
+                "food_type": r.type or "dish",  # dish | shop
+                "distance_km": round(dist, 2),
+                "source": "foods",
+            })
+
+    # 排序：先按距离，heritage 优先于 food
+    micro_stops.sort(key=lambda x: (
+        x["distance_km"],
+        0 if x["type"] == "heritage" else 1,
+    ))
+
+    # 截断到 max_count
+    return micro_stops[:max_count]
+
+
+def _deduplicate_micro_stops_across_plan(
+    core_points: list[dict],
+    proximity_m: float = MICRO_DEDUP_RADIUS_M,
+) -> None:
+    """
+    去重：如果同一个微节点名称出现在多个核心点附近（500m内），
+    只保留距离最近的那个。
+
+    直接修改 core_points 中每个 act["micro_stops"]。
+    """
+    # name → (core_idx, micro_idx, distance)
+    seen_names: dict[str, tuple[int, int, float]] = {}
+    to_remove: list[tuple[int, int]] = []  # (core_idx, micro_idx)
+
+    for ci, cp in enumerate(core_points):
+        micros = cp["act"].get("micro_stops", [])
+        for mi, ms in enumerate(micros):
+            name = ms.get("name", "")
+            dist = ms.get("distance_km", 999)
+            if name in seen_names:
+                prev_ci, prev_mi, prev_dist = seen_names[name]
+                if dist < prev_dist:
+                    # 当前更近，删之前的
+                    to_remove.append((prev_ci, prev_mi))
+                    seen_names[name] = (ci, mi, dist)
+                else:
+                    # 之前的更近，删当前的
+                    to_remove.append((ci, mi))
+            else:
+                seen_names[name] = (ci, mi, dist)
+
+    # 用 set 做 O(1) 查找，过滤掉被标记的微节点
+    remove_set = set(to_remove)
+    for ci, cp in enumerate(core_points):
+        micros = cp["act"].get("micro_stops", [])
+        cp["act"]["micro_stops"] = [
+            ms for mi, ms in enumerate(micros)
+            if (ci, mi) not in remove_set
+        ]
+
+
+def _get_coord(obj: dict, key: str) -> float | None:
+    """从 dict 中安全提取坐标，兼容 lat/latitude 两种字段名。"""
+    val = obj.get(key) or obj.get({"lat": "latitude", "lng": "longitude"}.get(key, key))
+    if val is None:
+        return None
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return None

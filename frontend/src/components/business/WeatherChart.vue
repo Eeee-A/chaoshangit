@@ -4,7 +4,7 @@
 
 <script setup>
 import { ref, watch, onMounted, onUnmounted } from 'vue'
-import * as echarts from 'echarts'
+import { init, graphic } from 'echarts/core'
 
 const props = defineProps({
   data: { type: Array, default: () => [] },
@@ -17,7 +17,7 @@ let chart = null
 
 function initChart() {
   if (!chartRef.value) return
-  chart = echarts.init(chartRef.value)
+  chart = init(chartRef.value)
 
   const option = {
     tooltip: {
@@ -60,7 +60,7 @@ function initChart() {
         data: [],
         itemStyle: { color: '#E67E22' },
         areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+          color: new graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: 'rgba(230,126,34,0.3)' },
             { offset: 1, color: 'rgba(230,126,34,0.02)' },
           ]),
@@ -74,7 +74,7 @@ function initChart() {
         data: [],
         itemStyle: { color: '#3498DB' },
         areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+          color: new graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: 'rgba(52,152,219,0.3)' },
             { offset: 1, color: 'rgba(52,152,219,0.02)' },
           ]),

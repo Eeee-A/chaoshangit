@@ -161,11 +161,18 @@ onUnmounted(() => {
 <style scoped>
 .auth-page {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--bg);
   padding: var(--space-lg);
+}
+
+@media (max-width: 479px) {
+  .auth-card {
+    padding: var(--space-xl) var(--space-lg);
+  }
 }
 
 .auth-card {

@@ -52,3 +52,14 @@ class FavoriteListParams(BaseModel):
     page: int = 1
     page_size: int = 20
     item_type: Optional[str] = None
+
+
+# --- 点击追踪 ---
+class ClickCreate(BaseModel):
+    item_type: str = Field(pattern=r"^(community|folk_event)$")
+    item_id: int
+
+
+# --- 行程兴趣聚合 ---
+# 注：TripInterestsOut 和 TripInterestItem 暂未使用（API 返回动态 dict），
+# 待后续前端类型稳定后再启用强类型校验。

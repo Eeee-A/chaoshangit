@@ -9,12 +9,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models.trip import TripPlan
 from models.user import User
-from schemas.trip import TripPlanCreate, TripPlanOut, TripPlanImport, TripPlanStreamRequest, TripPlanRefineRequest, TripPlanListParams, TripPlanDraftCreate, TripPlanUpdate
+from schemas.trip import TripPlanCreate, TripPlanOut, TripPlanImport, TripPlanStreamRequest, TripPlanRegenerateRequest, TripPlanRefineRequest, TripPlanListParams, TripPlanDraftCreate, TripPlanUpdate, TripSendEmailRequest
 from utils.response import success, paginated
 from utils.dependencies import get_current_user
+from utils.rate_limit import RateLimiter
 from ai.prompts import sse_event
+import asyncio
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/trip", tags=["行程规划"])
+
+# 行程规划速率限制器 — 每用户每分钟最多 10 次 AI 请求
+_trip_limiter = RateLimiter(max_requests=10, window_seconds=60)
+
+
+async def _check_trip_rate_limit(user_id: int) -> None:
+    """检查行程规划速率限制，超限抛出 429。"""
+    if not await _trip_limiter.allow(f"trip:{user_id}"):
+        raise HTTPException(status_code=429, detail="行程规划请求过于频繁，请稍后再试")
 
 
 @router.post("/plan")
@@ -24,6 +38,7 @@ async def create_trip_plan(
     db: AsyncSession = Depends(get_db),
 ):
     """创建行程计划并调用 AI 生成行程内容。"""
+    await _check_trip_rate_limit(current_user.id)
     # 创建行程记录
     plan = TripPlan(
         user_id=current_user.id,
@@ -39,21 +54,22 @@ async def create_trip_plan(
     # --- AI 行程生成 ---
     try:
         from ai.trip_agent import generate_three_plans
-        print(f"[Trip] Generating plans for: origin={req.origin}, days={req.days}, "
-              f"crowd={req.crowd_type}, interests={req.preferences}, budget={req.budget}")
+        logger.info("[Trip] Generating plans for: origin=%s, days=%s, crowd=%s, interests=%s, budget=%s",
+                     req.origin, req.days, req.crowd_type, req.preferences, req.budget)
         plans = await generate_three_plans({
             "origin": req.origin,
             "days": req.days,
             "crowd_type": req.crowd_type,
             "interests": req.preferences if req.preferences else [],
             "budget": req.budget,
+            "user_id": current_user.id,
         })
-        print(f"[Trip] Generated {len(plans)} plans")
+        logger.info("[Trip] Generated %s plans", len(plans))
         plan.plan_content = {"plans": plans, "crowd_type": req.crowd_type, "origin": req.origin}
         plan.status = "generated"
     except Exception as e:
         import traceback
-        print(f"[Trip] AI generation failed, falling back to template: {e}")
+        logger.error("[Trip] AI generation failed, falling back to template: %s", e)
         traceback.print_exc()
         plan.plan_content = _generate_plan(req.days, req.preferences, req.crowd_type)
         plan.status = "generated"
@@ -73,7 +89,11 @@ async def create_trip_plan_stream(
     前端通过 EventSource/fetch+reader 消费 SSE 事件流：
       thinking → token → trip_card × N → route_* → done
     """
+    await _check_trip_rate_limit(current_user.id)
     from ai.trip_agent import generate_trip_plans_stream
+
+    # 提前读取 ORM 属性，生成器执行时 DB session 已关闭
+    user_id = current_user.id
 
     async def event_generator():
         try:
@@ -83,13 +103,68 @@ async def create_trip_plan_stream(
                 "crowd_type": req.crowd_type,
                 "interests": req.preferences if req.preferences else [],
                 "budget": req.budget,
+                "user_waypoints": req.user_waypoints or [],
+                "user_id": user_id,
             }):
                 yield event_str
         except Exception as e:
             import traceback
-            print(f"[Trip] SSE stream error: {e}")
+            logger.error("[Trip] SSE stream error: %s", e)
             traceback.print_exc()
             yield sse_event("error", message=f"行程规划失败: {str(e)}")
+        yield sse_event("done")
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post("/plan/regenerate")
+async def regenerate_trip_plan(
+    req: TripPlanRegenerateRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """SSE 流式重新生成单套方案（"换一换"）— 主题不变，避开上一版地点。
+
+    前端通过 fetch+reader 消费 SSE 事件流：
+      thinking → trip_card × N → route_* → done
+    """
+    await _check_trip_rate_limit(current_user.id)
+    from ai.trip_agent import regenerate_single_plan_stream
+
+    # 提前读取 ORM 属性，生成器执行时 DB session 已关闭
+    user_id = current_user.id
+
+    # 每项截断至 50 字符，防止超长输入
+    avoid_items = [str(x)[:50] for x in (req.avoid_items or []) if x]
+
+    async def event_generator():
+        try:
+            async for event_str in regenerate_single_plan_stream(
+                {
+                    "origin": req.origin,
+                    "days": req.days,
+                    "crowd_type": req.crowd_type,
+                    "interests": req.preferences if req.preferences else [],
+                    "budget": req.budget,
+                    "user_waypoints": req.user_waypoints or [],
+                    "user_id": user_id,
+                },
+                plan_id=req.plan_id,
+                avoid_items=avoid_items,
+            ):
+                yield event_str
+        except Exception as e:
+            import traceback
+            logger.error("[Trip] Regenerate stream error: %s", e)
+            traceback.print_exc()
+            yield sse_event("error", message=f"方案重新生成失败: {str(e)}")
         yield sse_event("done")
 
     return StreamingResponse(
@@ -113,15 +188,21 @@ async def refine_trip_plan(
     前端通过 fetch+reader 消费 SSE 事件流：
       thinking → token → trip_card → route_* → done
     """
+    await _check_trip_rate_limit(current_user.id)
     from ai.refine_agent import refine_plan_stream
 
     async def event_generator():
         try:
-            async for event_str in refine_plan_stream(req.plan, req.request):
+            async for event_str in refine_plan_stream(
+                req.plan,
+                req.request,
+                scope=req.scope.model_dump(exclude_none=True) if req.scope else None,
+                constraints=req.constraints.model_dump(exclude_none=True) if req.constraints else None,
+            ):
                 yield event_str
         except Exception as e:
             import traceback
-            print(f"[Trip] Refine stream error: {e}")
+            logger.error("[Trip] Refine stream error: %s", e)
             traceback.print_exc()
             yield sse_event("error", message=f"方案调整失败: {str(e)}")
         yield sse_event("done")
@@ -262,6 +343,28 @@ async def delete_trip_plan(
     await db.delete(plan)
     await db.flush()
     return success(message="行程已删除")
+
+
+@router.post("/plans/{plan_id}/send-email")
+async def send_trip_to_email(
+    plan_id: int,
+    req: TripSendEmailRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """将行程方案发送到用户注册邮箱（含可选地图截图）。"""
+    plan = (await db.execute(
+        select(TripPlan).where(TripPlan.id == plan_id, TripPlan.user_id == current_user.id)
+    )).scalar()
+    if not plan:
+        raise HTTPException(status_code=404, detail="行程不存在")
+    if not current_user.email:
+        raise HTTPException(status_code=400, detail="未绑定邮箱")
+    from utils.email_sender import send_trip_email
+    ok = await asyncio.to_thread(send_trip_email, current_user.email, req.plan_content, req.map_image_base64)
+    if not ok:
+        raise HTTPException(status_code=500, detail="邮件发送失败，请稍后再试")
+    return success(message="行程已发送到邮箱，请查收")
 
 
 # --- 占位行程生成 ---

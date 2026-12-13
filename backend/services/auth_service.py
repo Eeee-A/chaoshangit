@@ -12,6 +12,11 @@ from utils.security import (
     create_access_token, generate_sms_code, mask_email,
 )
 from utils.email_sender import send_verification_code
+from config import get_settings
+import logging
+
+logger = logging.getLogger(__name__)
+settings = get_settings()
 
 
 # --- 验证码 ---
@@ -53,7 +58,8 @@ async def send_sms_code(
     db.add(sms)
     await db.flush()
 
-    print(f"[EMAIL] {email} 验证码: {code}")
+    if settings.DEBUG:
+        logger.debug("[EMAIL] %s 验证码: %s", email, code)
     return code, 300
 
 

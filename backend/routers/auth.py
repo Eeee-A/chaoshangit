@@ -1,9 +1,11 @@
 """
 认证路由 — 邮箱注册/登录/验证码（163 SMTP 真实发送）。
+JWT 通过 HttpOnly Cookie 下发，防止 XSS 窃取。
 """
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import JSONResponse
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,8 +22,37 @@ from utils.security import (
 from utils.email_sender import send_verification_code
 from utils.response import success
 from utils.dependencies import get_current_user
+from config import get_settings
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["认证"])
+settings = get_settings()
+
+
+def _set_auth_cookie(response: JSONResponse, token: str) -> None:
+    """在 Response 上设置 HttpOnly Auth Cookie。"""
+    response.set_cookie(
+        key="access_token",
+        value=token,
+        max_age=settings.JWT_EXPIRE_MINUTES * 60,
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite=settings.COOKIE_SAMESITE,
+        path="/",
+    )
+
+
+def _clear_auth_cookie(response: JSONResponse) -> None:
+    """清除 Auth Cookie（登出时调用）。"""
+    response.delete_cookie(
+        key="access_token",
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite=settings.COOKIE_SAMESITE,
+        path="/",
+    )
 
 
 def _user_dict(user: User) -> dict:
@@ -34,6 +65,7 @@ def _user_dict(user: User) -> dict:
         "avatar_url": user.avatar_url,
         "persona_type": user.persona_type,
         "role": user.role,
+        "is_admin": user.role == "admin",
     }
 
 
@@ -78,8 +110,9 @@ async def send_code(req: SendCodeRequest, db: AsyncSession = Depends(get_db)):
     # 先生成验证码并尝试发送邮件，成功后再入库
     code = generate_sms_code()
 
-    # 真实发送邮件
-    if not send_verification_code(email, code):
+    # 异步发送邮件（SMTP 为同步阻塞操作，通过 asyncio.to_thread 避免阻塞事件循环）
+    import asyncio
+    if not await asyncio.to_thread(send_verification_code, email, code):
         raise HTTPException(status_code=500, detail="邮件发送失败，请稍后再试")
 
     expires_at = now + timedelta(minutes=5)
@@ -87,13 +120,14 @@ async def send_code(req: SendCodeRequest, db: AsyncSession = Depends(get_db)):
     db.add(sms)
     await db.flush()
 
-    print(f"[EMAIL] {email} 验证码: {code}")
+    if settings.DEBUG:
+        logger.debug("[EMAIL] %s 验证码: %s", email, code)
     return success({"expire_seconds": 300}, "验证码已发送")
 
 
 @router.post("/register")
 async def register(req: RegisterRequest, db: AsyncSession = Depends(get_db)):
-    """邮箱注册。"""
+    """邮箱注册 — JWT 通过 HttpOnly Cookie 下发。"""
     email = req.email.strip().lower()
 
     # 校验邮箱是否已注册
@@ -129,16 +163,22 @@ async def register(req: RegisterRequest, db: AsyncSession = Depends(get_db)):
     db.add(user)
     await db.flush()
 
-    token = create_access_token({"user_id": user.id, "role": user.role})
-    return success({
-        "token": token,
-        "user": _user_dict(user),
+    token = create_access_token({"user_id": user.id, "role": user.role}, token_version=user.token_version)
+    resp = JSONResponse(content={
+        "code": 0,
+        "message": "注册成功",
+        "data": {
+            "token": token,
+            "user": _user_dict(user),
+        },
     })
+    _set_auth_cookie(resp, token)
+    return resp
 
 
 @router.post("/login")
 async def login(req: LoginRequest, db: AsyncSession = Depends(get_db)):
-    """邮箱 + 密码登录。"""
+    """邮箱 + 密码登录 — JWT 通过 HttpOnly Cookie 下发。"""
     email = req.email.strip().lower()
 
     # 检查锁定 — 15 分钟内同一邮箱最多 5 次失败
@@ -165,11 +205,17 @@ async def login(req: LoginRequest, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=403, detail="账号已被禁用")
 
     db.add(LoginAttempt(phone=email, success=True))
-    token = create_access_token({"user_id": user.id, "role": user.role})
-    return success({
-        "token": token,
-        "user": _user_dict(user),
+    token = create_access_token({"user_id": user.id, "role": user.role}, token_version=user.token_version)
+    resp = JSONResponse(content={
+        "code": 0,
+        "message": "登录成功",
+        "data": {
+            "token": token,
+            "user": _user_dict(user),
+        },
     })
+    _set_auth_cookie(resp, token)
+    return resp
 
 
 @router.post("/reset-password")
@@ -206,6 +252,15 @@ async def reset_password(req: ResetPasswordRequest, db: AsyncSession = Depends(g
 
 
 @router.post("/logout")
-async def logout(current_user=Depends(get_current_user)):
-    """登出 — 客户端删除 JWT token 即可。"""
-    return success(message="已登出")
+async def logout(
+    current_user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """登出 — 递增 token_version 使所有旧 JWT 失效，并清除 Cookie。"""
+    # 递增 token_version，使该用户所有已签发的 JWT 全部失效
+    current_user.token_version += 1
+    await db.flush()
+
+    resp = JSONResponse(content={"code": 0, "message": "已登出", "data": None})
+    _clear_auth_cookie(resp)
+    return resp

@@ -110,7 +110,14 @@ import { ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Star, StarFilled } from '@element-plus/icons-vue'
-import { getPostDetail, getComments, createComment, likePost, unlikePost } from '@/api'
+import { communityApi } from '@/api/community'
+import { userApi } from '@/api/user'
+const getPostDetail = communityApi.postDetail.bind(communityApi)
+const getComments = communityApi.getComments.bind(communityApi)
+const createComment = communityApi.addComment.bind(communityApi)
+const likePost = communityApi.like.bind(communityApi)
+const unlikePost = communityApi.unlike.bind(communityApi)
+const recordClick = userApi.recordClick.bind(userApi)
 import LoadingSkeleton from '@/components/common/LoadingSkeleton.vue'
 import ImageViewer from '@/components/common/ImageViewer.vue'
 
@@ -134,6 +141,8 @@ async function fetchPost() {
   try {
     const id = route.params.id
     post.value = await getPostDetail(id)
+    // 记录点击（非阻塞）
+    recordClick({ item_type: 'community', item_id: Number(id) }).catch(() => {})
     const commentData = await getComments(id, { page_size: 50 })
     comments.value = commentData.items || []
   } catch (e) {
@@ -252,4 +261,18 @@ onMounted(() => fetchPost())
 .comment-body p { color: var(--ink); font-size: var(--fs-sm); line-height: 1.6; margin: 0; }
 
 .error-state { padding: var(--space-3xl); }
+
+/* ── 移动端 ── */
+@media (max-width: 767px) {
+  .post-full {
+    padding: var(--space-lg);
+    margin-bottom: var(--space-lg);
+  }
+  .post-full h1 { font-size: var(--fs-xl); }
+  .post-images {
+    grid-template-columns: repeat(auto-fill, minmax(min(200px, 45%), 1fr));
+  }
+  .detail-img { height: 140px; }
+  .post-stats { gap: var(--space-md); }
+}
 </style>

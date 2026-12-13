@@ -1,18 +1,15 @@
 import axios from 'axios'
 import { useUserStore } from '@/stores/user'
+import router from '@/router'
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE || '/api/v1',
   timeout: 30000,
+  // 允许携带 Cookie（HttpOnly JWT）
+  withCredentials: true,
 })
 
-api.interceptors.request.use(config => {
-  const userStore = useUserStore()
-  if (userStore.token) {
-    config.headers.Authorization = `Bearer ${userStore.token}`
-  }
-  return config
-})
+// 不再手动添加 Authorization header — JWT 由 HttpOnly Cookie 自动携带
 
 api.interceptors.response.use(
   response => {
@@ -20,7 +17,7 @@ api.interceptors.response.use(
     if (code !== 0 && code !== undefined) {
       if (code === 'E1004') {
         useUserStore().logout()
-        window.location.href = '/login'
+        router.push('/login')
       }
       return Promise.reject(new Error(message || '请求失败'))
     }
@@ -35,7 +32,7 @@ api.interceptors.response.use(
     }
     if (error.response.status === 401) {
       useUserStore().logout()
-      window.location.href = '/login'
+      router.push('/login')
     }
     // 提取后端返回的错误详情
     const detail = error.response?.data?.detail

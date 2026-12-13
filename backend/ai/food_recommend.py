@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from langchain_core.output_parsers import JsonOutputParser
 
 from ai.llm import get_llm
-from ai.prompts import RECOMMEND_PROMPT
+from ai.prompts import RECOMMEND_PROMPT, strip_markdown
 
 
 class FoodRecommendation(BaseModel):
@@ -65,24 +65,36 @@ async def recommend_foods(
         indent=2,
     )
 
+    from utils.prompt_guard import sanitize_user_input
+
     chain = RECOMMEND_PROMPT | llm | parser
 
     result = await chain.ainvoke({
         "candidates": candidates_str,
-        "preference": user_preference,
+        "preference": sanitize_user_input(user_preference),
         "format_instructions": parser.get_format_instructions(),
     })
 
     # 规范化返回值：LangChain JsonOutputParser 可能返回 Pydantic 对象、dict 或 list
     if isinstance(result, RecommendResult):
-        return result.model_dump()
+        return _strip_md_fields(result.model_dump())
     elif isinstance(result, dict):
-        return result
+        return _strip_md_fields(result)
     elif isinstance(result, list):
         # LangChain 某些版本会解包 Pydantic model，直接返回 recommendations 列表
-        return {"recommendations": result, "summary": f"根据您的偏好，为您推荐 {len(result)} 个美食选择。"}
+        return _strip_md_fields({"recommendations": result, "summary": f"根据您的偏好，为您推荐 {len(result)} 个美食选择。"})
     else:
         return {"recommendations": [], "summary": "推荐系统暂不可用，请稍后重试。"}
+
+
+def _strip_md_fields(result: dict) -> dict:
+    """去除面向用户文案字段（summary/reason）中的 Markdown 符号。"""
+    if result.get("summary"):
+        result["summary"] = strip_markdown(result["summary"])
+    for rec in result.get("recommendations") or []:
+        if isinstance(rec, dict) and rec.get("reason"):
+            rec["reason"] = strip_markdown(rec["reason"])
+    return result
 
 
 async def recommend_foods_rule_based(

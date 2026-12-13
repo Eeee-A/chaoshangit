@@ -11,14 +11,14 @@ settings = get_settings()
 engine = create_async_engine(
     settings.database_url,
     pool_size=settings.DB_POOL_SIZE,
+    pool_recycle=3600,  # 替代 pool_pre_ping, 避免 aiomysql ping(reconnect=True) 兼容性问题
     echo=settings.DB_ECHO,
-    pool_pre_ping=True,
 )
 
 async_session_factory = async_sessionmaker(
     engine,
     class_=AsyncSession,
-    expire_on_commit=False,
+    expire_on_commit=True,  # commit 后清除 identity map，避免跨请求对象缓存
 )
 
 

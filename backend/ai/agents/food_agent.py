@@ -8,10 +8,13 @@ Phase 2: 使用 high-tier 模型 + response_format=json_object 生成带 reasoni
 """
 import json
 import asyncio
+import logging
 
 from ai.llm import get_llm
 from ai.agent_tools import FOOD_TOOLS
 from ai.prompts.utils import clean_json
+
+logger = logging.getLogger(__name__)
 
 
 # ── Phase 1 Prompt: 工具调用采集数据 ──
@@ -96,7 +99,7 @@ async def food_agent_node(state: dict) -> dict:
     tool_results = await _collect_food_data(route_detail, food_constraints)
 
     if not tool_results:
-        print("[FoodAgent] 工具未采集到数据，返回空结果")
+        logger.warning("[FoodAgent] 工具未采集到数据，返回空结果")
         return {"food_recommendations": _empty_food_result()}
 
     # ── Phase 2: JSON 格式化 (high-tier, 强制 JSON) ──
@@ -157,7 +160,7 @@ async def _collect_food_data(route_detail: dict, food_constraints: dict) -> list
                                 tool_call_id=tool_id,
                             ))
                         except Exception as e:
-                            print(f"[FoodAgent] Tool {tool_name} 执行失败: {e}")
+                            logger.error("[FoodAgent] Tool %s 执行失败: %s", tool_name, e)
                             from langchain_core.messages import ToolMessage
                             messages.append(ToolMessage(
                                 content=json.dumps({"error": str(e)}),
@@ -167,9 +170,9 @@ async def _collect_food_data(route_detail: dict, food_constraints: dict) -> list
                 # 模型认为数据够了
                 break
     except asyncio.TimeoutError:
-        print("[FoodAgent] 工具调用超时")
+        logger.warning("[FoodAgent] 工具调用超时")
     except Exception as e:
-        print(f"[FoodAgent] 工具调用异常: {e}")
+        logger.error("[FoodAgent] 工具调用异常: %s", e)
 
     # 提取所有 ToolMessage 中的结果
     from langchain_core.messages import ToolMessage
@@ -232,9 +235,9 @@ async def _format_food_json(tool_results: list[dict], route_detail: dict, budget
         content = response.content if hasattr(response, "content") else str(response)
         return json.loads(str(content))
     except asyncio.TimeoutError:
-        print("[FoodAgent] JSON 格式化超时")
+        logger.warning("[FoodAgent] JSON 格式化超时")
     except json.JSONDecodeError as e:
-        print(f"[FoodAgent] JSON 解析失败: {e}")
+        logger.warning("[FoodAgent] JSON 解析失败: %s", e)
         raw = str(response.content) if hasattr(response, "content") else ""
         cleaned = clean_json(raw)
         if cleaned:
@@ -243,7 +246,7 @@ async def _format_food_json(tool_results: list[dict], route_detail: dict, budget
             except json.JSONDecodeError:
                 pass
     except Exception as e:
-        print(f"[FoodAgent] JSON 格式化异常: {e}")
+        logger.error("[FoodAgent] JSON 格式化异常: %s", e)
 
     # 最终降级：从 tool results 直接构建
     return _build_food_fallback(tool_results, route_detail)

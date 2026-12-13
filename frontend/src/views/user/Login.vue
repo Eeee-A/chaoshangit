@@ -67,7 +67,8 @@ import { ref, reactive } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Message, Lock } from '@element-plus/icons-vue'
-import { login } from '@/api'
+import { authApi } from '@/api/auth'
+const login = authApi.login.bind(authApi)
 import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
@@ -115,11 +116,18 @@ async function handleLogin() {
 <style scoped>
 .auth-page {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--bg);
   padding: var(--space-lg);
+}
+
+@media (max-width: 479px) {
+  .auth-card {
+    padding: var(--space-xl) var(--space-lg);
+  }
 }
 
 .auth-card {

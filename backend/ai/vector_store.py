@@ -11,10 +11,13 @@ FastAPI 启动时加载到内存作为全局单例。
 import os
 import json
 import pickle
+import logging
 import faiss
 from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
 from ai.embeddings import get_embedding_model
+
+logger = logging.getLogger(__name__)
 
 # FAISS 索引持久化路径
 INDEX_PATH = os.path.join(os.path.dirname(__file__), "faiss_index")
@@ -116,7 +119,7 @@ def build_knowledge_base(knowledge_dir: str | None = None) -> FAISS:
     os.makedirs(INDEX_PATH, exist_ok=True)
     _save_index_manual(vector_store)
 
-    print(f"[AI] FAISS 索引构建完成，共 {len(documents)} 条知识")
+    logger.info("[AI] FAISS 索引构建完成，共 %s 条知识", len(documents))
     return vector_store
 
 
@@ -130,7 +133,7 @@ def load_knowledge_base() -> FAISS | None:
     """
     embedding = get_embedding_model()
     if embedding is None:
-        print("[AI] Embedding 不可用，跳过 FAISS 知识库加载")
+        logger.warning("[AI] Embedding 不可用，跳过 FAISS 知识库加载")
         return None
 
     try:
@@ -143,7 +146,7 @@ def load_knowledge_base() -> FAISS | None:
     try:
         return build_knowledge_base()
     except Exception as e:
-        print(f"[AI] FAISS 知识库构建失败: {e}")
+        logger.error("[AI] FAISS 知识库构建失败: %s", e)
         return None
 
 

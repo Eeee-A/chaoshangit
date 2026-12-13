@@ -1,19 +1,15 @@
 /**
- * useRouteDriving.js — 高德地图路线绘制 + 起终点标记 + 方案色区分
+ * useRouteDriving.js — 高德地图路线绘制 + 起终点标记 + 方案色区分 + 双线系统
  *
- * 核心职责：
- *   1. 用双层 Polyline（outline + core）连接 waypoints，模仿高德原生路线风格
- *   2. 创建起点/终点 Marker（起点=出发城市，终点=最后一个 waypoint）
- *   3. 管理地图上的 Polyline + Marker 图层（逐方案增量添加）
- *   4. 路线高亮/半透明切换（选中方案 vs 其他方案）
+ * Phase 5 升级：
+ *   - 核心游览线 → 实线（无折返路径）
+ *   - 服务附着线 → 虚线（food/hotel/transport 折返路径）
+ *   - 微节点 → 小圆点 Marker
+ *   - AMap.Driving 真实道路路径（Haversine 降级）
  *
  * 使用方式：
- *   const { addPlanRoute, highlightPlan, resetHighlight, clearAll, planRoutes, highlightedPlanId } = useRouteDriving(mapRef)
- *
- *   // SSE 逐方案到达时：
- *   await addPlanRoute('A', waypointsA, '深圳')  // 画出绿色路线 + 起终点标记
- *   await addPlanRoute('B', waypointsB, '深圳')
- *   await addPlanRoute('C', waypointsC, '深圳')
+ *   const { addPlanRoute, highlightPlan, resetHighlight, clearAll, planRoutes } = useRouteDriving(mapRef)
+ *   await addPlanRoute('A', waypointsA, '深圳', { microStops: [...], serviceLines: [...] })
  */
 
 import { ref, computed } from 'vue'
@@ -22,6 +18,19 @@ import { loadAMap } from '@/utils/loadAmap'
 // ── 模块级单例（AMap 实例共享）──
 let _AMapInstance = null
 let _amapPromise = null
+// 收集所有创建的 Driving 实例，用于统一清理
+let _drivingInstances = []
+
+function _trackDriving(instance) {
+  _drivingInstances.push(instance)
+}
+
+function _cleanupAllDriving() {
+  for (const d of _drivingInstances) {
+    try { d.clear() } catch { /* ignore */ }
+  }
+  _drivingInstances = []
+}
 
 async function _ensureAMap() {
   if (_AMapInstance) return _AMapInstance
@@ -133,6 +142,72 @@ function _applyPairStyle(pair, style) {
   try { pair.core.setOptions(style.core) } catch { /* ignore */ }
 }
 
+// ── Haversine 距离计算（返回 km）──
+function _haversineKm(lng1, lat1, lng2, lat2) {
+  const R = 6371
+  const dLat = (lat2 - lat1) * Math.PI / 180
+  const dLng = (lng2 - lng1) * Math.PI / 180
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+    Math.sin(dLng / 2) ** 2
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+}
+
+/**
+ * 计算点到折线路径的最近距离和最近点。
+ * @param {[lng, lat]} point — 查询点
+ * @param {Array<[lng, lat]>} path — 折线坐标数组
+ * @returns {{ minDist: number, nearestPt: [lng, lat] }}
+ */
+function findNearestPointOnPath(point, path) {
+  if (!path || path.length === 0) return { minDist: Infinity, nearestPt: point }
+  if (path.length === 1) return { minDist: _haversineKm(point[0], point[1], path[0][0], path[0][1]), nearestPt: path[0] }
+
+  let minDist = Infinity
+  let nearestPt = path[0]
+
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = path[i]
+    const b = path[i + 1]
+    const { dist, pt } = _pointToSegmentKm(point, a, b)
+    if (dist < minDist) {
+      minDist = dist
+      nearestPt = pt
+    }
+  }
+
+  return { minDist, nearestPt }
+}
+
+/**
+ * 计算点到线段的最短距离（km）及线段上最近点坐标。
+ */
+function _pointToSegmentKm(p, a, b) {
+  const [px, py] = p
+  const [ax, ay] = a
+  const [bx, by] = b
+
+  const dx = bx - ax
+  const dy = by - ay
+  const lenSq = dx * dx + dy * dy
+
+  if (lenSq === 0) {
+    return { dist: _haversineKm(px, py, ax, ay), pt: a }
+  }
+
+  let t = ((px - ax) * dx + (py - ay) * dy) / lenSq
+  t = Math.max(0, Math.min(1, t))
+
+  // 投影点（在经纬度坐标系中近似为线性插值）
+  const projLng = ax + t * dx
+  const projLat = ay + t * dy
+
+  return {
+    dist: _haversineKm(px, py, projLng, projLat),
+    pt: [projLng, projLat],
+  }
+}
+
 export function useRouteDriving(mapRef) {
   // ── 响应式状态 ──
   const planRoutes = ref({})
@@ -157,7 +232,7 @@ export function useRouteDriving(mapRef) {
    * @param {Array}  waypoints     [{lng, lat, name?}, ...]  所有途经点（含首尾）
    * @param {string} originCity    出发城市名称（用于起点标记）
    */
-  async function addPlanRoute(planId, waypoints, originCity) {
+  async function addPlanRoute(planId, waypoints, originCity, opts = {}) {
     if (!waypoints || waypoints.length < 2) {
       console.log(`[useRouteDriving] addPlanRoute plan=${planId} SKIP: waypoints=${waypoints?.length || 0}`)
       return
@@ -186,7 +261,62 @@ export function useRouteDriving(mapRef) {
         }
       }
 
-      drawDirectLine(planId, waypoints, color, map, originCoord)
+      // Phase 10: 按天分段 + Driving 分多段拼接（优先）
+      if (opts.useDriving && opts.days?.length) {
+        await drawDaySegments(planId, opts.days, color, map, originCoord)
+      } else if (opts.useDriving) {
+        await drawRouteWithDriving(planId, waypoints, color, map, originCoord, opts)
+      } else {
+        drawDirectLine(planId, waypoints, color, map, originCoord)
+        // 叠加微节点和服务线（在直线基础上）
+        const route = planRoutes.value[planId]
+        if (route) {
+          if (opts.microStops?.length) {
+            const microMarkers = drawMicroStopMarkers(opts.microStops, color, map)
+            route.markers = [...(route.markers || []), ...microMarkers]
+          }
+          if (opts.servicePoints?.length) {
+            const slines = []
+            for (const sp of opts.servicePoints) {
+              let bestDist = Infinity, bestWp = waypoints[0]
+              for (const wp of waypoints) {
+                const d = Math.abs(wp.lng - sp.lng) + Math.abs(wp.lat - sp.lat)
+                if (d < bestDist) { bestDist = d; bestWp = wp }
+              }
+              const sl = drawServiceLine(bestWp, sp, map)
+              if (sl) slines.push(sl)
+            }
+            route.extraPolylines = [...(route.extraPolylines || []), ...slines]
+          }
+        }
+      }
+
+      // 🆕 Phase 8: 必经节点连接（绿色虚线回退）
+      if (opts.mandatoryNodes?.length) {
+        const route = planRoutes.value[planId]
+        if (route) {
+          const { greenLines, greenMarkers } = drawMandatoryNodeConnections(
+            planId, opts.mandatoryNodes, map, color
+          )
+          if (greenLines.length > 0) {
+            route.extraPolylines = [...(route.extraPolylines || []), ...greenLines]
+          }
+          if (greenMarkers.length > 0) {
+            route.markers = [...(route.markers || []), ...greenMarkers]
+          }
+        }
+      }
+
+      // 🆕 Phase 9: 推荐住宿标记（🏨 图标 + 名称 + 星级 + 价格）
+      if (opts.hotels?.length) {
+        const route = planRoutes.value[planId]
+        if (route) {
+          _clearHotelMarkers(route)
+          const hotelMarkers = drawHotelMarkers(opts.hotels, map)
+          route.hotelMarkers = hotelMarkers
+        }
+      }
+
       console.log(`[useRouteDriving] plan=${planId} drawn: waypoints=${waypoints.length} markers=${originCoord ? 2 : 1}`)
     } catch (e) {
       console.warn(`[useRouteDriving] Plan ${planId} 绘制失败:`, e.message)
@@ -280,6 +410,583 @@ export function useRouteDriving(mapRef) {
     _fitAllRoutes(map)
   }
 
+  // ── Phase 5: 核心游览线（实线，用于串联核心景点的无折返路径）──
+  function drawCoreLine(planId, waypoints, color, map) {
+    if (!map || !_AMapInstance || !waypoints || waypoints.length < 2) return
+
+    const coords = waypoints.map(w => [w.lng, w.lat])
+
+    const outline = new _AMapInstance.Polyline({
+      path: coords, strokeColor: color,
+      strokeWeight: 9, strokeOpacity: 0.30, lineJoin: 'round', lineCap: 'round',
+      zIndex: 49,
+    })
+    const core = new _AMapInstance.Polyline({
+      path: coords, strokeColor: color,
+      strokeWeight: 5, strokeOpacity: 0.95, lineJoin: 'round', lineCap: 'round',
+      showDir: true, zIndex: 50,
+    })
+    outline.setMap(map)
+    core.setMap(map)
+
+    return { outline, core }
+  }
+
+  // ── Phase 5: 服务附着线（虚线，表示生活折返路径）──
+  function drawServiceLine(corePoint, servicePoint, map) {
+    if (!map || !_AMapInstance) return null
+    if (!corePoint || !servicePoint) return null
+
+    const line = new _AMapInstance.Polyline({
+      path: [[corePoint.lng, corePoint.lat], [servicePoint.lng, servicePoint.lat]],
+      strokeColor: '#FF9F43',
+      strokeWeight: 2.5, strokeOpacity: 0.55, strokeStyle: 'dashed',
+      strokeDasharray: [8, 6],
+      lineJoin: 'round', lineCap: 'round', zIndex: 40,
+    })
+    line.setMap(map)
+    return line
+  }
+
+  // ── Phase 5: 微节点 Marker（小圆点，悬停显示名称）──
+  function drawMicroStopMarkers(microStops, color, map) {
+    if (!map || !_AMapInstance || !microStops?.length) return []
+
+    return microStops.map(ms => {
+      const marker = new _AMapInstance.Marker({
+        position: [ms.lng, ms.lat],
+        content: `<div style="
+          width:8px;height:8px;border-radius:50%;
+          background:${color};border:2px solid #fff;
+          box-shadow:0 1px 4px rgba(0,0,0,0.25);
+        " title="${ms.name || ''}"></div>`,
+        offset: new _AMapInstance.Pixel(-4, -4),
+        zIndex: 60,
+      })
+      marker.setMap(map)
+
+      if (ms.name) {
+        marker.on('mouseover', () => {
+          try {
+            const infoWin = new _AMapInstance.InfoWindow({
+              content: `<div style="padding:4px 8px;font-size:11px;white-space:nowrap;">${ms.name}${ms.distance_km ? ' (' + ms.distance_km + 'km)' : ''}</div>`,
+              offset: [0, -14],
+            })
+            infoWin.open(map, [ms.lng, ms.lat])
+            marker._infoWin = infoWin
+          } catch { /* ignore */ }
+        })
+        marker.on('mouseout', () => {
+          try { marker._infoWin?.close() } catch { /* ignore */ }
+        })
+      }
+
+      return marker
+    })
+  }
+
+  // ── Phase 8: 必经节点连接（绿色虚线回退）──
+  /**
+   * 为每个必经节点检查是否在已绘制路线附近（≤500m）。
+   * 不在附近的 → 从路线最近点画绿色虚线 + 绿色小圆点标记。
+   *
+   * @param {string} planId
+   * @param {Array<{lng: number, lat: number, name: string}>} mandatoryNodes
+   * @param {AMap.Map} map
+   * @param {string} color — 方案颜色（保留，兼容后续扩展）
+   * @returns {{ greenLines: Array, greenMarkers: Array }}
+   */
+  function drawMandatoryNodeConnections(planId, mandatoryNodes, map, _color) {
+    const route = planRoutes.value[planId]
+    if (!route || !mandatoryNodes?.length || !_AMapInstance) return { greenLines: [], greenMarkers: [] }
+
+    // 收集路线上所有坐标点（来自 polylines 的 path）
+    const allPathPoints = []
+    for (const pair of (route.polylines || [])) {
+      try {
+        const path = pair.core?.getPath?.()
+        if (path && path.length >= 2) {
+          for (let i = 0; i < path.length; i++) {
+            allPathPoints.push([path[i].getLng(), path[i].getLat()])
+          }
+        }
+      } catch { /* ignore */ }
+    }
+
+    // Fallback: 如果 polyline 没有 getPath，用 waypoints
+    if (allPathPoints.length < 2 && route.waypoints?.length >= 2) {
+      for (const wp of route.waypoints) {
+        allPathPoints.push([wp.lng, wp.lat])
+      }
+    }
+
+    if (allPathPoints.length < 2) return { greenLines: [], greenMarkers: [] }
+
+    const greenLines = []
+    const greenMarkers = []
+
+    for (const node of mandatoryNodes) {
+      if (node.lng == null || node.lat == null) continue
+
+      // 计算节点到路线路径的最近距离
+      const { minDist, nearestPt } = findNearestPointOnPath(
+        [node.lng, node.lat], allPathPoints
+      )
+
+      // 距离 > 500m → 画绿色虚线
+      if (minDist > 0.5) {
+        const line = new _AMapInstance.Polyline({
+          path: [nearestPt, [node.lng, node.lat]],
+          strokeColor: '#28C76F',
+          strokeWeight: 2.5,
+          strokeOpacity: 0.7,
+          strokeStyle: 'dashed',
+          strokeDasharray: [10, 6],
+          zIndex: 55,
+        })
+        line.setMap(map)
+        greenLines.push(line)
+
+        // 绿色小圆点标记（14px 直径）
+        const safeName = (node.name || '').replace(/'/g, "\\'").replace(/"/g, '&quot;')
+        const marker = new _AMapInstance.Marker({
+          position: [node.lng, node.lat],
+          content: `<div style="width:14px;height:14px;border-radius:50%;background:#28C76F;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.3);" title="${safeName}"></div>`,
+          offset: new _AMapInstance.Pixel(-7, -7),
+          zIndex: 65,
+        })
+        marker.setMap(map)
+        greenMarkers.push(marker)
+
+        // Hover 显示名称和距离
+        marker.on('mouseover', () => {
+          try {
+            const infoWin = new _AMapInstance.InfoWindow({
+              content: `<div style="padding:4px 8px;font-size:12px;white-space:nowrap;">📍 必去：${safeName}<br/><span style="color:#999;">需绕行约 ${minDist.toFixed(1)}km</span></div>`,
+              offset: [0, -20],
+            })
+            infoWin.open(map, [node.lng, node.lat])
+            marker._infoWin = infoWin
+          } catch { /* ignore */ }
+        })
+        marker.on('mouseout', () => {
+          try { marker._infoWin?.close() } catch { /* ignore */ }
+        })
+      }
+    }
+
+    return { greenLines, greenMarkers }
+  }
+
+  // ── Phase 9: 清理酒店标记 ──
+  function _clearHotelMarkers(route) {
+    if (route.hotelMarkers) {
+      route.hotelMarkers.forEach(m => {
+        try { m.setMap(null) } catch { /* ignore */ }
+      })
+      route.hotelMarkers = []
+    }
+  }
+
+  // ── Phase 9: 绘制推荐住宿标记 ──
+  /**
+   * 在地图上绘制推荐住宿标记（🏨 图标 + 名称 + 星级 + 价格）。
+   * 酒店等级用左边框颜色区分：luxury=红, comfort=橙, budget=绿。
+   *
+   * @param {Array<{name, stars, price, level, lat, lng, reason}>} hotels
+   * @param {AMap.Map} map
+   * @returns {AMap.Marker[]}
+   */
+  function drawHotelMarkers(hotels, map) {
+    if (!hotels?.length || !map) return []
+
+    const levelColors = { luxury: '#FF6B6B', comfort: '#FF9F43', budget: '#28C76F' }
+    const levelBg = { luxury: '#FFF5F5', comfort: '#FFF8F0', budget: '#F0FFF4' }
+
+    return hotels.map(hotel => {
+      if (hotel.lat == null || hotel.lng == null) return null
+
+      const borderColor = levelColors[hotel.level] || '#999'
+      const bgColor = levelBg[hotel.level] || '#FAFAFA'
+      const starsStr = '⭐'.repeat(Math.min(hotel.stars || 0, 5))
+      const priceStr = hotel.price != null ? `¥${hotel.price}/晚` : ''
+      const nameShort = (hotel.name || '').length > 10
+        ? (hotel.name || '').slice(0, 10) + '...'
+        : (hotel.name || '')
+
+      const content = `<div style="
+        background:${bgColor};padding:4px 10px;border-radius:6px;
+        border-left:3px solid ${borderColor};
+        box-shadow:0 1px 6px rgba(0,0,0,0.2);font-size:11px;
+        white-space:nowrap;line-height:1.5;opacity:1.0;
+      ">
+        <div>🏨 <b>${nameShort}</b></div>
+        <div style="color:#e67e22;font-size:10px;">${starsStr} ${priceStr}</div>
+      </div>`
+
+      const marker = new AMap.Marker({
+        position: [hotel.lng, hotel.lat],
+        content: content,
+        offset: new AMap.Pixel(-10, -10),
+        zIndex: 75,
+      })
+      marker.setMap(map)
+
+      // hover 显示详情
+      marker.on('mouseover', () => {
+        try {
+          const infoWin = new AMap.InfoWindow({
+            content: `<div style="padding:6px 10px;font-size:12px;max-width:200px;">
+              <b>🏨 ${hotel.name || ''}</b><br/>
+              <span>${starsStr} · ¥${hotel.price || '—'}/晚 · ${hotel.level || ''}</span><br/>
+              <span style="color:#666;font-size:11px;">${hotel.reason || ''}</span>
+            </div>`,
+            offset: [0, -12],
+          })
+          infoWin.open(map, [hotel.lng, hotel.lat])
+          marker._infoWin = infoWin
+        } catch { /* ignore */ }
+      })
+      marker.on('mouseout', () => {
+        try { marker._infoWin?.close() } catch { /* ignore */ }
+      })
+
+      return marker
+    }).filter(Boolean)
+  }
+
+  // ── Phase 10: 按天分段 + Driving 分多段拼接 ──
+
+  /** 单次 AMap.Driving 调用（from→to，无途经点） */
+  async function _drivePair(from, to) {
+    const AMap = _AMapInstance
+    await new Promise((resolve) => { AMap.plugin('AMap.Driving', resolve) })
+
+    const driving = new AMap.Driving({ policy: AMap.DrivingPolicy.LEAST_TIME, map: null })
+    _trackDriving(driving)
+
+    return new Promise((resolve) => {
+      driving.search(
+        new AMap.LngLat(from.lng, from.lat),
+        new AMap.LngLat(to.lng, to.lat),
+        (status, result) => {
+          if (status === 'complete' && result.routes?.length > 0) {
+            const path = []
+            for (const step of (result.routes[0].steps || [])) {
+              for (const p of (step.path || [])) {
+                path.push([p.getLng(), p.getLat()])
+              }
+            }
+            resolve(path.length >= 2 ? path : null)
+          } else {
+            resolve(null)
+          }
+        }
+      )
+    })
+  }
+
+  /** 将多段 path 拼接为一条连续路径（衔接点去重） */
+  function _concatPaths(segments) {
+    const valid = segments.filter(Boolean)
+    if (valid.length === 0) return null
+    if (valid.length === 1) return valid[0]
+
+    const result = [...valid[0]]
+    for (let i = 1; i < valid.length; i++) {
+      const seg = valid[i]
+      for (let j = 1; j < seg.length; j++) {
+        result.push(seg[j])
+      }
+    }
+    return result.length >= 2 ? result : null
+  }
+
+  /** 分多段 Driving 拼接：每对相邻 waypoint 调用一次 _drivePair，失败回退直线 */
+  async function _driveSegmentPath(waypoints) {
+    if (waypoints.length < 2) return null
+
+    const segments = []
+    for (let i = 0; i < waypoints.length - 1; i++) {
+      try {
+        const path = await _drivePair(waypoints[i], waypoints[i + 1])
+        segments.push(path || [
+          [waypoints[i].lng, waypoints[i].lat],
+          [waypoints[i + 1].lng, waypoints[i + 1].lat]
+        ])
+      } catch {
+        segments.push([
+          [waypoints[i].lng, waypoints[i].lat],
+          [waypoints[i + 1].lng, waypoints[i + 1].lat]
+        ])
+      }
+    }
+    return _concatPaths(segments)
+  }
+
+  /** 活动标记（按 type 区分图标：📸景点 🍲美食 🏛️文化 🏨住宿 🚗交通） */
+  function _createDayMarkerContent(name, type) {
+    const icons = {
+      scenery: '📸', food: '🍲', culture: '🏛️',
+      hotel: '🏨', transport: '🚗', shopping: '🛍️', rest: '😴',
+    }
+    const icon = icons[type] || '📍'
+    const nameShort = (name || '').length > 8 ? (name || '').slice(0, 8) + '...' : (name || '')
+    return `<div style="
+      display:flex;align-items:center;gap:3px;
+      background:rgba(0,0,0,0.72);color:#fff;
+      padding:3px 8px;border-radius:14px;
+      font-size:11px;font-weight:500;white-space:nowrap;
+      box-shadow:0 2px 6px rgba(0,0,0,0.25);
+      opacity:1.0;
+    ">${icon} ${nameShort}</div>`
+  }
+
+  function _drawDayActivityMarkers(waypoints, map) {
+    const AMap = _AMapInstance
+    return waypoints.map((wp, i) => {
+      const isLast = i === waypoints.length - 1
+      const marker = new AMap.Marker({
+        position: [wp.lng, wp.lat],
+        content: _createDayMarkerContent(wp.name, wp.type),
+        offset: new AMap.Pixel(0, isLast ? -28 : -24),
+        zIndex: isLast ? 80 : 75,
+      })
+      marker.setMap(map)
+      return marker
+    })
+  }
+
+  /** 按天分段绘制路线 + 分多段 Driving 拼接 */
+  async function drawDaySegments(planId, days, color, map, originCoord) {
+    if (!map || !_AMapInstance || !days?.length) return
+
+    const AMap = _AMapInstance
+    _clearPlanLayers(planId)
+
+    const daySegments = []
+    const allPolylines = []
+    const allMarkers = []
+
+    // 出发城市标记
+    if (originCoord) {
+      const startMarker = new AMap.Marker({
+        position: [originCoord.lng, originCoord.lat],
+        content: _createMarkerContent(originCoord.name || '出发', '#28C76F'),
+        offset: new AMap.Pixel(0, -32),
+        zIndex: 80,
+      })
+      startMarker.setMap(map)
+      allMarkers.push(startMarker)
+    }
+
+    // 逐天绘制
+    for (const day of days) {
+      const waypoints = (day.activities || [])
+        .filter(a => a.lat != null && a.lng != null)
+        .map(a => ({ lng: a.lng, lat: a.lat, name: a.name, type: a.type || 'scenery' }))
+
+      if (waypoints.length < 2) {
+        if (waypoints.length === 1) {
+          const m = new AMap.Marker({
+            position: [waypoints[0].lng, waypoints[0].lat],
+            content: _createDayMarkerContent(waypoints[0].name, waypoints[0].type),
+            offset: new AMap.Pixel(0, -24),
+            zIndex: 75,
+          })
+          m.setMap(map)
+          allMarkers.push(m)
+        }
+        daySegments.push({
+          day: day.day, title: day.title || `Day ${day.day}`,
+          polylines: [], markers: [], waypoints,
+        })
+        continue
+      }
+
+      // 分多段 Driving 拼接
+      const fullPath = await _driveSegmentPath(waypoints)
+
+      const dayPolylines = []
+      if (fullPath && fullPath.length >= 2) {
+        const outline = new AMap.Polyline({
+          path: fullPath, strokeColor: color,
+          ...DEFAULT_STYLE.outline, zIndex: 49,
+        })
+        const core = new AMap.Polyline({
+          path: fullPath, strokeColor: color,
+          ...DEFAULT_STYLE.core, zIndex: 50,
+        })
+        outline.setMap(map)
+        core.setMap(map)
+        dayPolylines.push({ outline, core })
+        allPolylines.push({ outline, core })
+      }
+
+      // 活动标记
+      const dayMarkers = _drawDayActivityMarkers(waypoints, map)
+      allMarkers.push(...dayMarkers)
+
+      daySegments.push({
+        day: day.day, title: day.title || `Day ${day.day}`,
+        polylines: dayPolylines, markers: dayMarkers, waypoints,
+      })
+    }
+
+    // 存储
+    planRoutes.value = {
+      ...planRoutes.value,
+      [planId]: {
+        color,
+        daySegments,
+        polylines: allPolylines,
+        markers: allMarkers,
+        extraPolylines: [],
+        waypoints: days.flatMap(d =>
+          (d.activities || []).filter(a => a.lat != null)
+            .map(a => ({ lng: a.lng, lat: a.lat, name: a.name }))
+        ),
+        _hasCongestion: false,
+        _driving: true,
+      }
+    }
+
+    _fitAllRoutes(map)
+  }
+
+  // ── Phase 5: AMap.Driving 真实道路路径（Haversine 降级）──
+  async function drawRouteWithDriving(planId, waypoints, color, map, originCoord, opts = {}) {
+    if (!map || !_AMapInstance || waypoints.length < 2) {
+      drawDirectLine(planId, waypoints, color, map, originCoord)
+      return
+    }
+
+    try {
+      const AMap = _AMapInstance
+      await new Promise((resolve) => {
+        AMap.plugin('AMap.Driving', resolve)
+      })
+
+      const driving = new AMap.Driving({
+        policy: AMap.DrivingPolicy.LEAST_TIME,
+        map: null,
+      })
+      _trackDriving(driving)
+
+      const origin = new AMap.LngLat(waypoints[0].lng, waypoints[0].lat)
+      const destination = new AMap.LngLat(
+        waypoints[waypoints.length - 1].lng,
+        waypoints[waypoints.length - 1].lat
+      )
+      const waypts = waypoints.slice(1, -1).map(
+        w => new AMap.LngLat(w.lng, w.lat)
+      )
+
+      await new Promise((resolve, reject) => {
+        driving.search(origin, destination, { waypoints: waypts }, (status, result) => {
+          if (status === 'complete' && result.routes?.length > 0) {
+            const route = result.routes[0]
+            const steps = route.steps || []
+            const drivingPath = []
+            for (const step of steps) {
+              const stepPath = step.path || []
+              for (const p of stepPath) {
+                drivingPath.push([p.getLng(), p.getLat()])
+              }
+            }
+
+            if (drivingPath.length >= 2) {
+              _clearPlanLayers(planId)
+
+              const outline = new AMap.Polyline({
+                path: drivingPath, strokeColor: color,
+                ...DEFAULT_STYLE.outline, zIndex: 49,
+              })
+              const core = new AMap.Polyline({
+                path: drivingPath, strokeColor: color,
+                ...DEFAULT_STYLE.core, zIndex: 50,
+              })
+              outline.setMap(map)
+              core.setMap(map)
+
+              const markers = waypoints.slice(1).map((wp, i) => {
+                const isEnd = i === waypoints.length - 2
+                const m = new AMap.Marker({
+                  position: [wp.lng, wp.lat],
+                  content: _createMarkerContent(
+                    wp.name || `${i + 1}`,
+                    isEnd ? '#F56C6C' : color
+                  ),
+                  offset: new AMap.Pixel(0, -24),
+                  zIndex: 75,
+                })
+                m.setMap(map)
+                return m
+              })
+
+              if (originCoord) {
+                const startM = new AMap.Marker({
+                  position: [originCoord.lng, originCoord.lat],
+                  content: _createMarkerContent(originCoord.name || '出发', '#28C76F'),
+                  offset: new AMap.Pixel(0, -32),
+                  zIndex: 80,
+                })
+                startM.setMap(map)
+                markers.unshift(startM)
+              }
+
+              const microMarkers = opts.microStops
+                ? drawMicroStopMarkers(opts.microStops, color, map)
+                : []
+
+              const serviceLines = []
+              if (opts.servicePoints?.length) {
+                for (const sp of opts.servicePoints) {
+                  let bestDist = Infinity
+                  let bestWp = waypoints[0]
+                  for (const wp of waypoints) {
+                    const d = Math.abs(wp.lng - sp.lng) + Math.abs(wp.lat - sp.lat)
+                    if (d < bestDist) { bestDist = d; bestWp = wp }
+                  }
+                  const sl = drawServiceLine(bestWp, sp, map)
+                  if (sl) serviceLines.push(sl)
+                }
+              }
+
+              planRoutes.value = {
+                ...planRoutes.value,
+                [planId]: {
+                  color,
+                  polylines: [{ outline, core }],
+                  markers: [...markers, ...microMarkers],
+                  extraPolylines: serviceLines,
+                  waypoints,
+                  _hasCongestion: false,
+                  _driving: true,
+                }
+              }
+              _fitAllRoutes(map)
+              resolve()
+              return
+            }
+          }
+          reject(new Error(status || 'no route'))
+        })
+      })
+    } catch (drivingErr) {
+      console.log(`[useRouteDriving] AMap.Driving failed for plan ${planId}, falling back to Haversine:`, drivingErr.message)
+      drawDirectLine(planId, waypoints, color, map, originCoord)
+
+      if (opts.microStops?.length) {
+        const route = planRoutes.value[planId]
+        if (route) {
+          const microMarkers = drawMicroStopMarkers(opts.microStops, color, map)
+          route.markers = [...(route.markers || []), ...microMarkers]
+        }
+      }
+    }
+  }
+
   // ── 自适应视野 ──
   function _fitAllRoutes(map) {
     const allOutlines = Object.values(planRoutes.value)
@@ -313,15 +1020,27 @@ export function useRouteDriving(mapRef) {
         try { m.setMap(null) } catch { /* ignore */ }
       })
     }
+    // 清理酒店标记
+    _clearHotelMarkers(oldRoute)
+    // 清理 daySegments（虽已通过 polylines/markers 清理，但显式清理确保引用释放）
+    if (oldRoute.daySegments) {
+      oldRoute.daySegments.forEach(seg => {
+        if (seg.polylines) {
+          seg.polylines.forEach(pair => {
+            try { pair.outline?.setMap(null) } catch { /* ignore */ }
+            try { pair.core?.setMap(null) } catch { /* ignore */ }
+          })
+        }
+        if (seg.markers) {
+          seg.markers.forEach(m => { try { m.setMap(null) } catch { /* ignore */ } })
+        }
+      })
+      oldRoute.daySegments = []
+    }
   }
 
   // ── 高亮 / 半透明 ──
   function highlightPlan(planId) {
-    if (highlightedPlanId.value === planId) {
-      resetHighlight()
-      return
-    }
-
     highlightedPlanId.value = planId
 
     for (const [pid, route] of Object.entries(planRoutes.value)) {
@@ -347,6 +1066,9 @@ export function useRouteDriving(mapRef) {
           try { p.setOptions({ strokeOpacity: pid === planId ? 0.5 : 0.12 }) } catch { /* ignore */ }
         })
       }
+
+      // 🆕 Phase 9: 同步酒店标记透明度
+      _applyHotelMarkerOpacity(route, pid === planId ? 1.0 : 0.3)
     }
   }
 
@@ -371,7 +1093,23 @@ export function useRouteDriving(mapRef) {
           try { p.setOptions({ strokeOpacity: 0.35 }) } catch { /* ignore */ }
         })
       }
+
+      // 🆕 Phase 9: 恢复酒店标记透明度
+      _applyHotelMarkerOpacity(route, 1.0)
     }
+  }
+
+  // ── Phase 9: 酒店标记透明度 ──
+  function _applyHotelMarkerOpacity(route, opacity) {
+    if (!route.hotelMarkers?.length) return
+    route.hotelMarkers.forEach(m => {
+      try {
+        const c = m.getContent?.()
+        if (typeof c === 'string') {
+          m.setContent(c.replace(/opacity:\s*[\d.]+/g, `opacity:${opacity}`))
+        }
+      } catch { /* ignore */ }
+    })
   }
 
   // ── 清理全部 ──
@@ -381,6 +1119,19 @@ export function useRouteDriving(mapRef) {
     }
     planRoutes.value = {}
     highlightedPlanId.value = null
+    _cleanupAllDriving()
+  }
+
+  // ── 清理单个方案的路线（换一换异常清理等场景）──
+  function removePlanRoute(planId) {
+    _clearPlanLayers(planId)
+    const { [planId]: _removed, ...rest } = planRoutes.value
+    planRoutes.value = rest
+    if (highlightedPlanId.value === planId) {
+      highlightedPlanId.value = null
+    }
+    const map = getMap()
+    if (map) _fitAllRoutes(map)
   }
 
   // ── 公开 API ──
@@ -393,6 +1144,15 @@ export function useRouteDriving(mapRef) {
     highlightPlan,
     resetHighlight,
     clearAll,
+    removePlanRoute,
     PLAN_COLORS,
+    // Phase 5: 双线系统 + AMap.Driving
+    drawCoreLine,
+    drawServiceLine,
+    drawMicroStopMarkers,
+    drawRouteWithDriving,
+    // Phase 8: 必经节点连接
+    drawMandatoryNodeConnections,
+    findNearestPointOnPath,
   }
 }

@@ -1,8 +1,8 @@
 import api from './request'
 
 export const hotelApi = {
-  list(params) { return api.get('/hotels', { params }) },
-  detail(id) { return api.get(`/hotels/${id}`) },
+  list(params, signal) { return api.get('/hotels', { params, signal }) },
+  detail(id, signal) { return api.get(`/hotels/${id}`, { signal }) },
 }
 
 export default hotelApi

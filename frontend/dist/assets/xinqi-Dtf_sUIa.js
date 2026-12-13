@@ -1,0 +1,1 @@
+import{a as s}from"./index-BUdZZpwK.js";const a="/xinqi",i={list:(i,t)=>s.get(`${a}/spots`,{params:i,signal:t}),detail:(i,t)=>s.get(`${a}/spots/${i}`,{signal:t}),images:(i,t)=>s.get(`${a}/spots/${i}/images`,{signal:t})};export{i as x};

@@ -9,6 +9,18 @@ const routes = [
     meta: { title: '首页' },
   },
   {
+    path: '/xinqi',
+    name: 'XinqiList',
+    component: () => import('@/views/xinqi/XinqiList.vue'),
+    meta: { title: '新溪街道' },
+  },
+  {
+    path: '/xinqi/:id',
+    name: 'XinqiDetail',
+    component: () => import('@/views/xinqi/XinqiDetail.vue'),
+    meta: { title: '新溪详情' },
+  },
+  {
     path: '/foods',
     name: 'FoodList',
     component: () => import('@/views/food/FoodList.vue'),
@@ -37,6 +49,12 @@ const routes = [
     name: 'FestivalCalendar',
     component: () => import('@/views/festival/FestivalCalendar.vue'),
     meta: { title: '节日日历' },
+  },
+  {
+    path: '/festival/:id',
+    name: 'FestivalDetail',
+    component: () => import('@/views/festival/FestivalDetail.vue'),
+    meta: { title: '民俗详情' },
   },
   {
     path: '/trip/create',

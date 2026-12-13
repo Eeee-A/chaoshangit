@@ -19,7 +19,7 @@
           :placeholder="f.label"
           clearable
           size="default"
-          style="width: 120px; margin-left: 8px"
+          class="toolbar-filter"
           @change="onFilterChange"
         >
           <el-option
@@ -35,7 +35,7 @@
           v-model="keyword"
           placeholder="搜索..."
           clearable
-          style="width: 200px; margin-left: 8px"
+          class="toolbar-search"
           @input="onSearch"
         >
           <template #prefix><el-icon><Search /></el-icon></template>
@@ -43,8 +43,8 @@
       </div>
     </div>
 
-    <!-- ═══ Table ═══ -->
-    <el-table :data="items" v-loading="loading" stripe>
+    <!-- ═══ Table (desktop) ═══ -->
+    <el-table v-if="!isMobile" :data="items" v-loading="loading" stripe>
       <el-table-column
         v-for="col in config.columns"
         :key="col.prop"
@@ -101,6 +101,61 @@
         </template>
       </el-table-column>
     </el-table>
+
+    <!-- ═══ Card list (mobile) ═══ -->
+    <div v-else class="crud-card-list" v-loading="loading">
+      <div v-for="row in items" :key="row.id" class="crud-card">
+        <div class="crud-card__title">{{ row[cardTitleProp] ?? '—' }}</div>
+        <div class="crud-card__fields">
+          <div v-for="col in cardFields" :key="col.prop" class="crud-card__row">
+            <span class="crud-card__label">{{ col.label }}</span>
+            <span class="crud-card__value">
+              <slot :name="`column-${col.prop}`" :row="row">
+                <!-- switch -->
+                <template v-if="col.type === 'switch'">
+                  <el-switch
+                    :model-value="row[col.prop]"
+                    size="small"
+                    @change="(val) => handleInlineSwitch(col.prop, row, val)"
+                  />
+                </template>
+                <!-- tag -->
+                <template v-else-if="col.type === 'tag'">
+                  <el-tag :type="col.tagMap?.[row[col.prop]] || 'info'" size="small">
+                    {{ col.valueMap?.[row[col.prop]] ?? row[col.prop] }}
+                  </el-tag>
+                </template>
+                <!-- datetime -->
+                <template v-else-if="col.type === 'datetime'">
+                  {{ fmtDate(row[col.prop]) }}
+                </template>
+                <!-- text (default) -->
+                <template v-else>
+                  {{ col.valueMap?.[row[col.prop]] ?? row[col.prop] }}
+                </template>
+              </slot>
+            </span>
+          </div>
+        </div>
+        <div v-if="hasActions" class="crud-card__actions">
+          <slot name="actions" :row="row">
+            <el-button
+              v-if="visibleActions.edit"
+              type="primary"
+              link
+              @click="openDialog(row)"
+            >编辑</el-button>
+            <el-button
+              v-if="visibleActions.delete"
+              type="danger"
+              link
+              @click="handleDelete(row)"
+            >删除</el-button>
+          </slot>
+        </div>
+      </div>
+      <el-empty v-if="!loading && !items.length" description="暂无数据" />
+    </div>
 
     <!-- ═══ Pagination ═══ -->
     <div class="page-pagination">
@@ -218,10 +273,26 @@ import Pagination from '@/components/common/Pagination.vue'
 import { toast } from '@/utils/toast'
 import { confirmDelete } from '@/utils/dialog'
 import { debounce } from '@/utils/debounce'
+import { useIsMobile } from '@/composables/useMediaQuery'
 
 const props = defineProps({
   config: { type: Object, required: true },
 })
+
+// ── mobile card mode ───────────────────────────────────
+const isMobile = useIsMobile()
+
+/** 卡片标题字段：config.cardTitle 显式指定 > 首个非 id 的 text 列 > 首列 */
+const cardTitleProp = computed(() =>
+  props.config.cardTitle
+  || props.config.columns.find(c => c.prop !== 'id' && (c.type ?? 'text') === 'text')?.prop
+  || props.config.columns[0]?.prop
+)
+
+/** 卡片字段行：去掉标题列与 id（手机上无信息价值） */
+const cardFields = computed(() =>
+  props.config.columns.filter(c => c.prop !== cardTitleProp.value && c.prop !== 'id')
+)
 
 // ── computed config shortcuts ──────────────────────────
 const actions = computed(() => props.config.actions || [])
@@ -481,9 +552,89 @@ defineExpose({ loadData })
 }
 .toolbar-left { display: flex; align-items: center; gap: 8px; }
 .toolbar-right { display: flex; align-items: center; }
+.toolbar-filter { width: 120px; margin-left: 8px; }
+.toolbar-search { width: 200px; margin-left: 8px; }
 .page-pagination {
   display: flex;
   justify-content: center;
   margin-top: 20px;
+}
+
+/* ── 手机卡片模式 ── */
+.crud-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 120px;
+}
+.crud-card {
+  background: var(--bg-card, #fff);
+  border: 1px solid var(--border-default, #e4e4e4);
+  border-radius: var(--radius-md, 8px);
+  padding: 12px 14px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+}
+.crud-card__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary, #1a1a1a);
+  margin-bottom: 8px;
+  word-break: break-all;
+}
+.crud-card__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.crud-card__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  min-width: 0;
+}
+.crud-card__label {
+  flex-shrink: 0;
+  width: 72px;
+  color: var(--text-secondary, #888);
+}
+.crud-card__value {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-primary, #333);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crud-card__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-default, #e4e4e4);
+}
+
+@media (max-width: 767px) {
+  .admin-page h1 { font-size: 20px; margin-bottom: 16px; }
+  .page-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .toolbar-right {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .toolbar-filter {
+    flex: 1;
+    min-width: 100px;
+    margin-left: 0;
+  }
+  .toolbar-search {
+    flex: 1 1 100%;
+    width: auto;
+    min-width: 0;
+    margin-left: 0;
+  }
 }
 </style>

@@ -1,7 +1,7 @@
 """
 JWT 生成/校验 + 密码哈希 + 验证码生成。
 """
-import random
+import secrets
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
@@ -22,10 +22,11 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 
 # --- JWT ---
-def create_access_token(data: dict) -> str:
+def create_access_token(data: dict, token_version: int = 0) -> str:
+    """生成 JWT，包含 user_id、role、token_version（用于登出撤销）。"""
     to_encode = data.copy()
     expire = datetime.now(timezone.utc) + timedelta(minutes=settings.JWT_EXPIRE_MINUTES)
-    to_encode.update({"exp": expire})
+    to_encode.update({"exp": expire, "ver": token_version})
     return jwt.encode(to_encode, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)
 
 
@@ -36,9 +37,10 @@ def decode_access_token(token: str) -> dict | None:
         return None
 
 
+
 # --- 验证码 ---
 def generate_sms_code(length: int = 6) -> str:
-    return "".join([str(random.randint(0, 9)) for _ in range(length)])
+    return "".join([str(secrets.randbelow(10)) for _ in range(length)])
 
 
 # --- 工具 ---

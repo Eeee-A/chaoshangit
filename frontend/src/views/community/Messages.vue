@@ -75,7 +75,10 @@
 <script setup>
 import { ref, computed, nextTick, onMounted } from 'vue'
 import { ChatDotSquare } from '@element-plus/icons-vue'
-import { getConversations, getMessages, sendMessage } from '@/api'
+import { messageApi } from '@/api/message'
+const getConversations = messageApi.conversations.bind(messageApi)
+const getMessages = messageApi.withUser.bind(messageApi)
+const sendMessage = messageApi.send.bind(messageApi)
 
 import { useUserStore } from '@/stores/user'
 const userStore = useUserStore()

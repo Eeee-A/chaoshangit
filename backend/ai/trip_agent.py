@@ -5,7 +5,7 @@ Phase 6: 5 节点 LangGraph 管道（food_agent + hotel_agent 并行执行）：
     orchestrator_plan → route_agent → [food_agent ‖ hotel_agent] → orchestrator_merge
 
 外循环：对 A/B/C 三套方案各跑一次管道，每步增量 yield trip_card。
-管道结束后，调用 route_enricher 补充天气/人流/非遗/geo。
+管道结束后，调用 route_enricher 补充天气/非遗/geo。
 
 SSE 事件顺序（每套方案）：
     thinking → trip_card(orchestrator) → trip_card(route)
@@ -13,11 +13,14 @@ SSE 事件顺序（每套方案）：
 """
 import json
 import asyncio
+import logging
 from typing import AsyncGenerator
 
 from ai.llm import get_llm
-from ai.prompts import NARRATOR_PROMPT, PLAN_THEMES, sse_event
+from ai.prompts import NARRATOR_PROMPT, PLAN_THEMES, sse_event, MarkdownStreamFilter
 from config import get_settings
+
+logger = logging.getLogger(__name__)
 
 
 # ═══════════════════════════════════════════
@@ -122,6 +125,160 @@ def _format_nearby_foods(foods: list) -> list:
 
 
 # ═══════════════════════════════════════════
+# 单套方案管道（供全量生成与单套换一换共用）
+# ═══════════════════════════════════════════
+
+async def _run_single_plan_pipeline(
+    graph,
+    params: dict,
+    theme_info: dict,
+    interest_hints: list[str] | None = None,
+    avoid_items: list[str] | None = None,
+    total: int = 3,
+    stats: dict | None = None,
+) -> AsyncGenerator[str, None]:
+    """跑一套方案的完整管道并 yield SSE 事件。
+
+    graph.astream → 每节点 trip_card 增量 → optimizer → enricher → route_* 事件。
+    失败时 yield plan_failed。stats["completed"] 由调用方共享统计成功套数。
+    """
+    settings = get_settings()
+    if stats is None:
+        stats = {"completed": 0}
+
+    plan_id = theme_info["plan_id"]
+
+    initial_state = {
+        "origin": params.get("origin", ""),
+        "arrival": theme_info.get("arrival", "潮汕站"),
+        "days": params.get("days", 3),
+        "crowd_type": params.get("crowd_type", "solo"),
+        "interests": params.get("interests", []),
+        "budget": params.get("budget", "mid"),
+        "theme": theme_info["desc"],
+        "plan_id": plan_id,
+        "route_framework": None,
+        "route_detail": None,
+        "food_recommendations": None,
+        "hotel_recommendations": None,
+        "merged_plan": None,
+        "error": None,
+        "user_waypoints": params.get("user_waypoints", []),
+        "user_id": params.get("user_id"),
+        "avoid_items": avoid_items or [],
+    }
+
+    yield sse_event("thinking", label=f"开始生成方案{plan_id}...")
+
+    try:
+        # 流式执行图 — 每个节点完成后回调
+        async for event in graph.astream(initial_state, stream_mode="updates"):
+            node_name = list(event.keys())[0]
+            node_output = event[node_name]
+
+            # 更新 state（手动累积，因为 stream_mode="updates" 只返回 delta）
+            for k, v in node_output.items():
+                if k in initial_state:
+                    initial_state[k] = v
+
+            if node_name == "orchestrator_plan":
+                yield sse_event("thinking", label=f"方案{plan_id}路线框架已生成，正在规划具体路线...")
+                yield sse_event("trip_card", plan=_build_partial_plan(initial_state))
+
+            elif node_name == "route_agent":
+                yield sse_event("thinking", label=f"方案{plan_id}路线已规划，正在同步查询美食与酒店...")
+                yield sse_event("trip_card", plan=_build_partial_plan(initial_state))
+
+            elif node_name == "food_agent":
+                yield sse_event("trip_card", plan=_build_partial_plan(initial_state))
+                # 如果酒店也已完成，提示即将合并
+                if initial_state.get("hotel_recommendations"):
+                    yield sse_event("thinking", label=f"方案{plan_id}美食与酒店已就绪，正在生成完整方案...")
+
+            elif node_name == "hotel_agent":
+                yield sse_event("trip_card", plan=_build_partial_plan(initial_state))
+                # 如果美食也已完成，提示即将合并
+                if initial_state.get("food_recommendations"):
+                    yield sse_event("thinking", label=f"方案{plan_id}美食与酒店已就绪，正在生成完整方案...")
+
+            elif node_name == "orchestrator_merge":
+                plan = initial_state.get("merged_plan") or _build_partial_plan(initial_state)
+
+                if plan and not plan.get("error"):
+                    stats["completed"] += 1
+                    plan["_index"] = stats["completed"]
+                    plan["_total"] = total
+
+                    # 先发基础版 trip_card
+                    yield sse_event("thinking", label=f"方案{plan_id}已完成，正在加载周边信息...")
+                    yield sse_event("trip_card", plan=plan)
+
+                    # Phase 1: 空间优化（聚类+就近排序+折返校验）
+                    if settings.ENABLE_ROUTE_OPTIMIZER:
+                        try:
+                            from utils.route_optimizer import optimize_plan_route
+                            optimize_plan_route(plan)
+                            quality = plan.get("_route_quality", {})
+                            if quality.get("status") == "reject":
+                                logger.warning(
+                                    "[TripAgent] Plan %s route rejected by optimizer (backtrack), "
+                                    "keeping LLM original order", plan_id
+                                )
+                            else:
+                                logger.info(
+                                    "[TripAgent] Plan %s optimized: backtrack=%.1f%%",
+                                    plan_id,
+                                    quality.get("overall_backtrack_ratio", 0) * 100,
+                                )
+                        except Exception as e:
+                            logger.error("[TripAgent] Route optimizer failed for plan %s: %s", plan_id, e)
+
+                    # Phase 2: 微路线密度补全（周边小POI注入）
+                    if settings.ENABLE_ROUTE_ENRICHER:
+                        try:
+                            from ai.route_enricher import enrich_micro_stops
+                            await asyncio.wait_for(
+                                enrich_micro_stops(plan), timeout=5.0
+                            )
+                        except (asyncio.TimeoutError, Exception) as e:
+                            logger.error("[TripAgent] Micro stops enrichment failed for plan %s: %s", plan_id, e)
+
+                    # enricher (天气/非遗/geo)
+                    if settings.ENABLE_ROUTE_ENRICHER:
+                        try:
+                            from ai.route_enricher import enrich_plan
+                            enrichment = await asyncio.wait_for(
+                                enrich_plan(plan, interest_hints), timeout=8.0
+                            )
+                            plan["enrichment"] = enrichment["enrichment"]
+                            plan["route_geo"] = enrichment["route_geo"]
+                            yield sse_event("trip_card", plan=plan)
+
+                            # route_* 明细事件
+                            enrich = enrichment["enrichment"]
+                            pid = plan.get("plan_id")
+                            if enrich.get("weather"):
+                                yield sse_event("route_weather", plan_id=pid, weather=enrich["weather"])
+                            if enrich.get("foods"):
+                                yield sse_event("route_foods", plan_id=pid, foods=enrich["foods"])
+                            if enrich.get("heritages"):
+                                yield sse_event("route_heritages", plan_id=pid, heritages=enrich["heritages"])
+                            if enrich.get("hotels"):
+                                yield sse_event("route_hotels", plan_id=pid, hotels=enrich["hotels"])
+                        except (asyncio.TimeoutError, Exception) as e:
+                            logger.error("[TripAgent] Route enricher failed for plan %s: %s", plan_id, e)
+                else:
+                    logger.error("[TripAgent] Plan %s merge returned error or empty plan", plan_id)
+                    yield sse_event("plan_failed", theme_id=plan_id, theme=theme_info["theme"],
+                                   error=initial_state.get("error", "merge 节点返回空"))
+
+    except Exception as e:
+        logger.error("[TripAgent] Graph execution failed for plan %s: %s", plan_id, e)
+        yield sse_event("plan_failed", theme_id=plan_id, theme=theme_info["theme"],
+                       error=str(e)[:120])
+
+
+# ═══════════════════════════════════════════
 # SSE 流式主入口
 # ═══════════════════════════════════════════
 
@@ -146,140 +303,55 @@ async def generate_trip_plans_stream(
     Yields:
         SSE 格式的事件字符串
     """
-    settings = get_settings()
-
     # === Step 1: 流式开场白 ===
     try:
         narrator_llm = get_llm(temperature=0.8, streaming=True, request_timeout=30)
+        from utils.prompt_guard import sanitize_user_input
         narrator_prompt = NARRATOR_PROMPT.format(
-            origin=params.get("origin", ""),
+            origin=sanitize_user_input(params.get("origin", ""), max_length=50),
             days=params.get("days", 3),
             crowd_type={"solo": "独自旅行", "couple": "情侣出游",
                         "family": "家庭出游", "friends": "朋友结伴",
                         "single": "独自旅行"}.get(params.get("crowd_type", ""), "自由行"),
-            interests="、".join(params.get("interests", [])),
+            interests=sanitize_user_input("、".join(params.get("interests", [])), max_length=200),
         )
 
         yield sse_event("thinking", label="正在为您规划潮汕旅行方案...")
 
+        # 开场白面向用户纯文本渲染，流式过滤 Markdown 符号
+        md_filter = MarkdownStreamFilter()
         async for chunk in narrator_llm.astream(narrator_prompt):
             token = chunk.content if hasattr(chunk, "content") else str(chunk)
             if token:
-                yield sse_event("token", content=token)
-                await asyncio.sleep(0)
+                cleaned = md_filter.feed(token)
+                if cleaned:
+                    yield sse_event("token", content=cleaned)
+                    await asyncio.sleep(0)
+        tail = md_filter.flush()
+        if tail:
+            yield sse_event("token", content=tail)
 
         yield sse_event("token", content="\n\n")
         await asyncio.sleep(0)
 
     except Exception as e:
-        print(f"[TripAgent] Narrator failed: {e}")
+        logger.error("[TripAgent] Narrator failed: %s", e)
         yield sse_event("thinking", label="正在为您规划3套旅行方案...")
 
     # === Step 2: 管道循环 ×3 ===
-    from ai.trip_graph import TripState, get_trip_graph
+    from ai.trip_graph import get_trip_graph
 
     graph = get_trip_graph()
-    completed_count = 0
+    stats = {"completed": 0}
 
-    for idx, theme_info in enumerate(PLAN_THEMES):
-        plan_id = theme_info["plan_id"]
+    for theme_info in PLAN_THEMES:
+        async for ev in _run_single_plan_pipeline(
+            graph, params, theme_info,
+            interest_hints=interest_hints, total=3, stats=stats,
+        ):
+            yield ev
 
-        initial_state: TripState = {
-            "origin": params.get("origin", ""),
-            "days": params.get("days", 3),
-            "crowd_type": params.get("crowd_type", "solo"),
-            "interests": params.get("interests", []),
-            "budget": params.get("budget", "mid"),
-            "theme": theme_info["desc"],
-            "plan_id": plan_id,
-            "route_framework": None,
-            "route_detail": None,
-            "food_recommendations": None,
-            "hotel_recommendations": None,
-            "merged_plan": None,
-            "error": None,
-        }
-
-        yield sse_event("thinking", label=f"开始生成方案{plan_id}...")
-
-        try:
-            # 流式执行图 — 每个节点完成后回调
-            async for event in graph.astream(initial_state, stream_mode="updates"):
-                node_name = list(event.keys())[0]
-                node_output = event[node_name]
-
-                # 更新 state（手动累积，因为 stream_mode="updates" 只返回 delta）
-                for k, v in node_output.items():
-                    if k in initial_state:
-                        initial_state[k] = v
-
-                if node_name == "orchestrator_plan":
-                    yield sse_event("thinking", label=f"方案{plan_id}路线框架已生成，正在规划具体路线...")
-                    yield sse_event("trip_card", plan=_build_partial_plan(initial_state))
-
-                elif node_name == "route_agent":
-                    yield sse_event("thinking", label=f"方案{plan_id}路线已规划，正在同步查询美食与酒店...")
-                    yield sse_event("trip_card", plan=_build_partial_plan(initial_state))
-
-                elif node_name == "food_agent":
-                    yield sse_event("trip_card", plan=_build_partial_plan(initial_state))
-                    # 如果酒店也已完成，提示即将合并
-                    if initial_state.get("hotel_recommendations"):
-                        yield sse_event("thinking", label=f"方案{plan_id}美食与酒店已就绪，正在生成完整方案...")
-
-                elif node_name == "hotel_agent":
-                    yield sse_event("trip_card", plan=_build_partial_plan(initial_state))
-                    # 如果美食也已完成，提示即将合并
-                    if initial_state.get("food_recommendations"):
-                        yield sse_event("thinking", label=f"方案{plan_id}美食与酒店已就绪，正在生成完整方案...")
-
-                elif node_name == "orchestrator_merge":
-                    plan = initial_state.get("merged_plan") or _build_partial_plan(initial_state)
-
-                    if plan and not plan.get("error"):
-                        completed_count += 1
-                        plan["_index"] = completed_count
-                        plan["_total"] = 3
-
-                        # 先发基础版 trip_card
-                        yield sse_event("thinking", label=f"方案{plan_id}已完成，正在加载周边信息...")
-                        yield sse_event("trip_card", plan=plan)
-
-                        # enricher (天气/人流/非遗/geo)
-                        if settings.ENABLE_ROUTE_ENRICHER:
-                            try:
-                                from ai.route_enricher import enrich_plan
-                                enrichment = await asyncio.wait_for(
-                                    enrich_plan(plan, interest_hints), timeout=8.0
-                                )
-                                plan["enrichment"] = enrichment["enrichment"]
-                                plan["route_geo"] = enrichment["route_geo"]
-                                yield sse_event("trip_card", plan=plan)
-
-                                # route_* 明细事件
-                                enrich = enrichment["enrichment"]
-                                pid = plan.get("plan_id")
-                                if enrich.get("weather"):
-                                    yield sse_event("route_weather", plan_id=pid, weather=enrich["weather"])
-                                if enrich.get("foods"):
-                                    yield sse_event("route_foods", plan_id=pid, foods=enrich["foods"])
-                                if enrich.get("heritages"):
-                                    yield sse_event("route_heritages", plan_id=pid, heritages=enrich["heritages"])
-                                if enrich.get("hotels"):
-                                    yield sse_event("route_hotels", plan_id=pid, hotels=enrich["hotels"])
-                                if enrich.get("crowd"):
-                                    yield sse_event("route_crowd", plan_id=pid, crowd=enrich["crowd"])
-                            except (asyncio.TimeoutError, Exception) as e:
-                                print(f"[TripAgent] Route enricher failed for plan {plan_id}: {e}")
-                    else:
-                        print(f"[TripAgent] Plan {plan_id} merge returned error or empty plan")
-                        yield sse_event("plan_failed", theme_id=plan_id, theme=theme_info["theme"],
-                                       error=initial_state.get("error", "merge 节点返回空"))
-
-        except Exception as e:
-            print(f"[TripAgent] Graph execution failed for plan {plan_id}: {e}")
-            yield sse_event("plan_failed", theme_id=plan_id, theme=theme_info["theme"],
-                           error=str(e)[:120])
+    completed_count = stats["completed"]
 
     # === Step 3: 结尾语 ===
     if completed_count == 0:
@@ -290,6 +362,47 @@ async def generate_trip_plans_stream(
                            f"部分方案因网络波动未能完成，您可以重新发起规划。")
     else:
         yield sse_event("token", content="\n\n以上是 3 套方案，各有侧重。您可以根据自己的偏好选择最心仪的一套，也可以告诉我需要调整的地方哦！")
+
+
+# ═══════════════════════════════════════════
+# 单套换一换 — SSE 流式入口
+# ═══════════════════════════════════════════
+
+async def regenerate_single_plan_stream(
+    params: dict,
+    plan_id: str,
+    avoid_items: list[str] | None = None,
+    interest_hints: list[str] | None = None,
+) -> AsyncGenerator[str, None]:
+    """重新生成单套方案（"换一换"）— 主题保持不变，避开上一版地点。
+
+    与 generate_trip_plans_stream 的区别：
+    - 只跑指定 plan_id 对应的主题管道（A=美食/B=文化/C=全景，主题硬编码不变）
+    - 注入 avoid_items 要求各 Agent 避开上一版的景点/餐厅/酒店
+    - 无 narrator 开场白与结尾语
+
+    Args:
+        params: {origin, days, crowd_type, interests, budget, user_waypoints, user_id}
+        plan_id: "A" / "B" / "C"
+        avoid_items: 上一版方案的地点名列表
+    """
+    theme_info = next((t for t in PLAN_THEMES if t["plan_id"] == plan_id), None)
+    if theme_info is None:
+        yield sse_event("error", message=f"未知方案 ID：{plan_id}")
+        return
+
+    from ai.trip_graph import get_trip_graph
+    graph = get_trip_graph()
+
+    yield sse_event("thinking", label=f"正在为您重新生成方案{plan_id}（避开您不满意的地点）...")
+
+    stats = {"completed": 0}
+    async for ev in _run_single_plan_pipeline(
+        graph, params, theme_info,
+        interest_hints=interest_hints, avoid_items=avoid_items,
+        total=1, stats=stats,
+    ):
+        yield ev
 
 
 # ═══════════════════════════════════════════

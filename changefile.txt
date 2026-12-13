@@ -1,0 +1,109 @@
+替换
+# ============================================================
+#  变更文件记录 · Changefile
+#  用途：记录每次代码变更涉及的文件，方便部署时替换服务器文件
+# ============================================================
+#  状态说明：
+#    ⬜ 待部署 — 文件已修改，尚未同步到服务器
+#    ✅ 已部署 — 文件已同步到服务器
+#  使用方式：
+#    1. 每次修改代码后，在本文件末尾追加变更记录
+#    2. 部署到服务器时，筛选 ⬜ 状态的文件进行替换
+#    3. 部署完成后，将对应条目的 ⬜ 改为 ✅
+# ============================================================
+
+--- 2026-07-24 前端切换生产模式 ---
+✅ frontend/.env.development | 已恢复（dev 模式仍需此文件提供 VITE_* 环境变量；生产构建不受影响，API key 已内联到 JS）
+✅ frontend/vite.config.js | manualChunks 修复 element-plus → vue 循环依赖（合并为 vue-vendor）+ terser 依赖补充
+✅ frontend/dist/ | 生产构建产物（128 文件，代码 2.6MB + 字体 4.5MB + 图片 23MB）
+
+--- 2026-07-23 多人并发稳定性修复（Phase 1 关键 + Phase 2/3 优化）---
+⬜ backend/routers/trip.py | P1.1 SMTP send_trip_email 包裹 asyncio.to_thread() 防事件循环阻塞 + P1.4 全部 4 个 AI 端点添加 RateLimiter（10次/分钟/用户）
+⬜ backend/ai/cs_agent.py | P1.2 _preloaded_histories finally 块清理，防止无限制内存增长导致 OOM
+⬜ backend/ai/llm.py | P1.3 ChatOpenAI 实例 lru_cache 缓存（最大 16），复用 httpx 连接池，防并发 SSE 时 socket 耗尽
+⬜ backend/utils/rate_limit.py | P1.5 allow() + remaining() 空键清理，防慢速内存泄漏
+⬜ backend/routers/message.py | P2.3 会话列表 N+1 查询优化：last_msg → 单次 MAX(id) GROUP BY + 批量 IN；unread → 单次 GROUP BY
+⬜ frontend/vite.config.js | P2.1 manualChunks 改为函数式（id.includes），修复 string-key 在 unplugin-vue-components 下不生效致入口 1.7MB 的问题
+⬜ frontend/index.html | P2.2 添加 Noto Sans SC 400 字体 preload link
+⬜ frontend/src/views/user/Register.vue | P3.1 添加 onUnmounted 清理 setInterval 定时器
+⬜ frontend/src/views/CustomerService.vue | P3.2 添加 onBeforeUnmount 调用 abort() 断开 SSE
+⬜ frontend/src/components/business/ChatWidget.vue | P3.2 添加 onBeforeUnmount 调用 abort() + 移除拖拽事件监听
+
+--- 2026-07-23 性能优化（第一优先）---
+⬜ frontend/src/main.js | 移除 Element Plus 全量导入 (~500KB gzip)，改为按需导入 + ConfigProvider locale
+⬜ frontend/src/App.vue | 包裹 el-config-provider 提供中文 locale
+⬜ frontend/src/assets/styles/global.css | 移除 Google Fonts @import，改为本地 @font-face 声明
+⬜ frontend/src/components/business/WeatherChart.vue | 修复 import * as echarts 全量导入，改为 tree-shaken 按需导入 (~600KB)
+✅ frontend/vite.config.js | 新增 build 配置：manualChunks 代码分割 + terser 压缩 + drop_console（P2.1 升级为函数式 + 2026-07-24 修复循环依赖）
+⬜ frontend/index.html | 添加 meta description、DNS prefetch (高德地图)、inline favicon 防 404
+✅ frontend/public/fonts/ | 7 个 woff2 字体文件 + @font-face 声明，需随部署同步到服务器 fonts/ 目录
+⬜ frontend/public/images/ | 首页大图待压缩 — 详见底部 PENDING
+
+--- 2026-07-23 高德地图后台运行修复 ---
+⬜ frontend/src/components/common/MapContainer.vue | 修复 TrafficLayer autoRefresh 后台持续请求 + map.destroy 不彻底
+⬜ frontend/src/composables/useRouteDriving.js | 新增 Driving 实例追踪，clearAll() 统一清理，避免 AMap.Driving 内部定时器泄漏
+⬜ frontend/src/views/trip/TripCreate.vue | onBeforeUnmount 新增 driving.clearAll()；离开确认文案修正 + 移除 sessionStorage 限流，防止静默丢方案
+
+--- 2026-07-23 SSE DetachedInstanceError 修复 ---
+⬜ backend/routers/trip.py | plan/stream + plan/regenerate 修复 DetachedInstanceError：current_user.id 提前读取到局部变量，避免异步生成器执行时 DB session 已关闭
+
+--- 2026-07-23 行程路线节点坐标异常修复 ---
+⬜ backend uvicorn main:app --reload --port 8000/ai/agents/route_agent.py | ROUTE_AGENT_PROMPT 禁止 LLM 估算/编造坐标（找不到填 null）；_build_candidates_section 追加全局 HARDCODED_GEO 坐标参考；_fallback_candidates_section 扩充坐标条目
+⬜ backend/ai/agents/orchestrator.py | ORCHESTRATOR_MERGE_PROMPT 禁止 merge 阶段 LLM 篡改/编造坐标
+⬜ backend/ai/route_enricher.py | 反转 geocoding 优先级（HARDCODED_GEO > DB > AI coords）；新增 _validate_waypoint_coords() 坐标范围+城市距离校验，异常节点丢弃；新增 _build_db_geo_index() 从 DB 自动扩充坐标索引；新增 _db_geo_cache 模块级缓存
+⬜ frontend/src/utils/mapAdapter.js | 新增 isValidChaoshanCoord() 前端兜底过滤；extractPlanWaypoints() 过滤超出潮汕范围的异常坐标
+
+--- 2026-07-23 AI 聊天页面修复 ---
+⬜ backend/ai/agent_dispatcher.py | chat 意图补兜底 thinking 事件（冲泡中...）
+⬜ backend/ai/cs_agent.py | chat_stream 内补分阶段 thinking 事件（冲泡中→查阅资料→联网搜索→思考中）
+⬜ frontend/src/views/CustomerService.vue | 新增 refreshSessions() 实时刷新会话列表；延迟创建 assistant 消息消除双"潮"头像（等首个内容到达时才 push）
+⬜ frontend/src/components/business/ChatWidget.vue | sendMessage 后立即 setThinking('冲泡中...')；thinking 标签改为动态显示 store 值；意图导航按钮移入气泡内部底部
+
+--- 2026-07-23 CustomerService 侧边栏会话列表修复 ---
+⬜ frontend/src/views/CustomerService.vue | onDone 先存档后刷新（修复 refreshSessions 在 saveCurrentGuestSession 之前的顺序 bug）；finalizeAborted/onError 补 refreshSessions；catch 块加 console.error 日志
+⬜ backend/ai/cs_agent.py | DBChatMessageHistory.__init__ 新增 _dirty=False 初始化 + chat_stream 持久化前设 _dirty=True（修复 chat/heritage/festival 意图消息从不落库的根因）；移除 chat_stream 内部重复 done 事件
+⬜ frontend/src/views/CustomerService.vue | onDone/onError 加 await refreshSessions()
+
+--- 2026-07-23 行程调整 UX 优化（自动滚动 + 原地加载遮罩）---
+⬜ frontend/src/views/trip/TripCreate.vue | refine-panel 加 template ref + openRefinePanel 加 nextTick scrollIntoView 自动滚动；新增 activityRefining ref（独立于 refining）追踪调整中的活动；sendRefine 设值 / confirmRefine+undoRefine+closeRefinePanel 清值；TripCard 传入 :refiningActivity
+⬜ frontend/src/components/business/TripCard.vue | 新增 refiningActivity prop；活动行加 position:relative + activity-refining-mask 遮罩（"AI 正在调整中..."），复用 regen-spin 动画
+
+--- 2026-07-23 行程保存提示信息修复 ---
+⬜ frontend/src/components/business/TripCard.vue | handleSave() 已保存检查提前到 savingEnabled 检查之前，防止已保存行程误显示"数据加载中"
+⬜ frontend/src/views/trip/TripCreate.vue | savingEnabled 初始化改用 tripStore.hasSavedPlans，避免从 localStorage 恢复数据后仍为 false
+
+--- 2026-07-23 聊天记录全场景持久化修复 ---
+⬜ frontend/src/stores/chat.js | 新增 localStorage 游客会话管理（saveGuestSession/loadGuestSessions/loadGuestMessages）；startNewSession 前自动存档；addMessage 自动保存
+⬜ frontend/src/views/CustomerService.vue | 游客侧边栏从 localStorage 加载；登录用户 onMounted 自动恢复最近会话；onDone/onError 游客存档
+⬜ frontend/src/components/business/ChatWidget.vue | onMounted 游客恢复上次会话；onDone/onError 游客存档
+
+--- 2026-07-23 聊天记录用户隔离修复 — 防止多账号数据混淆 ---
+⬜ backend/ai/cs_agent.py | _load_messages() 增加 user_id 过滤 + _persist_messages() DELETE 增加 user_id 过滤 + 跨用户冲突检测
+⬜ backend/ai/agent_dispatcher.py | _persist_message() 增加会话所有权冲突检测，拒绝跨用户写入
+⬜ backend/ai/intent_router.py | _get_chat_history + _format_history + _classify_intent + _continue_collecting + _save_session_state 全链路增加 user_id 感知和跨用户冲突检测
+⬜ frontend/src/stores/user.js | logout() 清除 chat_session_id / guest_chat_sessions / guest_last_session_id
+⬜ frontend/src/stores/chat.js | 新增 resetSession() 方法
+⬜ frontend/src/views/CustomerService.vue | watch userStore.user?.id 用户切换时重置会话
+⬜ frontend/src/components/business/ChatWidget.vue | watch userStore.user?.id 用户切换时重置会话
+
+--- 2026-07-23 美食推荐历史消息 JSON 格式修复 ---
+⬜ backend/ai/agent_dispatcher.py | food 意图落库从 json.dumps 改为人类可读格式化文本，防止历史消息显示原始 JSON
+⬜ frontend/src/views/CustomerService.vue | switchSession() 加载历史时检测 JSON 遗留数据，兜底解析为 food cards
+
+--- 2026-07-23 V3.0 (latest) ---
+⬜ backend/seed.py | 种子数据扩充，新增真实美食/非遗/节日数据与图片
+⬜ data/seed_data.sql | 种子数据 SQL 导出
+⬜ frontend.zip | 前端构建产物打包
+⬜ frontend/public/images/events/**/*.png | 新增节日/非遗图片资源（南澳后宅元宵渔灯会、妈祖诞辰巡游等）
+
+--- 旧版本 (已部署，仅供参考) ---
+# 以下为 V3.0 之前已部署的文件，仅保留作历史记录
+# ✅ V2.3 — 2026-07-14 代码审查修复（详见 memory/2026-07-14-code-audit.md）
+# ✅ V2.2 — AI 聊天 + 行程规划修复
+# ✅ V2.1 — 收藏状态 + 社区动态修复
+# ✅ V2.0 — 初版部署
+
+--- PENDING — 待处理事项 ---
+⚠️ frontend/public/images/ 首页大图压缩 | homehero3.png (5.1MB) / 岁时节庆.png (1.8MB) / 非遗民俗.png (1.7MB)
+   homehero2.png (1.7MB) / 美食推荐.png (1.5MB) / homehero1.png (1.5MB) / 小公园.png (1.4MB)
+   社区动态.png (1.0MB) / 潮汕三日游.png (232KB) | 合计首页加载 15+MB → 转 WebP 可缩至 ~3MB

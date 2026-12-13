@@ -8,9 +8,31 @@ Phase 6: 新增 ModelSelector 三层降级链 + reasoning_level 参数。
     llm = get_llm(reasoning_level="high")  # 新接口，按推理等级自动选模型+降级
     response = await llm.ainvoke("你好")
 """
+from functools import lru_cache
 from config import get_settings
 
 settings = get_settings()
+
+
+@lru_cache(maxsize=16)
+def _cached_zhipu_llm(temperature: float, streaming: bool, request_timeout: int,
+                       max_tokens: int | None = None):
+    """缓存的智谱 ChatOpenAI 实例 — 复用 httpx 连接池。"""
+    return _get_zhipu_llm(temperature, streaming, request_timeout, max_tokens)
+
+
+@lru_cache(maxsize=16)
+def _cached_deepseek_llm(temperature: float, streaming: bool, request_timeout: int,
+                          max_tokens: int | None = None):
+    """缓存的 DeepSeek ChatOpenAI 实例 — 复用 httpx 连接池。"""
+    return _get_deepseek_llm(temperature, streaming, request_timeout, max_tokens)
+
+
+@lru_cache(maxsize=16)
+def _cached_qwen_llm(temperature: float, streaming: bool, request_timeout: int,
+                      max_tokens: int | None = None):
+    """缓存的千问 ChatOpenAI 实例 — 复用 httpx 连接池。"""
+    return _get_qwen_llm(temperature, streaming, request_timeout, max_tokens)
 
 
 def get_llm(temperature: float = 0.7, streaming: bool = True, request_timeout: int = 30,
@@ -45,15 +67,15 @@ def get_llm(temperature: float = 0.7, streaming: bool = True, request_timeout: i
             reasoning_level=reasoning_level,
         )
 
-    # 兼容模式：原有 provider 逻辑
+    # 兼容模式：原有 provider 逻辑（带实例缓存，复用 httpx 连接池）
     provider = settings.LLM_PROVIDER
 
     if provider == "zhipu":
-        return _get_zhipu_llm(temperature, streaming, request_timeout, max_tokens, model_kwargs)
+        return _cached_zhipu_llm(temperature, streaming, request_timeout, max_tokens)
     elif provider == "deepseek":
-        return _get_deepseek_llm(temperature, streaming, request_timeout, max_tokens, model_kwargs)
+        return _cached_deepseek_llm(temperature, streaming, request_timeout, max_tokens)
     elif provider == "qwen":
-        return _get_qwen_llm(temperature, streaming, request_timeout, max_tokens, model_kwargs)
+        return _cached_qwen_llm(temperature, streaming, request_timeout, max_tokens)
     else:
         raise ValueError(f"不支持的 LLM 提供商: {provider}")
 

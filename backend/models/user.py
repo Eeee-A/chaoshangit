@@ -20,6 +20,7 @@ class User(Base):
     interests: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     role: Mapped[str] = mapped_column(String(10), default="user")
     is_disabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
 

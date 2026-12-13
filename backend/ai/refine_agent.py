@@ -6,26 +6,45 @@ SSE 事件输出：
 """
 import json
 import asyncio
+import logging
 from typing import AsyncGenerator
 
 from ai.llm import get_llm
 from ai.prompts import REFINE_PROMPT, clean_json, repair_json, sse_event
 from config import get_settings
 
+logger = logging.getLogger(__name__)
 
-async def refine_plan_stream(plan: dict, user_request: str) -> AsyncGenerator[str, None]:
+
+async def refine_plan_stream(
+    plan: dict,
+    user_request: str,
+    scope: dict | None = None,
+    constraints: dict | None = None,
+) -> AsyncGenerator[str, None]:
     """流式调整旅行方案 — SSE 事件流生成器。
 
     Args:
         plan: 原始 plan 对象（含 plan_id/enrichment/route_geo）
         user_request: 用户修改要求，如"把酒店换成便宜的"
+        scope: 调整范围限定，如 {"day": 2} / {"day": 2, "activity_name": "广济桥"}
+        constraints: 结构化参数微调，如 {"days": 4, "budget": "low", "preferences": [...]}
 
     Yields:
         SSE 格式的事件字符串
     """
     settings = get_settings()
     plan_id = plan.get("plan_id", "X")
-    original_json = json.dumps(plan, ensure_ascii=False, indent=2)
+    # 剥离大字段再进 prompt：enrichment/route_geo 由后续逻辑复用或重新生成，
+    # LLM 无需看到也不应回显（否则输出极易超过 max_tokens 被截断）
+    _PROMPT_EXCLUDE = {"enrichment", "route_geo", "_route_quality", "_index", "_total"}
+    slim_plan = {k: v for k, v in plan.items() if k not in _PROMPT_EXCLUDE}
+    original_json = json.dumps(slim_plan, ensure_ascii=False, indent=2)
+
+    scope = scope or {}
+    constraints = constraints or {}
+    scope_day = scope.get("day")
+    expected_days = constraints.get("days")
 
     llm = get_llm(temperature=0.6, streaming=False, request_timeout=180, max_tokens=4096,
                   model_kwargs={"response_format": {"type": "json_object"}})
@@ -34,9 +53,12 @@ async def refine_plan_stream(plan: dict, user_request: str) -> AsyncGenerator[st
     yield sse_event("thinking", label=f"正在根据您的要求调整方案{plan_id}...")
 
     # Step 2: 构建 prompt 并生成
+    from utils.prompt_guard import sanitize_user_input
     prompt = REFINE_PROMPT.format(
         original_plan_json=original_json,
-        user_request=user_request,
+        user_request=sanitize_user_input(user_request),
+        scope_section=_build_scope_section(scope),
+        constraint_section=_build_constraint_section(constraints),
     )
 
     refined_plan = None
@@ -86,7 +108,23 @@ async def refine_plan_stream(plan: dict, user_request: str) -> AsyncGenerator[st
                     yield sse_event("error", message=f"JSON 解析失败: {str(direct_err)[:60]}")
                     return
 
-            # Parse succeeded
+            # Parse succeeded — 天数约束校验（不符则重试一次）
+            if expected_days:
+                got_days = len(refined_plan.get("days") or [])
+                if got_days != expected_days and attempt == 1:
+                    prompt = (
+                        f"⚠️ 上一次输出的 days 数组包含 {got_days} 个元素，"
+                        f"但要求恰好 {expected_days} 个（day=1..{expected_days}）。"
+                        f"请修正后重新输出完整 JSON。\n\n"
+                        + prompt
+                    )
+                    refined_plan = None
+                    continue
+                if got_days != expected_days:
+                    logger.warning(
+                        "[RefineAgent] days count mismatch after retry: got %s, expected %s",
+                        got_days, expected_days,
+                    )
             break
 
         except asyncio.TimeoutError:
@@ -108,10 +146,18 @@ async def refine_plan_stream(plan: dict, user_request: str) -> AsyncGenerator[st
     refined_plan["plan_id"] = plan_id
     refined_plan["_refined"] = True
 
+    # 确定性保护：scope.day 限定时，非目标天用原方案逐字回填（LLM 顺手改了也强制还原）
+    if scope_day:
+        refined_plan["days"] = _backfill_days(plan.get("days", []), refined_plan.get("days", []), scope_day)
+
     # 检查是否需要重新 enrichment
     original_days = plan.get("days", [])
     new_days = refined_plan.get("days", [])
     locations_changed = _locations_changed(original_days, new_days)
+
+    # 天数变化时强制重新 enrichment（route_geo 必然过期）
+    if expected_days and expected_days != len(original_days):
+        locations_changed = True
 
     # Step 3: 流式 token 输出（精简版思考过程）
     yield sse_event("token", content=f"方案{plan_id}已按您的要求调整完成。")
@@ -139,12 +185,10 @@ async def refine_plan_stream(plan: dict, user_request: str) -> AsyncGenerator[st
                 yield sse_event("route_heritages", plan_id=plan_id, heritages=enrich["heritages"])
             if enrich.get("hotels"):
                 yield sse_event("route_hotels", plan_id=plan_id, hotels=enrich["hotels"])
-            if enrich.get("crowd"):
-                yield sse_event("route_crowd", plan_id=plan_id, crowd=enrich["crowd"])
         except asyncio.TimeoutError:
             yield sse_event("trip_card", plan=refined_plan)
         except Exception as e:
-            print(f"[RefineAgent] Route enricher failed: {e}")
+            logger.error("[RefineAgent] Route enricher failed: %s", e)
             yield sse_event("trip_card", plan=refined_plan)
     else:
         # 复用原 enrichment（地点无变化）
@@ -152,6 +196,104 @@ async def refine_plan_stream(plan: dict, user_request: str) -> AsyncGenerator[st
             refined_plan["enrichment"] = plan.get("enrichment")
             refined_plan["route_geo"] = plan.get("route_geo")
         yield sse_event("trip_card", plan=refined_plan)
+
+
+# ── scope/constraints prompt 段构建 ─────────────────────
+
+_BUDGET_LABELS = {"low": "经济（low）", "mid": "舒适（mid）", "high": "奢华（high）"}
+_CROWD_LABELS = {"solo": "独自旅行", "couple": "情侣出游", "family": "家庭出游", "friends": "朋友结伴"}
+
+
+def _build_scope_section(scope: dict) -> str:
+    """构建调整范围限定段。scope 为空返回空字符串。"""
+    day = scope.get("day")
+    if not day:
+        return ""
+
+    from utils.prompt_guard import sanitize_user_input
+    activity_name = scope.get("activity_name")
+
+    if activity_name:
+        safe_name = sanitize_user_input(str(activity_name), max_length=100)
+        return (
+            f"\n## 🎯 调整范围（硬性限制）\n"
+            f"只针对第 {day} 天的活动「{safe_name}」进行替换/调整，"
+            f"该天的其他活动以及其余所有天的内容必须逐字保持不变。"
+        )
+    return (
+        f"\n## 🎯 调整范围（硬性限制）\n"
+        f"**只允许修改第 {day} 天**的内容，其余天的 title 和 activities 必须逐字保持不变。"
+    )
+
+
+def _build_constraint_section(constraints: dict) -> str:
+    """构建结构化参数调整段。constraints 为空返回空字符串。"""
+    if not constraints:
+        return ""
+
+    from utils.prompt_guard import sanitize_user_input
+    lines = []
+
+    days = constraints.get("days")
+    if days:
+        lines.append(
+            f"- 行程天数改为 **{days} 天**：days 数组必须恰好包含 {days} 个元素"
+            f"（day=1..{days}），并相应增删每日行程"
+        )
+    budget = constraints.get("budget")
+    if budget:
+        lines.append(
+            f"- 预算档位改为 **{_BUDGET_LABELS.get(budget, budget)}**："
+            f"重新匹配酒店/餐饮价位，并重算 estimated_cost"
+        )
+    crowd_type = constraints.get("crowd_type")
+    if crowd_type:
+        crowd_str = str(crowd_type)
+        # 前端 crowd_type 可能是人数（"2"/"7+"）或人群类型（solo/couple/...）
+        label = _CROWD_LABELS.get(
+            crowd_str,
+            f"{crowd_str}人" if crowd_str.rstrip("+").isdigit() else crowd_str,
+        )
+        lines.append(
+            f"- 出行人群改为 **{label}**："
+            f"调整行程节奏和活动类型以适配该人群"
+        )
+    preferences = constraints.get("preferences")
+    if preferences:
+        safe_prefs = sanitize_user_input("、".join(str(p) for p in preferences), max_length=200)
+        lines.append(f"- 兴趣偏好改为：**{safe_prefs}**：活动选择向这些偏好倾斜")
+
+    if not lines:
+        return ""
+
+    return "\n## 🔧 参数调整（必须全部满足）\n" + "\n".join(lines)
+
+
+def _backfill_days(original_days: list, new_days: list, scope_day: int) -> list:
+    """scope.day 限定时的确定性保护：非目标天用原方案逐字回填。
+
+    LLM 即使顺手改了其他天，也强制还原；LLM 丢掉的天也从原方案补回。
+    """
+    orig_by_day = {d.get("day"): d for d in (original_days or []) if isinstance(d, dict)}
+
+    merged = []
+    for d in (new_days or []):
+        if not isinstance(d, dict):
+            continue
+        dn = d.get("day")
+        if dn != scope_day and dn in orig_by_day:
+            merged.append(orig_by_day[dn])  # 非目标天 → 原样回填
+        else:
+            merged.append(d)
+
+    # LLM 丢掉的天补回
+    present = {d.get("day") for d in merged}
+    for dn, d in orig_by_day.items():
+        if dn not in present:
+            merged.append(d)
+
+    merged.sort(key=lambda x: x.get("day") or 0)
+    return merged
 
 
 def _locations_changed(original_days: list, new_days: list) -> bool:

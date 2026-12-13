@@ -49,6 +49,7 @@ defineEmits(['toggle'])
   flex-shrink: 0;
   transition: width 0.2s;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .admin-sidebar.collapsed { width: 64px; }
@@ -132,5 +133,7 @@ defineEmits(['toggle'])
 @media (max-width: 768px) {
   .admin-sidebar { width: 64px; }
   .brand-title, .nav-item span, .back-link { display: none; }
+  /* 移动端宽度被强制 64px，折叠按钮点击无效果，隐藏避免误导 */
+  .sidebar-toggle { display: none; }
 }
 </style>

@@ -381,48 +381,6 @@ plan_content = {
                         "lng": 116.6450,
                     },
                 ],
-                "crowd": [
-                    {
-                        "location_name": "小公园骑楼",
-                        "crowd_level": "高",
-                        "estimated_count": 3500,
-                        "distance_km": 0.1,
-                        "lat": 23.3590,
-                        "lng": 116.6830,
-                    },
-                    {
-                        "location_name": "广济桥",
-                        "crowd_level": "高",
-                        "estimated_count": 4200,
-                        "distance_km": 0.2,
-                        "lat": 23.6670,
-                        "lng": 116.6540,
-                    },
-                    {
-                        "location_name": "牌坊街",
-                        "crowd_level": "中",
-                        "estimated_count": 2800,
-                        "distance_km": 0.3,
-                        "lat": 23.6645,
-                        "lng": 116.6505,
-                    },
-                    {
-                        "location_name": "南澳岛",
-                        "crowd_level": "中",
-                        "estimated_count": 2100,
-                        "distance_km": 0.5,
-                        "lat": 23.4230,
-                        "lng": 117.0280,
-                    },
-                    {
-                        "location_name": "揭阳学宫",
-                        "crowd_level": "低",
-                        "estimated_count": 600,
-                        "distance_km": 0.1,
-                        "lat": 23.5515,
-                        "lng": 116.3730,
-                    },
-                ],
                 "interest_matches": [
                     {
                         "hint": "美食",

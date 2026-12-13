@@ -34,6 +34,7 @@
         <el-form-item label="标签">
           <div class="preset-tags">
             <button
+              type="button"
               v-for="t in presetTags"
               :key="t"
               :class="['tea-pill', 'tea-pill--sm', { active: form.tags.includes(t) }]"
@@ -63,7 +64,8 @@
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { createPost } from '@/api'
+import { communityApi } from '@/api/community'
+const createPost = communityApi.create.bind(communityApi)
 import TagInput from '@/components/common/TagInput.vue'
 import ImageUploader from '@/components/common/ImageUploader.vue'
 
@@ -169,4 +171,11 @@ async function publish() {
 .tea-pill--sm:hover { border-color: var(--brand-red); color: var(--brand-red); }
 .tea-pill--sm.active { background: var(--brand-red); color: #fff; border-color: var(--brand-red); }
 .tea-pill--sm:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ── 移动端 ── */
+@media (max-width: 767px) {
+  .form-card {
+    padding: var(--space-lg);
+  }
+}
 </style>

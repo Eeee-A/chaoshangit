@@ -19,15 +19,23 @@
       <h3 class="food-card__name">{{ food.name }}</h3>
       <div class="food-card__meta">
         <span class="food-card__score">⭐ {{ (food.score ?? food.rating ?? 4.5).toFixed(1) }}</span>
-        <span v-if="food.price_range" class="food-card__price">{{ food.price_range }}</span>
+        <span
+          class="food-card__price"
+          :class="{ 'food-card__price--muted': singlePrice.muted }"
+        >{{ singlePrice.text }}</span>
       </div>
       <p v-if="food.reason || food.description" class="food-card__desc">
         {{ food.reason || (typeof food.description === 'string' ? food.description.slice(0, 80) : '') }}
       </p>
     </div>
 
-    <button class="food-card__fav" @click.stop="$emit('favorite', food)" title="收藏">
-      <span class="food-card__fav-icon">♥</span>
+    <button
+      class="food-card__fav"
+      :class="{ 'food-card__fav--active': isFavorited }"
+      @click.stop="$emit('favorite', food)"
+      :title="isFavorited ? '取消收藏' : '收藏'"
+    >
+      <span class="food-card__fav-icon">{{ isFavorited ? '♥' : '♡' }}</span>
     </button>
   </article>
 
@@ -52,12 +60,20 @@
           <strong>{{ item.name }}</strong>
           <div class="food-card__meta">
             <span class="food-card__score">⭐ {{ (item.score ?? item.rating ?? 4.5).toFixed(1) }}</span>
-            <span v-if="item.price_range" class="food-card__price">{{ item.price_range }}</span>
+            <span
+              class="food-card__price"
+              :class="{ 'food-card__price--muted': formatPrice(item.price_range, item.type).muted }"
+            >{{ formatPrice(item.price_range, item.type).text }}</span>
           </div>
           <p class="food-card__desc">{{ item.reason || '' }}</p>
         </div>
-        <button class="food-card__fav" @click.stop="$emit('favorite', item)" title="收藏">
-          <span class="food-card__fav-icon">♥</span>
+        <button
+          class="food-card__fav"
+          :class="{ 'food-card__fav--active': isItemFavorited(item) }"
+          @click.stop="$emit('favorite', item)"
+          :title="isItemFavorited(item) ? '取消收藏' : '收藏'"
+        >
+          <span class="food-card__fav-icon">{{ isItemFavorited(item) ? '♥' : '♡' }}</span>
         </button>
       </div>
     </div>
@@ -65,12 +81,15 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
-defineProps({
+const props = defineProps({
   food: { type: Object, default: null },
   items: { type: Array, default: () => [] },
   summary: { type: String, default: '' },
+  isFavorited: { type: Boolean, default: false },
+  favoritedIds: { type: Object, default: () => ({}) },
 })
 
 defineEmits(['favorite'])
@@ -81,6 +100,19 @@ function goDetail(item) {
   const id = item.id || item.food_id
   if (id) router.push(`/foods/${id}`)
 }
+
+function isItemFavorited(item) {
+  const id = item.id || item.food_id
+  return !!props.favoritedIds[id]
+}
+
+function formatPrice(priceRange, type) {
+  if (!priceRange) return { text: '暂无相关信息', muted: true }
+  const prefix = type === 'shop' ? '人均: ' : '均价: '
+  return { text: prefix + priceRange, muted: false }
+}
+
+const singlePrice = computed(() => formatPrice(props.food?.price_range, props.food?.type))
 </script>
 
 <style scoped>
@@ -187,6 +219,12 @@ function goDetail(item) {
   border-radius: var(--radius-full);
 }
 
+.food-card__price--muted {
+  color: var(--text-muted);
+  background: var(--bg-surface-alt);
+  font-weight: var(--fw-normal);
+}
+
 .food-card__desc {
   font-size: var(--fs-sm);
   color: var(--text-secondary);
@@ -227,6 +265,17 @@ function goDetail(item) {
   color: var(--brand-red);
   font-size: var(--fs-sm);
   line-height: 1;
+}
+
+/* favorited active state */
+.food-card__fav--active {
+  background: var(--brand-red-light);
+}
+
+.food-card__fav--active .food-card__fav-icon {
+  color: var(--brand-red);
+  font-size: var(--fs-base);
+  transform: scale(1.2);
 }
 
 /* ── Collection mode ── */
@@ -294,6 +343,33 @@ function goDetail(item) {
 @media (prefers-reduced-motion: reduce) {
   .food-card:hover {
     transform: none;
+  }
+}
+
+/* ── 手机端 masonry 一行两条：半宽卡片紧凑化（仅限网格内，不影响其他复用场景） ── */
+@media (max-width: 639px) {
+  .masonry-container .food-card--single .food-card__image {
+    height: 120px;
+  }
+  .masonry-container .food-card__plaque {
+    padding: var(--space-xs) var(--space-sm);
+  }
+  .masonry-container .food-card__plaque-label {
+    font-size: var(--fs-xs);
+  }
+  .masonry-container .food-card__body {
+    padding: var(--space-sm);
+  }
+  .masonry-container .food-card__name {
+    font-size: var(--fs-base);
+  }
+  .masonry-container .food-card__desc {
+    -webkit-line-clamp: 1;
+  }
+  .masonry-container .food-card__fav {
+    top: 40px;
+    width: 28px;
+    height: 28px;
   }
 }
 </style>

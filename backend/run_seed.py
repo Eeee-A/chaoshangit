@@ -85,49 +85,16 @@ async def main():
                 "s": h[5], "pmin": h[6], "pmax": h[7], "t": h[8], "d": h[9], "rec": h[10]})
         print(f"  [hotels] Inserted {len(hotels)}")
 
-        # ═══ 4. 人流监测点 ═══
-        crowds = [
-            ("小公园", "汕头", 23.3550, 116.6710, 8000),
-            ("南澳岛", "汕头", 23.4400, 117.0800, 15000),
-            ("八合里海记(总店)", "汕头", 23.3620, 116.7080, 500),
-            ("汕头市博物馆", "汕头", 23.3680, 116.6820, 2000),
-            ("广场轮渡", "汕头", 23.3520, 116.6760, 2000),
-            ("西堤公园", "汕头", 23.3480, 116.6650, 3000),
-            ("广济桥", "潮州", 23.6650, 116.6480, 6000),
-            ("牌坊街", "潮州", 23.6680, 116.6450, 10000),
-            ("开元寺", "潮州", 23.6670, 116.6430, 3000),
-            ("韩文公祠", "潮州", 23.6640, 116.6540, 1500),
-            ("龙湖古寨", "潮州", 23.6100, 116.6800, 2000),
-            ("揭阳学宫", "揭阳", 23.5430, 116.3580, 1500),
-            ("城隍庙", "揭阳", 23.5420, 116.3560, 1000),
-            ("进贤门", "揭阳", 23.5450, 116.3550, 1200),
-            ("黄岐山", "揭阳", 23.5580, 116.3750, 2000),
-            ("凤山妈祖", "汕尾", 22.7820, 115.3750, 3000),
-            ("红海湾", "汕尾", 22.7200, 115.5800, 8000),
-            ("玄武山", "汕尾", 22.9500, 115.8500, 2000),
-        ]
-        for c in crowds:
-            try:
-                await db.execute(text(
-                    "INSERT INTO crowd_locations (location_name,region,latitude,longitude,base_capacity) "
-                    "VALUES (:n,:r,:lat,:lng,:cap)"
-                ), {"n": c[0], "r": c[1], "lat": c[2], "lng": c[3], "cap": c[4]})
-            except Exception:
-                pass
-        print(f"  [crowd_locations] Inserted {len(crowds)}")
-
         await db.commit()
 
         # ═══ 验证 ═══
         r1 = (await db.execute(text("SELECT COUNT(*) FROM heritages WHERE latitude IS NOT NULL"))).scalar()
         r2 = (await db.execute(text("SELECT COUNT(*) FROM folk_events WHERE latitude IS NOT NULL"))).scalar()
         r3 = (await db.execute(text("SELECT COUNT(*) FROM hotels"))).scalar()
-        r4 = (await db.execute(text("SELECT COUNT(*) FROM crowd_locations"))).scalar()
         print(f"\n=== 验证 ===")
         print(f"heritages with coords:  {r1}/10")
         print(f"folk_events with coords: {r2}/8")
         print(f"hotels:                 {r3}/27")
-        print(f"crowd_locations:        {r4}/18")
 
 
 if __name__ == "__main__":

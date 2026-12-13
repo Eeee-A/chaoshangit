@@ -96,7 +96,12 @@
 import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Search, Loading } from '@element-plus/icons-vue'
-import { getFoods, getHeritages, getEvents } from '@/api'
+import { foodApi } from '@/api/food'
+import { heritageApi } from '@/api/heritage'
+import { eventApi } from '@/api/event'
+const getFoods = foodApi.list.bind(foodApi)
+const getHeritages = heritageApi.list.bind(heritageApi)
+const getEvents = eventApi.list.bind(eventApi)
 import EmptyState from './EmptyState.vue'
 import { debounce } from '@/utils/debounce'
 
