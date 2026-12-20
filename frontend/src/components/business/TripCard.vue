@@ -102,8 +102,9 @@
               <button
                 v-if="act.type !== 'transport' && act.type !== 'rest'"
                 class="activity-swap-btn"
-                title="不喜欢这个地点？换一个"
-                @click="$emit('refineActivity', { plan: currentPlan, day: day.day, activity: act })"
+                :disabled="operationLocked || isRegenerating"
+                :title="operationLocked || isRegenerating ? 'AI 正在处理中，请稍候' : '不喜欢这个地点？换一个'"
+                @click="!operationLocked && !isRegenerating && $emit('refineActivity', { plan: currentPlan, day: day.day, activity: act })"
               >
                 🔁 换掉
               </button>
@@ -285,7 +286,12 @@ const props = defineProps({
 
 const emit = defineEmits(['save', 'refresh', 'planChange', 'refine', 'export', 'sendEmail', 'refineActivity'])
 
-const activePlan = ref(props.plans[0]?.plan_id || 'A')
+// 初始选项与父页面已记录的当前方案保持一致；未记录时回退到第一套方案
+const activePlan = ref(
+  props.plans.find(LYH_plan => LYH_plan.plan_id === props.activePlanId)?.plan_id
+  || props.plans[0]?.plan_id
+  || 'A'
+)
 const activeDays = ref(1)
 
 const currentPlan = computed(() =>
@@ -599,9 +605,18 @@ function copyPlan() {
 
 .activity-item:hover .activity-swap-btn { opacity: 1; }
 
-.activity-swap-btn:hover {
+.activity-swap-btn:hover:not(:disabled) {
   color: var(--primary);
   border-color: var(--primary);
+}
+
+.activity-swap-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+@media (hover: none) {
+  .activity-swap-btn:disabled { opacity: 0.35; }
 }
 
 /* 触屏设备无 hover，始终显示 */

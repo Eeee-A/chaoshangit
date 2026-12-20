@@ -8,6 +8,7 @@ import json
 import asyncio
 import logging
 import re
+from copy import deepcopy
 from typing import AsyncGenerator
 
 from ai.llm import get_llm
@@ -18,11 +19,12 @@ logger = logging.getLogger(__name__)
 
 
 def LYH_catalogue_refine_prompt(LYH_plan, LYH_request, LYH_scope, LYH_constraints, LYH_context):
-    from ai.LYH_planning import LYH_candidates_for_prompt, LYH_requirements_for_prompt
+    from ai.LYH_planning import LYH_candidates_for_prompt, LYH_requirements_for_prompt, LYH_scope_day_numbers
     from utils.prompt_guard import sanitize_user_input
 
+    LYH_scope_days = LYH_scope_day_numbers(LYH_scope)
     LYH_source_days = [LYH_day for LYH_day in LYH_plan.get("days", [])
-                       if not LYH_scope.get("day") or LYH_day.get("day") == LYH_scope["day"]]
+                       if not LYH_scope_days or LYH_day.get("day") in LYH_scope_days]
     LYH_days = [
         {"day": LYH_day["day"], "title": LYH_day.get("title"),
          "activities": [{LYH_key: LYH_item[LYH_key] for LYH_key in ("time", "name", "type", "LYH_place_id")
@@ -41,6 +43,161 @@ def LYH_catalogue_refine_prompt(LYH_plan, LYH_request, LYH_scope, LYH_constraint
                                     [str(LYH_day.get("area") or LYH_day.get("title") or "")
                                      for LYH_day in LYH_source_days])
     )
+
+
+def LYH_draft_structure_error(LYH_proposed, LYH_scope_day, LYH_expected_days, LYH_old_plan=None):
+    if not isinstance(LYH_proposed, dict):
+        return "日程草案格式不正确"
+    LYH_days = LYH_proposed.get("days")
+    if not isinstance(LYH_days, list) or not LYH_days:
+        return "日程草案缺少完整天数的行程"
+    LYH_by_day = {}
+    for LYH_day in LYH_days:
+        if not isinstance(LYH_day, dict):
+            return "日程草案包含格式不正确的日期"
+        LYH_num = LYH_day.get("day")
+        if not isinstance(LYH_num, int) or isinstance(LYH_num, bool) or LYH_num in LYH_by_day:
+            return "日程草案的日期编号不完整或重复"
+        LYH_by_day[LYH_num] = LYH_day
+    if isinstance(LYH_scope_day, (list, tuple, set)):
+        LYH_scope_days = sorted({LYH_day for LYH_day in LYH_scope_day
+                                 if isinstance(LYH_day, int) and not isinstance(LYH_day, bool)})
+    elif LYH_scope_day:
+        LYH_scope_days = [LYH_scope_day]
+    else:
+        LYH_scope_days = []
+    if LYH_scope_days:
+        for LYH_scope_day_number in LYH_scope_days:
+            LYH_target = LYH_by_day.get(LYH_scope_day_number)
+            if not LYH_target or not isinstance(LYH_target.get("activities"), list) or not LYH_target.get("activities"):
+                return f"调整结果缺少第 {LYH_scope_day_number} 天的完整活动"
+        return None
+    LYH_wanted = set(range(1, int(LYH_expected_days) + 1))
+    LYH_got = set(LYH_by_day)
+    LYH_missing = sorted(LYH_wanted - LYH_got)
+    LYH_old_days = {LYH_day.get("day") for LYH_day in (LYH_old_plan or {}).get("days", [])
+                    if isinstance(LYH_day, dict) and isinstance(LYH_day.get("day"), int)}
+    LYH_unrecoverable = [LYH_num for LYH_num in LYH_missing if LYH_num not in LYH_old_days]
+    if LYH_unrecoverable:
+        return "调整结果天数不完整（缺少第 " + "、".join(map(str, LYH_unrecoverable)) + " 天）"
+    if not (LYH_got & LYH_wanted):
+        return "日程草案缺少目标天数内的行程"
+    for LYH_num in sorted(LYH_wanted):
+        LYH_day = LYH_by_day.get(LYH_num)
+        if LYH_day is None:
+            continue
+        if not isinstance(LYH_day.get("activities"), list) or not LYH_day.get("activities"):
+            return f"调整结果第 {LYH_num} 天未返回活动"
+    return None
+
+
+def LYH_backfill_whole_days(LYH_original_days, LYH_new_days, LYH_expected_days):
+    LYH_old_by_day = {LYH_day.get("day"): LYH_day for LYH_day in (LYH_original_days or [])
+                      if isinstance(LYH_day, dict) and isinstance(LYH_day.get("day"), int)}
+    LYH_new_by_day = {}
+    for LYH_day in LYH_new_days or []:
+        if not isinstance(LYH_day, dict):
+            continue
+        LYH_num = LYH_day.get("day")
+        if not isinstance(LYH_num, int) or isinstance(LYH_num, bool):
+            continue
+        if not (1 <= LYH_num <= int(LYH_expected_days)):
+            continue
+        if LYH_num not in LYH_new_by_day:
+            LYH_new_by_day[LYH_num] = LYH_day
+    for LYH_num in range(1, int(LYH_expected_days) + 1):
+        if LYH_num not in LYH_new_by_day and LYH_num in LYH_old_by_day:
+            LYH_new_by_day[LYH_num] = deepcopy(LYH_old_by_day[LYH_num])
+    return [LYH_new_by_day[LYH_num] for LYH_num in range(1, int(LYH_expected_days) + 1)
+            if LYH_num in LYH_new_by_day]
+
+
+def LYH_parse_correction_draft(LYH_content):
+    if not LYH_content or not str(LYH_content).strip():
+        return None, "AI 返回空内容"
+    LYH_raw = str(LYH_content)
+    LYH_cleaned = clean_json(LYH_raw)
+    if not LYH_cleaned:
+        return None, "AI 输出解析失败"
+    try:
+        LYH_parsed = json.loads(LYH_cleaned)
+    except json.JSONDecodeError as LYH_direct_error:
+        LYH_repaired = repair_json(LYH_cleaned)
+        if LYH_repaired != LYH_cleaned:
+            try:
+                LYH_parsed = json.loads(LYH_repaired)
+            except json.JSONDecodeError:
+                return None, f"AI 输出的 JSON 格式错误：{LYH_direct_error}"
+        else:
+            return None, f"AI 输出的 JSON 格式错误：{LYH_direct_error}"
+    return LYH_parsed, None
+
+
+def LYH_scope_issue_message(LYH_issues, LYH_reason_prefix):
+    LYH_parts = []
+    for LYH_issue in LYH_issues:
+        LYH_parts.append(
+            f"{LYH_issue['label']}未完成（原方案：{LYH_issue['original']}；"
+            f"原因：{LYH_reason_prefix}，{LYH_issue['reason']}）"
+        )
+    return "以下调整目标未完成：" + "；".join(LYH_parts) + "，原方案已保留"
+
+
+def LYH_scope_correction_prompt(LYH_base_prompt, LYH_issues):
+    LYH_lines = [
+        "⚠️ 上一次输出未完成以下调整目标，不能原样复述原安排。"
+        "请逐个实际替换或调整，保持其他日期、锁定活动、必去点和所有活动原时间不变，"
+        "重新输出完整合法的 days JSON："
+    ]
+    for LYH_issue in LYH_issues:
+        LYH_lines.append(
+            f"- {LYH_issue['label']}：原方案为 {LYH_issue['original']}"
+            f"（{LYH_issue['reason']}）；请补齐该目标。"
+        )
+    return "\n".join(LYH_lines) + "\n\n" + LYH_base_prompt
+
+
+def LYH_build_scope_candidate(LYH_original, LYH_draft, LYH_scope, LYH_context,
+                              LYH_saved, LYH_is_scoped, LYH_expected_days):
+    from ai.LYH_planning import LYH_protect_scope, LYH_scope_entries, LYH_schedule_plan
+
+    LYH_candidate = LYH_draft
+    LYH_candidate["plan_id"] = LYH_original.get("plan_id", "X")
+    LYH_effective_scope = LYH_scope
+    LYH_scope_entries_list = LYH_scope_entries(LYH_scope)
+    LYH_scope_days = sorted({LYH_entry["day"] for LYH_entry in LYH_scope_entries_list})
+    if LYH_is_scoped:
+        LYH_candidate["days"] = _backfill_days(
+            LYH_original.get("days", []), LYH_candidate.get("days", []), LYH_scope_days
+        )
+    else:
+        LYH_effective_scope = {**(LYH_scope or {}), "LYH_expected_days": LYH_expected_days}
+        if not LYH_context.get("LYH_places"):
+            LYH_candidate["days"] = LYH_backfill_whole_days(
+                LYH_original.get("days", []), LYH_candidate.get("days", []), LYH_expected_days
+            )
+    if LYH_context.get("LYH_places"):
+        LYH_candidate = LYH_protect_scope(LYH_original, LYH_candidate, LYH_effective_scope)
+        LYH_candidate.pop("enrichment", None)
+        LYH_schedule_plan(LYH_candidate, LYH_context, LYH_effective_scope, LYH_original)
+        if LYH_is_scoped:
+            for LYH_key in ("LYH_brief", "LYH_excluded", "LYH_required", "LYH_free_periods",
+                            "LYH_region", "LYH_last_return"):
+                if LYH_key in LYH_saved:
+                    LYH_candidate["LYH_requirements"][LYH_key] = LYH_saved[LYH_key]
+                else:
+                    LYH_candidate["LYH_requirements"].pop(LYH_key, None)
+            if not LYH_candidate.get("LYH_preview_summary"):
+                if len(LYH_scope_days) == 1:
+                    LYH_target = LYH_scope_entries_list[0].get("activity_name")
+                    LYH_candidate["LYH_preview_summary"] = (
+                        f"已预览第 {LYH_scope_days[0]} 天"
+                        + (f"「{LYH_target}」的调整" if LYH_target else "的调整")
+                    )
+                else:
+                    LYH_day_label = "、".join(str(LYH_day_number) for LYH_day_number in LYH_scope_days)
+                    LYH_candidate["LYH_preview_summary"] = f"已预览第 {LYH_day_label} 天的调整"
+    return LYH_candidate, LYH_effective_scope
 
 
 async def refine_plan_stream(
@@ -72,10 +229,26 @@ async def refine_plan_stream(
 
     scope = scope or {}
     constraints = constraints or {}
-    scope_day = scope.get("day")
-    expected_days = constraints.get("days")
-    from ai.LYH_planning import (LYH_prepare_planning, LYH_protect_scope, LYH_requirements_for_prompt,
-                                LYH_schedule_plan)
+    from ai.LYH_planning import (LYH_infer_scope, LYH_prepare_planning,
+                                LYH_request_protections, LYH_requirements_for_prompt,
+                                LYH_scope_entries, LYH_scope_merge_protections)
+    LYH_scope_entries_list = LYH_scope_entries(scope)
+    if not LYH_scope_entries_list:
+        LYH_inferred_scope = LYH_infer_scope(plan, user_request)
+        if LYH_inferred_scope:
+            scope = {**scope, **LYH_inferred_scope}
+            LYH_scope_entries_list = LYH_scope_entries(scope)
+    else:
+        LYH_keep_times, LYH_preserved = LYH_request_protections(user_request)
+        scope = LYH_scope_merge_protections(scope, LYH_keep_times, LYH_preserved)
+        LYH_scope_entries_list = LYH_scope_entries(scope)
+    LYH_scope_days = sorted({LYH_entry["day"] for LYH_entry in LYH_scope_entries_list})
+    LYH_is_scoped = bool(LYH_scope_days)
+    LYH_original_day_count = len([LYH_day for LYH_day in plan.get("days") or [] if isinstance(LYH_day, dict)])
+    expected_days = constraints.get("days") if constraints.get("days") and not LYH_is_scoped else LYH_original_day_count
+    if LYH_is_scoped and "days" in constraints:
+        # 非整套范围不允许修改天数（即使调用方传了也忽略）
+        constraints = {LYH_key: LYH_value for LYH_key, LYH_value in constraints.items() if LYH_key != "days"}
 
     LYH_saved = plan.get("LYH_requirements") or {}
     LYH_existing_brief = LYH_saved.get("LYH_brief") or (LYH_request_fields or {}).get("LYH_brief") or ""
@@ -85,7 +258,7 @@ async def refine_plan_stream(
         **LYH_saved,
         **{LYH_field: LYH_value for LYH_field, LYH_value in constraints.items() if LYH_field.startswith("LYH_")},
         "LYH_brief": LYH_brief[-1200:],
-        "days": expected_days if expected_days and not scope_day else len(plan.get("days") or []),
+        "days": expected_days if expected_days and not LYH_is_scoped else LYH_original_day_count,
         "interests": constraints.get("preferences") or [],
     })
     if constraints.get("crowd_type"):
@@ -100,17 +273,36 @@ async def refine_plan_stream(
     LYH_has_catalogue = bool(LYH_context.get("LYH_places"))
     LYH_replace_activity = any(LYH_term in user_request for LYH_term in ("换", "替代", "替换", "便宜", "顺路"))
     LYH_timed_edit = re.search(r"\d{1,2}:\d{2}", user_request)
-    if LYH_has_catalogue and scope.get("activity_name") and (LYH_replace_activity or LYH_timed_edit):
+    LYH_single_entry = LYH_scope_entries_list[0] if len(LYH_scope_entries_list) == 1 else {}
+    if LYH_has_catalogue and LYH_single_entry.get("activity_name") and (LYH_replace_activity or LYH_timed_edit):
         from ai.LYH_itinerary import LYH_preview_activity
         yield sse_event("thinking", label="正在核对目标活动的营业时间和相邻站点…")
         try:
             refined_plan = LYH_preview_activity(plan, LYH_context, scope, user_request)
         except ValueError as LYH_error:
-            yield sse_event("error", message=str(LYH_error))
+            LYH_message = str(LYH_error)
+            if "原方案已保留" not in LYH_message:
+                LYH_message = LYH_message.rstrip("。") + "，原方案已保留"
+            yield sse_event("error", message=LYH_message)
             return
         refined_plan.update(LYH_complete=True, _refined=True)
         yield sse_event("trip_card", plan=refined_plan)
         return
+
+    if LYH_has_catalogue and LYH_is_scoped:
+        from ai.LYH_planning import LYH_normalize
+        LYH_required_names = {LYH_normalize(LYH_name) for LYH_name in (LYH_context.get("LYH_required") or [])}
+        for LYH_waypoint in LYH_context.get("user_waypoints") or []:
+            if isinstance(LYH_waypoint, dict) and LYH_waypoint.get("name"):
+                LYH_required_names.add(LYH_normalize(LYH_waypoint["name"]))
+        for LYH_entry in LYH_scope_entries_list:
+            LYH_target_name = LYH_entry.get("activity_name")
+            if LYH_target_name and LYH_normalize(LYH_target_name) in LYH_required_names:
+                yield sse_event(
+                    "error",
+                    message=f"本次调整无法保留必去点{LYH_target_name}（第 {LYH_entry['day']} 天），原方案已保留",
+                )
+                return
 
     LYH_timeout = 45 if LYH_has_catalogue else 180
     llm = get_llm(temperature=0.6, streaming=False, request_timeout=LYH_timeout, max_tokens=4096,
@@ -131,6 +323,7 @@ async def refine_plan_stream(
     prompt += LYH_requirements_for_prompt(LYH_context)
     if LYH_has_catalogue:
         prompt = LYH_catalogue_refine_prompt(plan, user_request, scope, constraints, LYH_context)
+    LYH_base_prompt = prompt
 
     refined_plan = None
     for attempt in (1, 2):
@@ -141,7 +334,7 @@ async def refine_plan_stream(
             if not content or not str(content).strip():
                 if attempt == 1:
                     continue
-                yield sse_event("error", message="AI 返回空内容，请重试")
+                yield sse_event("error", message="AI 返回空内容，原方案已保留，请重试")
                 return
 
             raw = str(content)
@@ -149,7 +342,7 @@ async def refine_plan_stream(
             if not cleaned:
                 if attempt == 1:
                     continue
-                yield sse_event("error", message="AI 输出解析失败，请重试")
+                yield sse_event("error", message="AI 输出解析失败，原方案已保留，请重试")
                 return
 
             try:
@@ -179,70 +372,117 @@ async def refine_plan_stream(
                     yield sse_event("error", message="这次调整未生成可用的日程预览，原方案已保留")
                     return
 
-            if LYH_has_catalogue and (not isinstance(refined_plan, dict)
-                    or not isinstance(refined_plan.get("days"), list)
-                    or not refined_plan["days"]
-                    or (scope_day and not any(isinstance(LYH_day, dict) and LYH_day.get("day") == scope_day
-                                              for LYH_day in refined_plan["days"]))):
-                refined_plan = None
-                continue
-
-            # Parse succeeded — 天数约束校验（不符则重试一次）
-            if expected_days and not scope_day:
-                got_days = len(refined_plan.get("days") or [])
-                if got_days != expected_days and attempt == 1:
+            LYH_draft_error = LYH_draft_structure_error(
+                refined_plan, LYH_scope_days if LYH_is_scoped else None, expected_days, plan
+            )
+            if LYH_draft_error:
+                if attempt == 1:
                     prompt = (
-                        f"⚠️ 上一次输出的 days 数组包含 {got_days} 个元素，"
-                        f"但要求恰好 {expected_days} 个（day=1..{expected_days}）。"
-                        f"请修正后重新输出完整 JSON。\n\n"
+                        f"⚠️ 上一次输出不符合要求：{LYH_draft_error}。"
+                        f"请返回完整合法的 days 数组（day=1..{expected_days}）后重新输出 JSON。\n\n"
                         + prompt
                     )
                     refined_plan = None
                     continue
-                if got_days != expected_days:
-                    logger.warning(
-                        "[RefineAgent] days count mismatch after retry: got %s, expected %s",
-                        got_days, expected_days,
-                    )
+                yield sse_event("error", message=f"{LYH_draft_error}，原方案已保留")
+                return
+
             break
 
         except asyncio.TimeoutError:
             if attempt == 1:
                 continue
-            yield sse_event("error", message="调整超时，请重试")
+            yield sse_event("error", message="调整超时，原方案已保留，请重试")
             return
         except Exception as e:
             if attempt == 1:
                 continue
-            yield sse_event("error", message=f"调整失败: {str(e)[:80]}")
+            yield sse_event("error", message=f"调整失败: {str(e)[:80]}，原方案已保留")
             return
 
     if refined_plan is None:
-        yield sse_event("error", message="调整失败，请重试")
+        yield sse_event("error", message="调整失败，原方案已保留，请重试")
         return
 
-    # 保留原 plan 的 plan_id 和 enrichment/route_geo（若修改不涉及地点变化则复用）
-    refined_plan["plan_id"] = plan_id
-    refined_plan["_refined"] = True
+    try:
+        refined_plan, LYH_effective_scope = LYH_build_scope_candidate(
+            plan, refined_plan, scope, LYH_context, LYH_saved, LYH_is_scoped, expected_days
+        )
+    except ValueError as LYH_error:
+        LYH_message = str(LYH_error)
+        if "原方案已保留" not in LYH_message:
+            LYH_message = LYH_message.rstrip("。") + "，原方案已保留"
+        yield sse_event("error", message=LYH_message)
+        return
 
-    # 确定性保护：scope.day 限定时，非目标天用原方案逐字回填（LLM 顺手改了也强制还原）
-    if scope_day:
-        refined_plan["days"] = _backfill_days(plan.get("days", []), refined_plan.get("days", []), scope_day)
-
-    if LYH_context.get("LYH_places"):
-        try:
-            refined_plan = LYH_protect_scope(plan, refined_plan, scope)
-            refined_plan.pop("enrichment", None)
-            LYH_schedule_plan(refined_plan, LYH_context, scope, plan)
-            if scope_day:
-                for LYH_key in ("LYH_brief", "LYH_excluded", "LYH_required", "LYH_free_periods", "LYH_region", "LYH_last_return"):
-                    if LYH_key in LYH_saved:
-                        refined_plan["LYH_requirements"][LYH_key] = LYH_saved[LYH_key]
-                    else:
-                        refined_plan["LYH_requirements"].pop(LYH_key, None)
-        except ValueError as LYH_error:
-            yield sse_event("error", message=str(LYH_error))
-            return
+    if LYH_is_scoped:
+        from ai.LYH_planning import LYH_scope_target_issues
+        LYH_missing_issues = LYH_scope_target_issues(plan, refined_plan, LYH_effective_scope)
+        if LYH_missing_issues:
+            LYH_correction_prompt = LYH_scope_correction_prompt(LYH_base_prompt, LYH_missing_issues)
+            LYH_correction_draft = None
+            LYH_correction_error = ""
+            try:
+                LYH_correction_response = await asyncio.wait_for(
+                    llm.ainvoke(LYH_correction_prompt), timeout=LYH_timeout
+                )
+                LYH_correction_content = (
+                    LYH_correction_response.content
+                    if hasattr(LYH_correction_response, "content")
+                    else str(LYH_correction_response)
+                )
+                LYH_correction_draft, LYH_correction_error = LYH_parse_correction_draft(
+                    LYH_correction_content
+                )
+                if LYH_correction_draft is not None:
+                    LYH_correction_structure_error = LYH_draft_structure_error(
+                        LYH_correction_draft, LYH_scope_days if LYH_is_scoped else None,
+                        expected_days, plan
+                    )
+                    if LYH_correction_structure_error:
+                        LYH_correction_draft = None
+                        LYH_correction_error = LYH_correction_structure_error
+            except asyncio.TimeoutError:
+                LYH_correction_error = "纠正重试超时"
+            except Exception as LYH_error:
+                LYH_correction_error = f"纠正重试失败: {str(LYH_error)[:80]}"
+            if LYH_correction_draft is None:
+                yield sse_event(
+                    "error",
+                    message=LYH_scope_issue_message(
+                        LYH_missing_issues,
+                        f"纠正重试未返回可用草案（{LYH_correction_error}）",
+                    ),
+                )
+                return
+            try:
+                LYH_corrected_plan, LYH_corrected_scope = LYH_build_scope_candidate(
+                    plan, LYH_correction_draft, scope, LYH_context, LYH_saved,
+                    LYH_is_scoped, expected_days
+                )
+            except ValueError as LYH_error:
+                LYH_correction_failure = (
+                    str(LYH_error).replace("，原方案已保留", "").replace("原方案已保留", "").rstrip("。")
+                )
+                yield sse_event(
+                    "error",
+                    message=LYH_scope_issue_message(
+                        LYH_missing_issues, f"纠正重试未完成：{LYH_correction_failure}"
+                    ),
+                )
+                return
+            LYH_still_missing = LYH_scope_target_issues(
+                plan, LYH_corrected_plan, LYH_corrected_scope
+            )
+            if LYH_still_missing:
+                yield sse_event(
+                    "error",
+                    message=LYH_scope_issue_message(
+                        LYH_still_missing, "模型纠正重试后仍未完成"
+                    ),
+                )
+                return
+            refined_plan = LYH_corrected_plan
     refined_plan["LYH_complete"] = True
     refined_plan["_refined"] = True
 
@@ -302,26 +542,82 @@ _BUDGET_LABELS = {"low": "经济（low）", "mid": "舒适（mid）", "high": "�
 _CROWD_LABELS = {"solo": "独自旅行", "couple": "情侣出游", "family": "家庭出游", "friends": "朋友结伴"}
 
 
-def _build_scope_section(scope: dict) -> str:
-    """构建调整范围限定段。scope 为空返回空字符串。"""
-    day = scope.get("day")
-    if not day:
-        return ""
-
-    from utils.prompt_guard import sanitize_user_input
-    activity_name = scope.get("activity_name")
-
-    if activity_name:
-        safe_name = sanitize_user_input(str(activity_name), max_length=100)
+def LYH_scope_entry_prompt(LYH_entry, LYH_keep_times_default, LYH_sanitize):
+    LYH_day = LYH_entry.get("day")
+    LYH_activity_name = LYH_entry.get("activity_name")
+    LYH_types = [str(LYH_type) for LYH_type in (LYH_entry.get("LYH_types") or []) if LYH_type]
+    LYH_period = LYH_entry.get("period")
+    LYH_keep_times = bool(LYH_entry.get("LYH_keep_times") or LYH_keep_times_default)
+    if LYH_activity_name:
+        LYH_safe_name = LYH_sanitize(str(LYH_activity_name), max_length=100)
         return (
-            f"\n## 🎯 调整范围（硬性限制）\n"
-            f"只针对第 {day} 天的活动「{safe_name}」进行替换/调整，"
+            f"只针对第 {LYH_day} 天的活动「{LYH_safe_name}」进行替换/调整，"
             f"该天的其他活动以及其余所有天的内容必须逐字保持不变。"
         )
+    if LYH_period:
+        LYH_time_rule = "该时段活动的原时间和原顺序必须保持不变，" if LYH_keep_times else ""
+        if LYH_types == ["food"]:
+            LYH_type_rule = "（仅限用餐活动）"
+        elif set(LYH_types) == {"culture", "scenery"}:
+            LYH_type_rule = "（仅限景点活动）"
+        else:
+            LYH_type_rule = ""
+        return (
+            f"**只允许修改第 {LYH_day} 天的{LYH_period}时段{LYH_type_rule}**，{LYH_time_rule}"
+            f"该天的其他活动以及其余所有天的内容必须逐字保持不变。"
+        )
+    if LYH_types:
+        LYH_type_label = ("用餐（美食/餐饮）" if LYH_types == ["food"]
+                          else LYH_sanitize("、".join(LYH_types), max_length=60))
+        return (
+            f"**只允许修改第 {LYH_day} 天的{LYH_type_label}活动**，可将其换成符合约束的其他商家；"
+            f"每项活动的原时间和原顺序必须保持不变，该天其他活动以及其余所有天的内容必须逐字保持不变。"
+        )
+    LYH_time_rule = "该天活动的原时间和原顺序必须保持不变，" if LYH_keep_times else ""
     return (
-        f"\n## 🎯 调整范围（硬性限制）\n"
-        f"**只允许修改第 {day} 天**的内容，其余天的 title 和 activities 必须逐字保持不变。"
+        f"**只允许修改第 {LYH_day} 天**的内容，{LYH_time_rule}"
+        f"其余天的 title 和 activities 必须逐字保持不变。"
     )
+
+
+def LYH_scope_preserve_prompt(LYH_entry):
+    LYH_periods = [str(LYH_period) for LYH_period in (LYH_entry.get("LYH_preserved_periods") or [])
+                   if LYH_period]
+    LYH_types = [str(LYH_type) for LYH_type in (LYH_entry.get("LYH_preserved_types") or []) if LYH_type]
+    if not LYH_periods and not LYH_types:
+        return ""
+    LYH_targets = [*LYH_periods]
+    if set(LYH_types) == {"culture", "scenery"}:
+        LYH_targets.append("景点")
+    elif LYH_types:
+        LYH_targets.extend(LYH_types)
+    return f"第 {LYH_entry.get('day')} 天" + "、".join(LYH_targets) + "必须保持原样，不得更换商家或时间。"
+
+
+def _build_scope_section(scope: dict) -> str:
+    """构建调整范围限定段。scope 为空返回空字符串。"""
+    from ai.LYH_planning import LYH_scope_entries
+    from utils.prompt_guard import sanitize_user_input
+
+    LYH_entries = LYH_scope_entries(scope)
+    if not LYH_entries:
+        return ""
+    LYH_keep_times_default = bool(scope.get("LYH_keep_times"))
+    if len(LYH_entries) == 1 and scope.get("day") and not scope.get("LYH_days"):
+        LYH_entry_text = LYH_scope_entry_prompt(LYH_entries[0], LYH_keep_times_default, sanitize_user_input)
+        LYH_preserve_text = LYH_scope_preserve_prompt(LYH_entries[0])
+        if LYH_preserve_text:
+            LYH_entry_text += " " + LYH_preserve_text
+        return "\n## 🎯 调整范围（硬性限制）\n" + LYH_entry_text
+    LYH_lines = ["\n## 🎯 调整范围（硬性限制）"]
+    for LYH_entry in LYH_entries:
+        LYH_entry_text = LYH_scope_entry_prompt(LYH_entry, LYH_keep_times_default, sanitize_user_input)
+        LYH_preserve_text = LYH_scope_preserve_prompt(LYH_entry)
+        if LYH_preserve_text:
+            LYH_entry_text += " " + LYH_preserve_text
+        LYH_lines.append("- " + LYH_entry_text)
+    LYH_lines.append("所有未列出的日期、活动、顺序和时间必须逐字保持不变。")
+    return "\n".join(LYH_lines) + "\n"
 
 
 def _build_constraint_section(constraints: dict) -> str:
@@ -367,28 +663,36 @@ def _build_constraint_section(constraints: dict) -> str:
     return "\n## 🔧 参数调整（必须全部满足）\n" + "\n".join(lines)
 
 
-def _backfill_days(original_days: list, new_days: list, scope_day: int) -> list:
-    """scope.day 限定时的确定性保护：非目标天用原方案逐字回填。
+def _backfill_days(original_days: list, new_days: list, scope_day) -> list:
+    """scope 限定时的确定性保护：非目标天用原方案逐字回填。
 
     LLM 即使顺手改了其他天，也强制还原；LLM 丢掉的天也从原方案补回。
     """
+    if isinstance(scope_day, int) and not isinstance(scope_day, bool):
+        LYH_scope_days = {scope_day}
+    else:
+        LYH_scope_days = {LYH_day for LYH_day in (scope_day or [])
+                          if isinstance(LYH_day, int) and not isinstance(LYH_day, bool)}
     orig_by_day = {d.get("day"): d for d in (original_days or []) if isinstance(d, dict)}
 
     merged = []
+    LYH_seen = set()
     for d in (new_days or []):
         if not isinstance(d, dict):
             continue
         dn = d.get("day")
-        if dn != scope_day and dn in orig_by_day:
-            merged.append(orig_by_day[dn])  # 非目标天 → 原样回填
-        else:
+        if dn in LYH_scope_days and dn not in LYH_seen:
             merged.append(d)
+            LYH_seen.add(dn)
+        elif dn not in LYH_scope_days and dn in orig_by_day and dn not in LYH_seen:
+            merged.append(orig_by_day[dn])  # 非目标天 → 原样回填
+            LYH_seen.add(dn)
 
     # LLM 丢掉的天补回
-    present = {d.get("day") for d in merged}
     for dn, d in orig_by_day.items():
-        if dn not in present:
+        if dn not in LYH_seen:
             merged.append(d)
+            LYH_seen.add(dn)
 
     merged.sort(key=lambda x: x.get("day") or 0)
     return merged

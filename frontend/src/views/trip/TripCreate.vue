@@ -226,13 +226,13 @@
 
               <!-- 调整范围：整个方案 / 某天 / 某活动 -->
               <div class="refine-scope">
-                <el-radio-group v-model="refineScope.type" size="small">
+                <el-radio-group v-model="refineScope.type" size="small" :disabled="refining">
                   <el-radio-button value="plan">整个方案</el-radio-button>
                   <el-radio-button value="day">指定某天</el-radio-button>
                   <el-radio-button value="activity">指定活动</el-radio-button>
                 </el-radio-group>
                 <div v-if="refineScope.type !== 'plan'" class="refine-scope__selects">
-                  <el-select v-model="refineScope.day" placeholder="选择哪一天" size="small">
+                  <el-select v-model="refineScope.day" placeholder="选择哪一天" size="small" :disabled="refining">
                     <el-option v-for="d in refineDayOptions" :key="d.value" :label="d.label" :value="d.value" />
                   </el-select>
                   <el-select
@@ -240,10 +240,13 @@
                     v-model="refineScope.activityName"
                     placeholder="选择要调整的活动"
                     size="small"
-                    :disabled="!refineScope.day"
+                    :disabled="refining || !refineScope.day"
                   >
                     <el-option v-for="a in refineActivityOptions" :key="a" :label="a" :value="a" />
                   </el-select>
+                </div>
+                <div v-if="LYH_scopeIncomplete" class="refine-hint">
+                  {{ LYH_scopeIncompleteHint }}
                 </div>
               </div>
 
@@ -251,8 +254,18 @@
               <el-collapse v-model="refineCollapse" class="refine-params-collapse">
                 <el-collapse-item title="🔧 参数微调（天数 / 预算 / 人数 / 偏好）" name="params">
                   <div class="refine-param-row">
-                    <label>📅 天数</label>
-                    <el-input-number v-model="refineParams.days" :min="1" :max="14" size="small" controls-position="right" />
+                    <label>
+                      📅 天数
+                      <span v-if="refineScope.type !== 'plan'" class="refine-param-hint">（仅整套调整可修改）</span>
+                    </label>
+                    <el-input-number
+                      v-model="refineParams.days"
+                      :min="1"
+                      :max="14"
+                      size="small"
+                      controls-position="right"
+                      :disabled="refineScope.type !== 'plan' || refining"
+                    />
                   </div>
                   <div class="refine-param-row refine-param-row--slider">
                     <label>💰 预算</label>
@@ -263,6 +276,7 @@
                       :step="100"
                       :marks="budgetMarks"
                       :format-tooltip="formatBudgetTooltip"
+                      :disabled="refining"
                     />
                   </div>
                   <div class="refine-param-row">
@@ -271,6 +285,7 @@
                       <button
                         v-for="n in crowdNumberOptions" :key="n.value"
                         :class="['crowd-number-btn', { selected: refineParams.crowd_type === n.value }]"
+                        :disabled="refining"
                         @click="refineParams.crowd_type = n.value"
                       >
                         {{ n.label }}
@@ -283,7 +298,7 @@
                       <div
                         v-for="p in prefOptions" :key="p.value"
                         :class="['pref-card', { on: refineParams.preferences.includes(p.value) }]"
-                        @click="toggleRefinePref(p.value)"
+                        @click="!refining && toggleRefinePref(p.value)"
                       >
                         <span class="pref-label">{{ p.label }}</span>
                       </div>
@@ -298,6 +313,7 @@
                   v-for="q in quickRefineOptions"
                   :key="q.label"
                   class="refine-quick-btn"
+                  :disabled="refining"
                   @click="fillRefineInput(q.text)"
                 >{{ q.icon }} {{ q.label }}</button>
               </div>
@@ -308,6 +324,7 @@
                   v-model="refineInput"
                   placeholder="试试：把第二天的酒店换成300以内的"
                   maxlength="500"
+                  :disabled="refining"
                   @keyup.enter="sendRefine"
                 />
                 <el-button
@@ -319,15 +336,87 @@
                 >发送→</el-button>
               </div>
 
+              <!-- 流式进度与取消 -->
+              <div v-if="refining" class="refine-progress">
+                <span class="refine-progress__spinner" />
+                <span class="refine-progress__text">{{ LYH_refineProgress || '正在调整方案…' }}</span>
+                <el-button size="small" plain @click="LYH_cancelRefine">取消调整</el-button>
+              </div>
+
+              <!-- 失败/超时/取消：面板内持久状态 -->
+              <div
+                v-if="LYH_refineStatus.message"
+                :class="['refine-status', 'refine-status--' + LYH_refineStatus.state]"
+                role="alert"
+              >
+                <div class="refine-status__text">{{ LYH_refineStatus.message }}</div>
+                <div
+                  v-if="LYH_refineStatus.state === 'error' || LYH_refineStatus.state === 'timeout'"
+                  class="refine-status__actions"
+                >
+                  <el-button size="small" @click="sendRefine">重试</el-button>
+                </div>
+              </div>
+
               <!-- 调整结果预览 -->
               <div v-if="refineStreamPlan" class="refine-result">
-                <div class="refine-result__summary">{{ refineStreamPlan.LYH_preview_summary || refineStreamPlan.summary || '调整完成' }}</div>
+                <div v-if="refineStreamPlan.LYH_preview_summary" class="refine-result__preview-label">
+                  {{ refineStreamPlan.LYH_preview_summary }}
+                </div>
+                <div class="refine-result__summary">{{ refineStreamPlan.summary || '调整完成' }}</div>
                 <div v-if="refineStreamPlan.LYH_budget_check">
                   {{ refineStreamPlan.LYH_budget_check.status }} · 已有参考费用 ¥{{ refineStreamPlan.LYH_budget_check.reference }}
                 </div>
+
+                <!-- 逐日差异：旧方案 → 预览方案 -->
+                <div v-if="LYH_refineDiff" class="refine-diff">
+                  <div class="refine-diff__title">
+                    变更对比（旧方案 → 本次预览）
+                    <span class="refine-diff__count">
+                      {{ LYH_refineDiff.changedDays.length }} 天有改动 · {{ LYH_refineDiff.unchangedDays.length }} 天未改动
+                    </span>
+                  </div>
+                  <div
+                    v-for="day in LYH_refineDiff.days"
+                    :key="day.day"
+                    :class="['refine-diff__day', { 'refine-diff__day--unchanged': day.unchangedDay }]"
+                  >
+                    <div class="refine-diff__day-head">
+                      <span>Day {{ day.day }} · {{ day.title }}</span>
+                      <span v-if="day.unchangedDay" class="refine-diff__tag refine-diff__tag--same">未改动</span>
+                      <span v-else class="refine-diff__tag refine-diff__tag--changed">已调整</span>
+                    </div>
+                    <template v-if="!day.unchangedDay">
+                      <div
+                        v-for="(item, idx) in day.added"
+                        :key="'add-' + idx"
+                        class="refine-diff__line refine-diff__line--added"
+                      >＋ {{ item.time }} {{ item.name }}</div>
+                      <div
+                        v-for="(item, idx) in day.removed"
+                        :key="'del-' + idx"
+                        class="refine-diff__line refine-diff__line--removed"
+                      >－ {{ item.time }} {{ item.name }}</div>
+                      <div
+                        v-for="(item, idx) in day.adjusted"
+                        :key="'adj-' + idx"
+                        class="refine-diff__line refine-diff__line--adjusted"
+                      >～ {{ item.before.time }} {{ item.before.name }} → {{ item.after.time }} {{ item.after.name }}</div>
+                      <div v-if="day.unchanged.length" class="refine-diff__line refine-diff__line--same">
+                        未改动：{{ day.unchanged.map(a => a.name).join('、') }}
+                      </div>
+                    </template>
+                  </div>
+                </div>
+
                 <div class="refine-result__actions">
                   <el-button size="small" @click="undoRefine">↩ 撤销</el-button>
-                  <el-button size="small" type="primary" @click="confirmRefine">✅ 确认替换</el-button>
+                  <el-button
+                    size="small"
+                    type="primary"
+                    :disabled="!LYH_refineConfirmable"
+                    @click="confirmRefine"
+                  >✅ 确认替换</el-button>
                 </div>
               </div>
             </div>
@@ -491,6 +580,7 @@ import { userApi } from '@/api/user'
 import { useUserStore } from '@/stores/user'
 import { useSSE, streamFetch } from '@/composables/useSSE'
 import { LYH_makePreferenceSnapshot } from '@/utils/LYH_routePreferences'
+import { LYH_createRefineGate } from '@/utils/LYH_refineGate'
 import { exportTripWithMap } from '@/composables/useExport'
 import TripCard from '@/components/business/TripCard.vue'
 import MapContainer from '@/components/common/MapContainer.vue'
@@ -1304,6 +1394,8 @@ onBeforeUnmount(() => {
   // SSE abort is handled by useSSE
   // 中断进行中的单套换一换
   regenAbort?.abort()
+  // 中断进行中的微调请求，避免迟到回调
+  LYH_abortRefineRequest('idle', '', true)
   // 清理搜索地点标记
   for (const [id] of locationMarkers) {
     _removeLocationMarker(id)
@@ -1661,6 +1753,8 @@ async function resetForm() {
   regenAbort?.abort()
   regeneratingPlanId.value = null
   regenSnapshot = null
+  LYH_abortRefineRequest('idle', '', true)
+  LYH_refineProgress.value = ''
   discoveryDriving.clearAll()
   resultDriving.clearAll()
 }
@@ -1678,7 +1772,7 @@ const activityRefining = ref(null) // { day: number, activityName: string } | nu
 
 // ── 全局操作锁：任意时刻只允许一个SSE操作（生成/换一换/调整互斥）──
 const activeOperation = ref(null)  // { type: 'generate'|'regenerate'|'refine', planId: string|null }
-function acquireLock(type, planId = null) {
+function acquireLock(type, planId = null, LYH_owner = null) {
   if (activeOperation.value) {
     const op = activeOperation.value
     const msgs = {
@@ -1689,10 +1783,13 @@ function acquireLock(type, planId = null) {
     ElMessage.warning(msgs[op.type] || '操作正在进行中')
     return false
   }
-  activeOperation.value = { type, planId }
+  activeOperation.value = { type, planId, LYH_owner: LYH_owner || `${type}:${planId || ''}:${Date.now()}` }
   return true
 }
-function releaseLock() { activeOperation.value = null }
+function releaseLock(LYH_owner = null) {
+  if (LYH_owner && activeOperation.value?.LYH_owner !== LYH_owner) return
+  activeOperation.value = null
+}
 const isOperationLocked = computed(() => !!activeOperation.value)
 
 // 调整范围（整个方案 / 某天 / 某活动）
@@ -1701,6 +1798,79 @@ const refineScope = ref({ type: 'plan', day: null, activityName: null })
 const refineParams = reactive({ days: 3, budgetAmount: 2000, crowd_type: '2', preferences: [] })
 let refineParamsSnapshot = null
 const refineCollapse = ref([])
+
+// 客户端硬超时（覆盖后端两次最长模型调用与后处理），全程可取消
+const LYH_REFINE_TIMEOUT_MS = 400000
+const LYH_refineStatus = ref({ state: 'idle', message: '' })
+const LYH_refineProgress = ref('')
+let LYH_refineSeq = 0
+let LYH_refineAbort = null
+let LYH_refineTimer = null
+let LYH_refineTimedOut = false
+let LYH_refineLockOwner = null
+// 确认替换准入：仅当「属于当前请求的合格预览」与「成功结束信号（done）」都到达后才为 true
+const LYH_refineConfirmable = ref(false)
+const LYH_refineGate = LYH_createRefineGate()
+
+/** 清理本次待确认结果（失败/超时/取消/重试/关闭/撤销时调用），原方案保持不变。 */
+function LYH_clearRefinePending() {
+  refineStreamPlan.value = null
+  LYH_refineConfirmable.value = false
+  LYH_refineGate.LYH_reset()
+}
+
+function LYH_clearRefineTimer() {
+  if (LYH_refineTimer) {
+    clearTimeout(LYH_refineTimer)
+    LYH_refineTimer = null
+  }
+}
+function LYH_setRefineStatus(LYH_state, LYH_message = '') {
+  LYH_refineStatus.value = { state: LYH_state, message: LYH_message }
+}
+function LYH_isRefineCurrent(LYH_seq, LYH_controller) {
+  return LYH_refineSeq === LYH_seq && LYH_refineAbort === LYH_controller
+}
+function LYH_finishRefineRequest(LYH_seq, LYH_state, LYH_message = '') {
+  if (LYH_refineSeq !== LYH_seq) return
+  LYH_clearRefineTimer()
+  LYH_refineAbort = null
+  refining.value = false
+  if (LYH_state !== 'success') {
+    activityRefining.value = null
+    // 非成功结束一律清理本次待确认结果，保留原方案
+    LYH_clearRefinePending()
+  }
+  if (LYH_refineLockOwner) {
+    releaseLock(LYH_refineLockOwner)
+    LYH_refineLockOwner = null
+  }
+  LYH_setRefineStatus(LYH_state, LYH_message)
+}
+function LYH_abortRefineRequest(LYH_state = 'cancelled', LYH_message = '已取消调整，原方案已保留', LYH_incrementSeq = true) {
+  const LYH_controller = LYH_refineAbort
+  if (LYH_incrementSeq) LYH_refineSeq += 1
+  LYH_clearRefineTimer()
+  LYH_refineAbort = null
+  LYH_clearRefinePending()
+  if (LYH_controller) {
+    try { LYH_controller.abort() } catch { /* ignore */ }
+  }
+  if (refining.value) {
+    refining.value = false
+    activityRefining.value = null
+  }
+  if (LYH_refineLockOwner) {
+    releaseLock(LYH_refineLockOwner)
+    LYH_refineLockOwner = null
+  }
+  LYH_setRefineStatus(LYH_state, LYH_message)
+}
+function LYH_cancelRefine() {
+  if (!refining.value && !LYH_refineAbort) return
+  LYH_abortRefineRequest('cancelled', '已取消调整，原方案已保留', true)
+  LYH_refineProgress.value = ''
+}
 
 const refineDayOptions = computed(() =>
   (previousPlan.value?.days || []).map(d => ({
@@ -1732,13 +1902,26 @@ watch(() => refineScope.value.day, () => {
   }
 })
 
+const LYH_scopeIncomplete = computed(() => {
+  const LYH_scope = refineScope.value
+  if (LYH_scope.type === 'day') return !LYH_scope.day
+  if (LYH_scope.type === 'activity') return !LYH_scope.day || !LYH_scope.activityName
+  return false
+})
+const LYH_scopeIncompleteHint = computed(() => {
+  const LYH_scope = refineScope.value
+  if (LYH_scope.type === 'activity') return '请选择要调整的具体日期和活动后再发送'
+  if (LYH_scope.type === 'day') return '请选择要调整的具体日期后再发送'
+  return ''
+})
+
 function budgetLevelOf(amount) {
   if (amount <= 2000) return 'low'
   if (amount <= 4500) return 'mid'
   return 'high'
 }
 
-/** 组装 scope 参数（type=plan 或未选完整时返回 null）。 */
+/** 组装 scope 参数（type=plan 返回 null）。 */
 function buildRefineScope() {
   const s = refineScope.value
   if (s.type === 'day' && s.day) return { day: s.day }
@@ -1752,7 +1935,9 @@ function buildRefineScope() {
 function buildRefineConstraints() {
   if (!refineParamsSnapshot) return null
   const c = {}
-  if (refineParams.days !== refineParamsSnapshot.days) c.days = refineParams.days
+  if (refineScope.value.type === 'plan' && refineParams.days !== refineParamsSnapshot.days) {
+    c.days = refineParams.days
+  }
   const newBudget = budgetLevelOf(refineParams.budgetAmount)
   if (newBudget !== budgetLevelOf(refineParamsSnapshot.budgetAmount)) c.budget = newBudget
   if (refineParams.budgetAmount !== refineParamsSnapshot.budgetAmount) c.LYH_budget_amount = refineParams.budgetAmount
@@ -1764,10 +1949,70 @@ function buildRefineConstraints() {
   return Object.keys(c).length ? c : null
 }
 
-// 有自由文本或参数变化时才可发送
+// 有自由文本或参数变化、且范围选择完整时才可发送
 const canSendRefine = computed(() =>
-  !!refineInput.value.trim() || !!buildRefineConstraints()
+  !LYH_scopeIncomplete.value && (!!refineInput.value.trim() || !!buildRefineConstraints())
 )
+
+/** 生成旧方案 → 预览方案的逐日差异。 */
+function LYH_activityChanged(LYH_before, LYH_after) {
+  const LYH_keys = ['time', 'name', 'type', 'LYH_place_id', 'description', 'duration', 'cost']
+  return LYH_keys.some(LYH_key => (LYH_before?.[LYH_key] ?? '') !== (LYH_after?.[LYH_key] ?? ''))
+}
+function LYH_buildRefineDiff(LYH_oldPlan, LYH_newPlan) {
+  if (!LYH_oldPlan || !LYH_newPlan) return null
+  const LYH_oldDays = new Map((LYH_oldPlan.days || []).map(LYH_day => [LYH_day.day, LYH_day]))
+  const LYH_newDays = new Map((LYH_newPlan.days || []).map(LYH_day => [LYH_day.day, LYH_day]))
+  const LYH_dayNums = [...new Set([...LYH_oldDays.keys(), ...LYH_newDays.keys()])].sort((LYH_a, LYH_b) => LYH_a - LYH_b)
+  const LYH_days = LYH_dayNums.map(LYH_dayNum => {
+    const LYH_oldActs = [...(LYH_oldDays.get(LYH_dayNum)?.activities || [])]
+    const LYH_newActs = [...(LYH_newDays.get(LYH_dayNum)?.activities || [])]
+    const LYH_oldPool = LYH_oldActs.map((LYH_item, LYH_idx) => ({ item: LYH_item, idx: LYH_idx, used: false }))
+    const LYH_added = []
+    const LYH_adjusted = []
+    const LYH_unchanged = []
+    for (const LYH_after of LYH_newActs) {
+      let LYH_match = LYH_oldPool.find(LYH_o => !LYH_o.used && (LYH_o.item.name || '') === (LYH_after.name || ''))
+      if (!LYH_match && LYH_after.LYH_place_id) {
+        LYH_match = LYH_oldPool.find(LYH_o => !LYH_o.used && LYH_o.item.LYH_place_id === LYH_after.LYH_place_id)
+      }
+      if (!LYH_match && LYH_after.time) {
+        LYH_match = LYH_oldPool.find(LYH_o => !LYH_o.used
+          && (LYH_o.item.time || '') === (LYH_after.time || '')
+          && (LYH_o.item.type || '') === (LYH_after.type || ''))
+          || LYH_oldPool.find(LYH_o => !LYH_o.used && (LYH_o.item.time || '') === (LYH_after.time || ''))
+      }
+      if (!LYH_match) {
+        LYH_added.push(LYH_after)
+        continue
+      }
+      LYH_match.used = true
+      if (LYH_activityChanged(LYH_match.item, LYH_after)) {
+        LYH_adjusted.push({ before: LYH_match.item, after: LYH_after })
+      } else {
+        LYH_unchanged.push(LYH_after)
+      }
+    }
+    const LYH_removed = LYH_oldPool.filter(LYH_o => !LYH_o.used).map(LYH_o => LYH_o.item)
+    const LYH_changedCount = LYH_added.length + LYH_removed.length + LYH_adjusted.length
+    return {
+      day: LYH_dayNum,
+      title: LYH_newDays.get(LYH_dayNum)?.title || LYH_oldDays.get(LYH_dayNum)?.title || '',
+      added: LYH_added,
+      removed: LYH_removed,
+      adjusted: LYH_adjusted,
+      unchanged: LYH_unchanged,
+      changedCount: LYH_changedCount,
+      unchangedDay: LYH_changedCount === 0,
+    }
+  })
+  return {
+    days: LYH_days,
+    changedDays: LYH_days.filter(LYH_day => !LYH_day.unchangedDay),
+    unchangedDays: LYH_days.filter(LYH_day => LYH_day.unchangedDay),
+  }
+}
+const LYH_refineDiff = computed(() => LYH_buildRefineDiff(previousPlan.value, refineStreamPlan.value))
 
 const quickRefineOptions = [
   { icon: '🏨', label: '换酒店', text: '把酒店换成更便宜的' },
@@ -1796,9 +2041,15 @@ function openRefinePanel(plan) {
 
   showRefinePanel.value = true
   refineInput.value = ''
-  refineStreamPlan.value = null
+  LYH_clearRefinePending()
   previousPlan.value = plan
   refiningPlanId.value = plan.plan_id
+  // 面板与请求始终绑定用户当前所见的方案：未记录选中方案（默认显示）时也能直接打开
+  if (plan?.plan_id && activeResultPlanId.value !== plan.plan_id) {
+    activeResultPlanId.value = plan.plan_id
+  }
+  LYH_setRefineStatus('idle', '')
+  LYH_refineProgress.value = ''
   // 初始化范围与参数
   refineScope.value = { type: 'plan', day: null, activityName: null }
   refineCollapse.value = []
@@ -1820,54 +2071,104 @@ function openRefinePanel(plan) {
 
 /** 活动行内"换掉"按钮 → 打开面板并预置范围与话术。 */
 function onRefineActivity({ plan, day, activity }) {
+  if (activeOperation.value || refining.value) {
+    ElMessage.warning('AI 正在调整方案中，请稍候')
+    return
+  }
   openRefinePanel(plan)
   refineScope.value = { type: 'activity', day, activityName: activity?.name || null }
   refineInput.value = `换掉「${activity?.name || ''}」，推荐一个同类型的其他地点`
 }
 
 function closeRefinePanel() {
+  // 关闭面板时中止当前请求，并递增序号让迟到的 done/error 全部失效
+  const LYH_controller = LYH_refineAbort
+  if (LYH_controller || refining.value) {
+    LYH_refineSeq += 1
+    LYH_clearRefineTimer()
+    LYH_refineAbort = null
+    if (LYH_controller) {
+      try { LYH_controller.abort() } catch { /* ignore */ }
+    }
+    refining.value = false
+  }
+  if (LYH_refineLockOwner) {
+    releaseLock(LYH_refineLockOwner)
+    LYH_refineLockOwner = null
+  }
   showRefinePanel.value = false
   refineInput.value = ''
-  refineStreamPlan.value = null
+  LYH_clearRefinePending()
   previousPlan.value = null
   refineParamsSnapshot = null
   activityRefining.value = null
   refiningPlanId.value = null
-  if (activeOperation.value?.type === 'refine') { refining.value = false; releaseLock() }
+  LYH_refineProgress.value = ''
+  LYH_setRefineStatus('idle', '')
 }
 
 function fillRefineInput(text) {
+  if (refining.value) return
   refineInput.value = text
 }
 
 function toggleRefinePref(val) {
+  if (refining.value) return
   const idx = refineParams.preferences.indexOf(val)
   if (idx > -1) refineParams.preferences.splice(idx, 1)
   else refineParams.preferences.push(val)
 }
 
 async function sendRefine() {
+  if (LYH_scopeIncomplete.value) {
+    LYH_setRefineStatus('error', LYH_scopeIncompleteHint.value)
+    return
+  }
   const scope = buildRefineScope()
   const constraints = buildRefineConstraints()
   let request = refineInput.value.trim()
   if (!request && !constraints) return
   if (!request) request = '请按以上参数微调方案'
 
-  // ── 全局操作锁 ──
-  if (!acquireLock('refine', refiningPlanId.value)) return
-
   const planId = refiningPlanId.value
   const currentPlan = planResult.value?.plans?.find(
     p => p.plan_id === planId
   )
-  if (!currentPlan) { ElMessage.warning('没有可调整的方案'); releaseLock(); return }
+  if (!currentPlan) { ElMessage.warning('没有可调整的方案'); return }
 
+  const LYH_seq = LYH_refineSeq + 1
+  const LYH_lockOwner = `refine:${planId}:${LYH_seq}`
+  if (!acquireLock('refine', planId, LYH_lockOwner)) return
+
+  if (LYH_refineAbort) {
+    const LYH_oldController = LYH_refineAbort
+    LYH_refineAbort = null
+    try { LYH_oldController.abort() } catch { /* ignore */ }
+  }
+  LYH_clearRefineTimer()
+  LYH_refineSeq = LYH_seq
+  LYH_refineLockOwner = LYH_lockOwner
+  LYH_refineTimedOut = false
+  const LYH_controller = new AbortController()
+  LYH_refineAbort = LYH_controller
   refining.value = true
-  refineStreamPlan.value = null
+  // 重试/重发：上一次请求的待确认结果一律作废，原方案保持不变
+  LYH_clearRefinePending()
+  LYH_refineGate.LYH_begin(LYH_seq)
+  LYH_refineProgress.value = '正在发送调整请求…'
+  LYH_setRefineStatus('running', '')
   // 标记正在调整的特定活动（用于 TripCard 内原地显示遮罩）
   if (refineScope.value.type === 'activity' && refineScope.value.day && refineScope.value.activityName) {
     activityRefining.value = { day: refineScope.value.day, activityName: refineScope.value.activityName }
+  } else {
+    activityRefining.value = null
   }
+
+  LYH_refineTimer = setTimeout(() => {
+    if (!LYH_isRefineCurrent(LYH_seq, LYH_controller)) return
+    LYH_refineTimedOut = true
+    try { LYH_controller.abort() } catch { /* ignore */ }
+  }, LYH_REFINE_TIMEOUT_MS)
 
   const base = import.meta.env.VITE_API_BASE || '/api/v1'
 
@@ -1879,57 +2180,111 @@ async function sendRefine() {
       scope,
       constraints,
     }, {
-      onThinking(label) {
-        // refinement narration
+      onThinking(LYH_label) {
+        if (!LYH_isRefineCurrent(LYH_seq, LYH_controller)) return
+        if (LYH_label) LYH_refineProgress.value = LYH_label
       },
-      onToken(content) {
-        // could show streaming thoughts
+      onToken(LYH_content) {
+        if (!LYH_isRefineCurrent(LYH_seq, LYH_controller)) return
+        const LYH_text = typeof LYH_content === 'string' ? LYH_content.trim() : ''
+        if (LYH_text) LYH_refineProgress.value = LYH_text
       },
-      onTripCard(plan) {
-        if (plan?.LYH_complete && refiningPlanId.value === planId) refineStreamPlan.value = plan
+      onTripCard(LYH_plan) {
+        if (!LYH_isRefineCurrent(LYH_seq, LYH_controller)) return
+        if (refiningPlanId.value !== planId) return
+        // 预览只登记为本次请求的待确认结果，成功结束信号到达前不解锁确认
+        if (!LYH_refineGate.LYH_registerPreview(LYH_seq, LYH_plan, planId)) return
+        refineStreamPlan.value = LYH_plan
+        LYH_refineConfirmable.value = false
+        LYH_refineProgress.value = '预览已生成，等待本次调整结束…'
       },
       onDone() {
-        refining.value = false
-        releaseLock()
+        if (!LYH_isRefineCurrent(LYH_seq, LYH_controller)) return
+        if (!LYH_refineGate.LYH_markDone(LYH_seq) || !refineStreamPlan.value) {
+          LYH_finishRefineRequest(LYH_seq, 'error', '调整未返回可用的预览，原方案已保留')
+          LYH_refineProgress.value = ''
+          return
+        }
+        // 合格预览 + 成功结束信号都到达 → 开放确认
+        LYH_refineConfirmable.value = true
+        LYH_finishRefineRequest(LYH_seq, 'success', '')
+        LYH_refineProgress.value = ''
       },
-      onError(msg) {
-        ElMessage.error(`调整失败: ${msg}`)
-        refining.value = false
-        releaseLock()
+      onError(LYH_msg) {
+        if (!LYH_isRefineCurrent(LYH_seq, LYH_controller)) return
+        // 失败后即使随后收到 done 也不得解锁确认
+        LYH_refineGate.LYH_markFailed()
+        LYH_finishRefineRequest(LYH_seq, 'error', `调整失败：${LYH_msg}`)
+        LYH_refineProgress.value = ''
       },
-    })
+    }, { signal: LYH_controller.signal })
   } catch (e) {
-    ElMessage.error('调整请求失败，请重试')
-    refining.value = false
-    releaseLock()
+    // 已取消 / 已关闭 / 已被新请求替代：忽略迟到错误
+    if (LYH_refineSeq !== LYH_seq || LYH_refineAbort !== LYH_controller) return
+    // 断流 / 超时 / 取消 / 传输异常：清理本次待确认结果，保留原方案
+    LYH_clearRefinePending()
+    if (e?.name === 'AbortError') {
+      if (LYH_refineTimedOut) {
+        LYH_finishRefineRequest(LYH_seq, 'timeout', '调整超时（400 秒），原方案已保留，可重试')
+      } else {
+        LYH_finishRefineRequest(LYH_seq, 'cancelled', '已取消调整，原方案已保留')
+      }
+    } else {
+      LYH_finishRefineRequest(LYH_seq, 'error', `调整请求失败：${e?.message || '请重试'}`)
+    }
+    LYH_refineProgress.value = ''
   }
 }
 
 function confirmRefine() {
-  if (!refineStreamPlan.value || !previousPlan.value) return
+  // 只有本次请求的合格预览 + 成功结束信号都到达后才允许替换
+  if (!LYH_refineConfirmable.value || !refineStreamPlan.value || !previousPlan.value) {
+    ElMessage.warning('当前没有可确认的调整结果')
+    return
+  }
   if (streamPlans.value.find(LYH_plan => LYH_plan.plan_id === refiningPlanId.value) !== previousPlan.value) {
     ElMessage.warning('当前方案已更新，请重新打开微调')
     closeRefinePanel()
     return
   }
+  if (LYH_refineLockOwner) {
+    releaseLock(LYH_refineLockOwner)
+    LYH_refineLockOwner = null
+  }
   // 统一走 trip_card 处理：整项替换 streamPlans + 重画该方案地图路线
   const updatedPlan = { ...refineStreamPlan.value, plan_id: refiningPlanId.value }
   handleTripCardEvent(updatedPlan, { replace: true })
   previousPlan.value = null
-  refineStreamPlan.value = null
+  LYH_clearRefinePending()
   refineInput.value = ''
   activityRefining.value = null
   refiningPlanId.value = null
-  releaseLock()
+  LYH_refineProgress.value = ''
+  LYH_setRefineStatus('idle', '')
   tripStore.saveToStorage()
   ElMessage.success('方案已更新')
 }
 
 function undoRefine() {
-  refineStreamPlan.value = null
+  if (LYH_refineAbort || refining.value) {
+    const LYH_controller = LYH_refineAbort
+    LYH_refineSeq += 1
+    LYH_clearRefineTimer()
+    LYH_refineAbort = null
+    if (LYH_controller) {
+      try { LYH_controller.abort() } catch { /* ignore */ }
+    }
+    refining.value = false
+  }
+  if (LYH_refineLockOwner) {
+    releaseLock(LYH_refineLockOwner)
+    LYH_refineLockOwner = null
+  }
+  LYH_clearRefinePending()
   activityRefining.value = null
   refiningPlanId.value = null
-  releaseLock()
+  LYH_refineProgress.value = ''
+  LYH_setRefineStatus('idle', '')
   // previousPlan 保留在 streamPlans 中，未被替换
   ElMessage.info('已撤销调整')
 }
@@ -2716,6 +3071,180 @@ function mockPlan() {
   display: flex;
   gap: 8px;
 }
+
+.refine-result__preview-label {
+  display: inline-block;
+  margin-bottom: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: oklch(0.53 0.22 25 / 0.1);
+  color: var(--brand-red, oklch(0.53 0.22 25));
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.refine-hint {
+  font-size: 0.76rem;
+  color: #b45309;
+}
+
+.refine-param-hint {
+  font-size: 0.7rem;
+  color: var(--muted, #999);
+  font-weight: 400;
+}
+
+.refine-quick-btn:disabled,
+.crowd-number-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.refine-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg, #fafafa);
+  font-size: 0.78rem;
+  color: var(--ink, #333);
+}
+
+.refine-progress__spinner {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border: 2px solid oklch(0 0 0 / 0.12);
+  border-top-color: var(--brand-red, oklch(0.53 0.22 25));
+  border-radius: 50%;
+  animation: refine-spin 0.8s linear infinite;
+}
+
+.refine-progress__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+@keyframes refine-spin {
+  to { transform: rotate(360deg); }
+}
+
+.refine-status {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  border: 1px solid transparent;
+}
+
+.refine-status--error,
+.refine-status--timeout {
+  background: oklch(0.58 0.2 25 / 0.08);
+  border-color: oklch(0.58 0.2 25 / 0.3);
+  color: #9f1239;
+}
+
+.refine-status--cancelled {
+  background: var(--bg, #fafafa);
+  border-color: oklch(0 0 0 / 0.1);
+  color: var(--muted, #666);
+}
+
+.refine-status__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.refine-status__actions {
+  flex-shrink: 0;
+}
+
+.refine-diff {
+  margin: 8px 0 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  border: 1px solid oklch(0 0 0 / 0.08);
+  font-size: 0.76rem;
+}
+
+.refine-diff__title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
+  font-weight: 600;
+  color: var(--ink, #1a1a1a);
+  margin-bottom: 6px;
+}
+
+.refine-diff__count {
+  font-weight: 400;
+  color: var(--muted, #777);
+}
+
+.refine-diff__day {
+  padding: 6px 0;
+  border-top: 1px dashed oklch(0 0 0 / 0.08);
+}
+
+.refine-diff__day:first-of-type {
+  border-top: none;
+}
+
+.refine-diff__day--unchanged {
+  color: var(--muted, #777);
+}
+
+.refine-diff__day-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+
+.refine-diff__tag {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.refine-diff__tag--same {
+  background: oklch(0 0 0 / 0.06);
+  color: var(--muted, #777);
+}
+
+.refine-diff__tag--changed {
+  background: oklch(0.53 0.22 25 / 0.12);
+  color: var(--brand-red, oklch(0.53 0.22 25));
+}
+
+.refine-diff__line {
+  padding: 1px 0;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.refine-diff__line--added { color: #15803d; }
+.refine-diff__line--removed { color: #b91c1c; }
+.refine-diff__line--adjusted { color: #b45309; }
+.refine-diff__line--same { color: var(--muted, #777); }
 
 .plan-empty {
   text-align: center;
