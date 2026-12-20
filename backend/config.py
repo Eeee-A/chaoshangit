@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "潮汕文化宣传平台"
     APP_VERSION: str = "0.1.0"
     DEBUG: bool = True
+    SEED_DEMO_DATA: bool = True
 
     # --- 数据库 ---
     DB_HOST: str = "localhost"

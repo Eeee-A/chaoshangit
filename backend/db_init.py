@@ -7,8 +7,10 @@
 """
 import os
 import logging
+import re
 import bcrypt
 from sqlalchemy import text
+from config import get_settings
 from database import engine
 
 logger = logging.getLogger("app.init")
@@ -263,14 +265,10 @@ async def init_tables():
     async with engine.begin() as conn:
         for statement in clean_sql.split(";"):
             stmt = statement.strip()
-            if stmt:
-                try:
-                    await conn.execute(text(stmt))
-                except Exception as e:
-                    err_msg = str(e).lower()
-                    if not any(kw in err_msg for kw in
-                               ["already exists", "duplicate", "1050"]):
-                        logger.warning("skip: %s — %s", stmt[:60].split("\n")[0], e)
+            # 手动导入脚本允许创建库，应用启动只使用配置的库。
+            if not stmt or re.match(r"^(CREATE\s+(DATABASE|SCHEMA)|USE)\b", stmt, re.IGNORECASE):
+                continue
+            await conn.execute(text(stmt))
 
 
 async def ensure_schema_upgrades():
@@ -333,6 +331,9 @@ async def seed_foods(conn):
         logger.info("foods 表已有数据，跳过")
         return
     for row in FOODS:
+        if len(row) == 12:
+            # 旧记录在图片和坐标之间没有地址字段。
+            row = (*row[:5], "", *row[5:])
         await conn.execute(
             text(
                 "INSERT INTO foods (category_id, name, type, description, image_url, "
@@ -425,6 +426,10 @@ async def init_database():
     """
     await init_tables()
     await ensure_schema_upgrades()
+
+    if not get_settings().SEED_DEMO_DATA:
+        logger.info("数据库初始化完成，已跳过演示种子数据")
+        return
 
     password_hash = bcrypt.hashpw(
         PLAIN_PASSWORD.encode("utf-8"), bcrypt.gensalt()

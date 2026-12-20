@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS foods (
     category_id     INT            NOT NULL,
     name            VARCHAR(100)   NOT NULL,
     type            VARCHAR(10)    NOT NULL DEFAULT 'dish' COMMENT 'dish | shop',
-    description     TEXT           NOT NULL DEFAULT '',
+    description     TEXT           NOT NULL,
     image_url       VARCHAR(500)   NOT NULL DEFAULT '',
     address         VARCHAR(255)   NOT NULL DEFAULT '',
     latitude        DECIMAL(10,7)  DEFAULT NULL,
@@ -100,7 +100,7 @@ CREATE TABLE IF NOT EXISTS heritages (
     name        VARCHAR(100)  NOT NULL,
     category    VARCHAR(50)   NOT NULL COMMENT '国家级/省级/市级',
     type        VARCHAR(50)   NOT NULL COMMENT '传统戏剧/传统技艺/民俗...',
-    description TEXT          NOT NULL DEFAULT '',
+    description TEXT          NOT NULL,
     image_url   VARCHAR(500)  NOT NULL DEFAULT '',
     video_url   VARCHAR(500)  NOT NULL DEFAULT '',
     inheritor   VARCHAR(50)   NOT NULL DEFAULT '',
@@ -121,7 +121,7 @@ CREATE TABLE IF NOT EXISTS heritages (
 CREATE TABLE IF NOT EXISTS folk_events (
     id          INT AUTO_INCREMENT PRIMARY KEY,
     name        VARCHAR(100)  NOT NULL,
-    description TEXT          NOT NULL DEFAULT '',
+    description TEXT          NOT NULL,
     event_date  DATE          NOT NULL,
     lunar_date  VARCHAR(50)   NOT NULL DEFAULT '',
     region      VARCHAR(50)   NOT NULL,
@@ -295,7 +295,7 @@ CREATE TABLE IF NOT EXISTS hotels (
     price_max       INT           NOT NULL DEFAULT 0,
     image_url       VARCHAR(500)  NOT NULL DEFAULT '',
     tags            JSON          DEFAULT NULL,
-    description     TEXT          NOT NULL DEFAULT '',
+    description     TEXT          NOT NULL,
     is_recommended  BOOL          NOT NULL DEFAULT FALSE,
     created_at      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX ix_hotels_region (region),
@@ -325,7 +325,7 @@ CREATE TABLE IF NOT EXISTS xinqi_spots (
 CREATE TABLE IF NOT EXISTS system_configs (
     id      INT AUTO_INCREMENT PRIMARY KEY,
     `key`   VARCHAR(64) NOT NULL,
-    value   TEXT        NOT NULL DEFAULT '',
+    value   TEXT        NOT NULL,
     UNIQUE INDEX ix_system_configs_key (`key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
