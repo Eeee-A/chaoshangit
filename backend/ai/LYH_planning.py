@@ -474,6 +474,7 @@ async def LYH_prepare_planning(LYH_params):
     from datetime import datetime, timezone
 
     LYH_params = LYH_parse_brief(dict(LYH_params))
+    LYH_params["LYH_rejected_models"] = set()
     LYH_version, LYH_places = await asyncio.to_thread(LYH_load_batch)
     LYH_favourites = []
     try:
@@ -527,7 +528,52 @@ def LYH_allowed(LYH_place, LYH_params):
                    for LYH_word in (LYH_params.get("LYH_excluded") or []) if LYH_normalize(LYH_word))
 
 
-def LYH_rank_places(LYH_params, LYH_kind, LYH_theme_id, LYH_area="", LYH_before=None, LYH_after=None, *, LYH_limit=6):
+LYH_MEAL_WINDOWS = ((420, 630, 480), (660, 840, 720), (1020, 1260, 1080))
+
+
+def LYH_is_meal(LYH_place):
+    LYH_kind = LYH_place.get("kind") or LYH_place.get("type")
+    LYH_category = LYH_place.get("category") or (LYH_place.get("LYH_place_info") or {}).get("category") or ""
+    return LYH_kind == "food" and LYH_category not in {"茶饮", "咖啡", "下午茶", "甜品", "饮品"}
+
+
+def LYH_meal_window(LYH_start):
+    return next(((LYH_open, LYH_close, LYH_typical) for LYH_open, LYH_close, LYH_typical in LYH_MEAL_WINDOWS
+                 if LYH_open <= LYH_start < LYH_close), None)
+
+
+def LYH_meal_fits(LYH_start, LYH_other_starts):
+    LYH_window = LYH_meal_window(LYH_start)
+    return LYH_window is not None and all(
+        LYH_meal_window(LYH_other) != LYH_window and abs(LYH_start - LYH_other) >= 120
+        for LYH_other in LYH_other_starts if LYH_other is not None
+    )
+
+
+def LYH_dish_wishes(LYH_text):
+    LYH_phrases = re.findall(r"(?<!不)(?<!别)(?:想尝尝?|想吃|要吃|必吃|想品尝)\s*([^，。；！?！？,;\n]+)", LYH_text or "")
+    LYH_dishes = (
+        re.split(r"\s|但|或者|的话|最好|顺便", LYH_dish, maxsplit=1)[0].strip("“”「」《》")
+        for LYH_phrase in LYH_phrases for LYH_dish in re.split(r"、|以及|和", LYH_phrase)
+    )
+    return list(dict.fromkeys(LYH_dish for LYH_dish in LYH_dishes if 1 < len(LYH_dish) <= 24))
+
+
+def LYH_check_dish_coverage(LYH_plan, LYH_params):
+    LYH_meals = [
+        LYH_record_text(LYH_record)
+        for LYH_day in LYH_plan.get("days") or [] for LYH_item in LYH_day.get("activities") or []
+        if LYH_item.get("type") == "food"
+        and (LYH_record := LYH_params.get("LYH_places", {}).get(LYH_item.get("LYH_place_id")))
+    ]
+    LYH_plan["LYH_unmet_dishes"] = [
+        LYH_dish for LYH_dish in LYH_dish_wishes(LYH_params.get("LYH_brief"))
+        if not any(LYH_normalize(LYH_dish) in LYH_meal for LYH_meal in LYH_meals)
+    ]
+
+
+def LYH_rank_places(LYH_params, LYH_kind, LYH_theme_id, LYH_area="", LYH_before=None, LYH_after=None, *,
+                    LYH_limit=6, LYH_dishes=()):
     LYH_city_name = LYH_city(LYH_area)
     LYH_anchor = CITY_COORDS.get(LYH_city_name)
     LYH_weights = LYH_params.get("LYH_weights", {})
@@ -536,6 +582,8 @@ def LYH_rank_places(LYH_params, LYH_kind, LYH_theme_id, LYH_area="", LYH_before=
     LYH_wishes = {LYH_normalize(LYH_text) for LYH_text in LYH_params.get("interests", []) if LYH_text}
     LYH_wishes.update(LYH_normalize(LYH_word) for LYH_word in re.findall(
         r"(?:想尝尝?|想吃|想看|想体验)\s*([^，。；、,;\n ]+)", LYH_params.get("LYH_brief") or ""))
+    LYH_dish_keys = tuple(LYH_normalize(LYH_dish) for LYH_dish in LYH_dishes)
+    LYH_wishes.update(map(LYH_normalize, LYH_dish_wishes(LYH_params.get("LYH_brief"))))
     LYH_candidates = []
     for LYH_place in LYH_params["LYH_places"].values():
         if LYH_place["kind"] not in LYH_kind or not LYH_allowed(LYH_place, LYH_params):
@@ -555,6 +603,8 @@ def LYH_rank_places(LYH_params, LYH_kind, LYH_theme_id, LYH_area="", LYH_before=
         if not (LYH_before or LYH_after) and LYH_anchor:
             LYH_detour = haversine(*LYH_anchor, *LYH_coords)
         LYH_place_text = LYH_record_text(LYH_place)
+        if LYH_dish_keys and not all(LYH_dish in LYH_place_text for LYH_dish in LYH_dish_keys):
+            continue
         LYH_match_score = sum(LYH_wish in LYH_place_text for LYH_wish in LYH_wishes if LYH_wish)
         LYH_affinity = sum(LYH_weight for LYH_tag, LYH_weight in LYH_weights.items()
                            if LYH_normalize(LYH_tag) in LYH_place_text)
@@ -1479,6 +1529,11 @@ def LYH_schedule_plan(LYH_plan, LYH_params, LYH_scope=None, LYH_old_plan=None):
     for LYH_entry in LYH_entries:
         LYH_scope_by_day.setdefault(LYH_entry["day"], LYH_entry)
     LYH_scope_days = sorted(LYH_scope_by_day)
+    LYH_original_meals = {
+        (LYH_day.get("day"), LYH_minutes(LYH_item.get("time")))
+        for LYH_day in (LYH_old_plan or {}).get("days", []) for LYH_item in LYH_day.get("activities", [])
+        if LYH_is_meal(LYH_item)
+    }
     LYH_notes = []
     LYH_theme_id = LYH_plan.get("plan_id", "C")
     LYH_days = LYH_plan.get("days") or []
@@ -1568,6 +1623,12 @@ def LYH_schedule_plan(LYH_plan, LYH_params, LYH_scope=None, LYH_old_plan=None):
                         return False
                 if LYH_time is None:
                     return True
+                if (LYH_change and not LYH_is_required and LYH_is_meal(LYH_option)
+                        and (LYH_day.get("day"), LYH_time) not in LYH_original_meals):
+                    LYH_other_meals = (LYH_minutes(LYH_other.get("time")) for LYH_j, LYH_other in enumerate(LYH_items)
+                                       if LYH_i != LYH_j and LYH_is_meal(LYH_other))
+                    if not LYH_meal_fits(LYH_time, LYH_other_meals):
+                        return False
                 LYH_end = LYH_time + LYH_duration(LYH_option)
                 LYH_latest = LYH_minutes(LYH_params.get("LYH_last_return"))
                 if LYH_latest is not None and len(LYH_days) > 1 and LYH_end > LYH_latest:
@@ -1701,6 +1762,7 @@ def LYH_schedule_plan(LYH_plan, LYH_params, LYH_scope=None, LYH_old_plan=None):
                                     if LYH_params.get(LYH_key) is not None}
     LYH_plan["LYH_requirements"]["user_waypoints"] = LYH_params.get("user_waypoints") or []
     LYH_plan["LYH_notes"] = LYH_notes
+    LYH_check_dish_coverage(LYH_plan, LYH_params)
     LYH_plan["LYH_timing_status"] = "站间时间按直线距离粗估，路况和节假日营业时间待核"
     LYH_apply_budget(LYH_plan, LYH_params)
     LYH_update_geometry(LYH_plan)

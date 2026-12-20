@@ -467,13 +467,18 @@ async def get_settings(
     from models.system_config import SystemConfig
     db_configs = (await db.execute(select(SystemConfig))).scalars().all()
     db_overrides = {c.key: c.value for c in db_configs}
+    LYH_provider = s.LLM_PROVIDER
+    LYH_model = s.DEEPSEEK_MODEL if LYH_provider == "deepseek" else s.LYH_QWEN_MODEL
+    LYH_key = s.DEEPSEEK_API_KEY if LYH_provider == "deepseek" else s.QWEN_API_KEY
+    if (db_overrides.get("llm_model") or "").startswith(f"{LYH_provider}-") and db_overrides["llm_model"] != "deepseek-chat":
+        LYH_model = db_overrides["llm_model"]
 
     return success(data={
         # LLM — 仅返回 provider 和 model，API key 只显示是否已配置
-        "llm_provider": s.LLM_PROVIDER,
-        "llm_model": db_overrides.get("llm_model", s.ZHIPU_MODEL or s.DEEPSEEK_MODEL),
-        "api_key": ("****" + s.ZHIPU_API_KEY[-4:]) if s.ZHIPU_API_KEY else "",
-        "zhipu_configured": bool(s.ZHIPU_API_KEY),
+        "llm_provider": LYH_provider,
+        "llm_model": LYH_model,
+        "api_key": _mask_key(LYH_key),
+        "zhipu_configured": False,
         "deepseek_configured": bool(s.DEEPSEEK_API_KEY),
         "qwen_configured": bool(s.QWEN_API_KEY),
 
@@ -509,6 +514,9 @@ async def update_settings(
     update_data = body.model_dump(exclude_unset=True)
     if not update_data:
         raise HTTPException(400, detail="没有需要更新的字段")
+
+    if body.llm_provider not in {None, "qwen", "deepseek"} or (body.llm_model or "").lower().startswith("glm-"):
+        raise HTTPException(400, detail="请选择仍可用的模型供应商和型号")
 
     # 安全防护：禁止通过 API 修改 API 密钥
     sensitive_fields = {"api_key", "smtp_password", "sms_access_key", "sms_access_secret", "weather_api_key", "qweather_api_key"}

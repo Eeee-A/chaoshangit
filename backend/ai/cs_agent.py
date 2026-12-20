@@ -179,41 +179,20 @@ async def _get_history(session_id: str, user_id: int | None = None) -> DBChatMes
 
 
 def _build_chat_llm(use_web_search: bool):
-    """构建聊天 LLM 实例。
-
-    use_web_search=True 时直接构建智谱 ChatOpenAI 并通过 extra_body 挂载
-    内置 web_search 工具（仅 zhipu provider 支持；调用方需先做 provider 守卫）。
-    注意：必须用 extra_body 而非 bind_tools —— bind_tools 按 OpenAI function
-    格式校验会破坏智谱的 web_search 工具结构。
-    """
+    """构建普通或启用千问联网搜索的聊天模型。"""
     if not use_web_search:
         return get_llm(temperature=0.7, streaming=True)
 
     settings = get_settings()
     from langchain_openai import ChatOpenAI
     return ChatOpenAI(
-        model=settings.ZHIPU_MODEL,
-        api_key=settings.ZHIPU_API_KEY,
-        base_url="https://open.bigmodel.cn/api/paas/v4/",
+        model=settings.LYH_QWEN_MODEL,
+        api_key=settings.QWEN_API_KEY,
+        base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
         temperature=0.7,
         streaming=True,
         request_timeout=60,
-        extra_body={
-            "tools": [{
-                "type": "web_search",
-                "web_search": {
-                    "enable": True,
-                    "search_engine": settings.WEB_SEARCH_ENGINE,
-                    # search_result=True 时智谱会返回来源数组，但 langchain 流式
-                    # chunk 转换会丢弃该顶层字段 → 本期只发"联网检索"标记，
-                    # 后续如需逐条链接可改用智谱独立 /web_search 端点
-                    #（httpx，参考 utils/weather_fetcher.py）拿结构化结果注入 context
-                    "search_result": True,
-                    "count": settings.WEB_SEARCH_COUNT,
-                    "content_size": "medium",
-                },
-            }],
-        },
+        extra_body={"enable_search": True, "enable_thinking": False},
     )
 
 
@@ -284,7 +263,7 @@ async def chat_stream(
 
     Args:
         needs_search: 意图路由判定该问题需要实时/外部信息（天气、新闻、营业时间等）。
-            仅当知识库未命中且 provider 为 zhipu 时才真正启用联网搜索。
+            仅当知识库未命中且 provider 为 qwen 时才真正启用联网搜索。
 
     Yields:
         SSE 格式的事件字符串：
@@ -321,14 +300,14 @@ async def chat_stream(
             logger.warning("[RAG] 检索失败，降级为纯聊天: %s", e)
 
     use_rag = bool(used_docs)
-    # 联网门控：知识库未命中 AND 路由判定需要实时信息 AND 配置开启 AND 当前是智谱
-    #（deepseek/qwen 或降级链切换时静默不带 tools，不报错）
+    # 联网门控：知识库未命中 AND 路由判定需要实时信息 AND 配置开启 AND 当前是千问
+    #（DeepSeek 路径静默不带 tools，不报错）
     use_web = (
         not use_rag
         and needs_search
         and settings.WEB_SEARCH_ENABLE
-        and settings.LLM_PROVIDER == "zhipu"
-        and bool(settings.ZHIPU_API_KEY)
+        and settings.LLM_PROVIDER == "qwen"
+        and bool(settings.QWEN_API_KEY)
     )
     if needs_search and not use_web and not use_rag:
         logger.info("[WebSearch] 跳过联网（enable=%s provider=%s）",

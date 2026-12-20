@@ -27,6 +27,9 @@
         <div class="trip-plan__summary">{{ currentPlan.summary }}</div>
         <p v-if="currentPlan.LYH_previous_version" class="activity-desc">上一版方案 · 本轮新结果尚未完成</p>
         <p v-if="currentPlan.LYH_timing_status" class="activity-desc">{{ currentPlan.LYH_timing_status }}</p>
+        <p v-if="currentPlan.LYH_unmet_dishes?.length" class="activity-desc">
+          当前餐段未安排{{ currentPlan.LYH_unmet_dishes.join('、') }}，可调整用餐时间或区域。
+        </p>
 
       <!-- 交通 -->
       <div class="trip-plan__section" v-if="currentPlan.transport">

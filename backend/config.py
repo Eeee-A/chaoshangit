@@ -1,6 +1,7 @@
 """
 应用配置 — 全部配置项通过环境变量注入，提供合理默认值用于开发环境。
 """
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
 from functools import lru_cache
 
@@ -36,23 +37,30 @@ class Settings(BaseSettings):
     JWT_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 天
 
     # --- LLM ---
-    LLM_PROVIDER: str = "zhipu"          # zhipu | deepseek
-    ZHIPU_MODEL: str = "glm-4-flash"
-    ZHIPU_API_KEY: str = ""
-    DEEPSEEK_MODEL: str = "deepseek-chat"
+    LLM_PROVIDER: str = "qwen"
+    DEEPSEEK_MODEL: str = "deepseek-flash"
+    LYH_QWEN_MODEL: str = "qwen-plus"
     DEEPSEEK_API_KEY: str = ""
-    QWEN_API_KEY: str = ""               # Phase 6: 千问 DashScope API Key (备用)
+    QWEN_API_KEY: str = ""
     # 模型后备链 — 格式: "provider:model,provider:model,..."
-    MODEL_CHAIN_HIGH: str = "zhipu:glm-4-plus,deepseek:deepseek-chat,qwen:qwen-max"
-    MODEL_CHAIN_LOW: str = "zhipu:glm-4-flash,deepseek:deepseek-chat,qwen:qwen-turbo"
+    MODEL_CHAIN_HIGH: str = "qwen:qwen-plus,deepseek:deepseek-flash,qwen:qwen-flash"
+    MODEL_CHAIN_LOW: str = "qwen:qwen-flash,deepseek:deepseek-flash"
+
+    @field_validator("LLM_PROVIDER", mode="before")
+    @classmethod
+    def LYH_migrate_retired_provider(LYH_cls, LYH_value):
+        return "qwen" if LYH_value == "zhipu" else LYH_value
+
+    @field_validator("DEEPSEEK_MODEL", mode="before")
+    @classmethod
+    def LYH_migrate_retired_deepseek_model(LYH_cls, LYH_value):
+        return "deepseek-flash" if LYH_value == "deepseek-chat" else LYH_value
 
     # --- RAG / Web Search ---
     # FAISS 平方 L2 距离阈值（bge 归一化向量: score = 2(1-cos)，0.9 ≈ cos 0.55）
     # 只有 score <= 阈值的知识条目才注入 prompt；调大更宽松、调小更严格
     RAG_SCORE_THRESHOLD: float = 0.9
-    WEB_SEARCH_ENABLE: bool = True       # 知识库未命中且意图判定需要时，启用智谱内置联网搜索
-    WEB_SEARCH_ENGINE: str = "search_std"  # 智谱基础搜索引擎（0.01 元/次）
-    WEB_SEARCH_COUNT: int = 5
+    WEB_SEARCH_ENABLE: bool = True       # 知识库未命中且意图判定需要时，启用千问联网搜索
 
     # --- 163 SMTP 邮件 ---
     SMTP_SERVER: str = "smtp.163.com"

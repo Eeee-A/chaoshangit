@@ -5,7 +5,7 @@ Orchestrator Agent — 战略规划 + 收尾合并。
     orchestrator_plan_node:  分析用户参数，制定战略级路线框架（不选具体景点）
     orchestrator_merge_node: 合并前 4 个 Agent 输出 → 完整 plan JSON + 费用 + 贴士
 
-模型：glm-4-plus (reasoning_level="high")
+模型：按高推理模型链选择
 """
 import json
 import asyncio
@@ -166,10 +166,11 @@ async def orchestrator_plan_node(state: dict) -> dict:
     llm = get_llm(
         temperature=0.4,
         streaming=False,
-        request_timeout=120,
+        request_timeout=12,
         max_tokens=2048,
         model_kwargs={"response_format": {"type": "json_object"}},
         reasoning_level="high",
+        LYH_rejected_models=(state.get("LYH_planning") or {}).get("LYH_rejected_models", set()),
     )
 
     prompt = ORCHESTRATOR_PLAN_PROMPT.format(
@@ -219,10 +220,11 @@ async def orchestrator_merge_node(state: dict) -> dict:
     llm = get_llm(
         temperature=0.3,
         streaming=False,
-        request_timeout=120,
+        request_timeout=12,
         max_tokens=4096,
         model_kwargs={"response_format": {"type": "json_object"}},
         reasoning_level="high",
+        LYH_rejected_models=(state.get("LYH_planning") or {}).get("LYH_rejected_models", set()),
     )
 
     prompt = ORCHESTRATOR_MERGE_PROMPT.format(

@@ -1,5 +1,5 @@
 """
-LLM 提供商适配层 — 统一接口，支持智谱 (ChatGLM)、DeepSeek 和千问 (DashScope)。
+LLM 提供商适配层 — 统一接口，支持 DeepSeek 和千问 (DashScope)。
 Phase 6: 新增 ModelSelector 三层降级链 + reasoning_level 参数。
 
 使用方式:
@@ -12,13 +12,6 @@ from functools import lru_cache
 from config import get_settings
 
 settings = get_settings()
-
-
-@lru_cache(maxsize=16)
-def _cached_zhipu_llm(temperature: float, streaming: bool, request_timeout: int,
-                       max_tokens: int | None = None):
-    """缓存的智谱 ChatOpenAI 实例 — 复用 httpx 连接池。"""
-    return _get_zhipu_llm(temperature, streaming, request_timeout, max_tokens)
 
 
 @lru_cache(maxsize=16)
@@ -37,7 +30,7 @@ def _cached_qwen_llm(temperature: float, streaming: bool, request_timeout: int,
 
 def get_llm(temperature: float = 0.7, streaming: bool = True, request_timeout: int = 30,
             max_tokens: int | None = None, model_kwargs: dict | None = None,
-            reasoning_level: str | None = None):
+            reasoning_level: str | None = None, *, LYH_rejected_models=None):
     """获取 LLM 实例。
 
     两种模式：
@@ -55,7 +48,15 @@ def get_llm(temperature: float = 0.7, streaming: bool = True, request_timeout: i
     Returns:
         LLM 实例（兼容 LangChain BaseChatModel 接口）
     """
-    # Phase 6: 使用 ModelSelector 三层降级链
+    if LYH_rejected_models is not None:
+        from ai.model_selector import LYH_route_llm
+
+        return LYH_route_llm(
+            LYH_rejected_models, reasoning_level or "low", temperature, request_timeout,
+            max_tokens, model_kwargs,
+        )
+
+    # Phase 6: 使用模型选择器
     if reasoning_level is not None:
         from ai.model_selector import get_llm as _selector_get_llm
         return _selector_get_llm(
@@ -70,44 +71,12 @@ def get_llm(temperature: float = 0.7, streaming: bool = True, request_timeout: i
     # 兼容模式：原有 provider 逻辑（带实例缓存，复用 httpx 连接池）
     provider = settings.LLM_PROVIDER
 
-    if provider == "zhipu":
-        return _cached_zhipu_llm(temperature, streaming, request_timeout, max_tokens)
-    elif provider == "deepseek":
+    if provider == "deepseek":
         return _cached_deepseek_llm(temperature, streaming, request_timeout, max_tokens)
     elif provider == "qwen":
         return _cached_qwen_llm(temperature, streaming, request_timeout, max_tokens)
     else:
         raise ValueError(f"不支持的 LLM 提供商: {provider}")
-
-
-def _get_zhipu_llm(temperature: float, streaming: bool = True, request_timeout: int = 30,
-                   max_tokens: int | None = None, model_kwargs: dict | None = None):
-    """获取智谱 GLM LLM（兼容 OpenAI API）。
-
-    安装依赖: pip install langchain-openai
-    API 文档: https://open.bigmodel.cn/dev/api
-
-    推荐模型:
-        - glm-4-flash: 免费/低成本，适合意图路由 + 简单问答
-        - glm-4-plus:  高性能，适合复杂行程规划
-    """
-    try:
-        from langchain_openai import ChatOpenAI
-        kwargs = dict(
-            model=settings.ZHIPU_MODEL,
-            api_key=settings.ZHIPU_API_KEY,
-            base_url="https://open.bigmodel.cn/api/paas/v4/",
-            temperature=temperature,
-            streaming=streaming,
-            request_timeout=request_timeout,
-        )
-        if max_tokens is not None:
-            kwargs["max_tokens"] = max_tokens
-        if model_kwargs is not None:
-            kwargs["model_kwargs"] = model_kwargs
-        return ChatOpenAI(**kwargs)
-    except ImportError:
-        return _PlaceholderLLM("智谱", settings.ZHIPU_MODEL)
 
 
 def _get_deepseek_llm(temperature: float, streaming: bool = True, request_timeout: int = 30,
@@ -144,7 +113,7 @@ def _get_qwen_llm(temperature: float, streaming: bool = True, request_timeout: i
     try:
         from langchain_openai import ChatOpenAI
         kwargs = dict(
-            model="qwen-turbo",  # 默认，可通过环境变量覆盖
+            model=settings.LYH_QWEN_MODEL,
             api_key=settings.QWEN_API_KEY,
             base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
             temperature=temperature,
@@ -157,7 +126,7 @@ def _get_qwen_llm(temperature: float, streaming: bool = True, request_timeout: i
             kwargs["model_kwargs"] = model_kwargs
         return ChatOpenAI(**kwargs)
     except ImportError:
-        return _PlaceholderLLM("千问", "qwen-turbo")
+        return _PlaceholderLLM("千问", settings.LYH_QWEN_MODEL)
 
 
 class _PlaceholderLLM:

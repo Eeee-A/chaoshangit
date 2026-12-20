@@ -8,7 +8,8 @@ from ai.LYH_planning import (
     LYH_REQUIREMENTS, LYH_activity_duration_minutes, LYH_allowed, LYH_apply_budget,
     LYH_apply_place, LYH_city, LYH_duration, LYH_find_place, LYH_minutes, LYH_normalize,
     LYH_open_status, LYH_overlaps_free, LYH_per_person_budget, LYH_point, LYH_price_hint,
-    LYH_rank_places, LYH_select_hotel, LYH_update_geometry,
+    LYH_MEAL_WINDOWS, LYH_check_dish_coverage, LYH_dish_wishes, LYH_is_meal, LYH_meal_fits, LYH_meal_window,
+    LYH_rank_places, LYH_record_text, LYH_select_hotel, LYH_update_geometry,
 )
 from utils.geo import find_nearest_city, haversine
 
@@ -34,7 +35,11 @@ def LYH_travel(LYH_first, LYH_second):
     return ceil(haversine(*LYH_first, *LYH_second) * 2.5) if LYH_first and LYH_second else 0
 
 
-def LYH_slot_fits(LYH_place, LYH_start, LYH_day, LYH_slots, LYH_params):
+def LYH_slot_fits(LYH_place, LYH_start, LYH_day, LYH_slots, LYH_params, *, LYH_check_meals=True):
+    if LYH_check_meals and LYH_is_meal(LYH_place) and not LYH_meal_fits(
+        LYH_start, (LYH_other for LYH_other, LYH_slot_end, LYH_slot_point, LYH_item in LYH_slots if LYH_is_meal(LYH_item))
+    ):
+        return False
     LYH_duration_value = LYH_duration(LYH_place)
     LYH_end = LYH_start + LYH_duration_value
     LYH_latest = LYH_minutes(LYH_params.get("LYH_last_return"))
@@ -143,6 +148,43 @@ def LYH_reserve_required(LYH_required, LYH_proposals, LYH_areas, LYH_slots, LYH_
             raise ValueError(f"必去点「{LYH_place['name']}」没有符合营业时段和留白要求的日期")
 
 
+def LYH_meal_options(LYH_time):
+    LYH_window = LYH_meal_window(LYH_time) or min(
+        LYH_MEAL_WINDOWS, key=lambda LYH_item: min(abs(LYH_time - LYH_item[0]), abs(LYH_time - LYH_item[1] + 1))
+    )
+    LYH_open, LYH_close, LYH_typical = LYH_window
+    LYH_preferred = LYH_time if LYH_open <= LYH_time < LYH_close else LYH_typical
+    return sorted({LYH_preferred, *range(LYH_open, LYH_close, 15)},
+                  key=lambda LYH_option: (abs(LYH_option - LYH_preferred), abs(LYH_option - LYH_typical)))
+
+
+def LYH_reserve_dishes(LYH_params, LYH_theme, LYH_areas, LYH_slots, LYH_used):
+    LYH_wishes = LYH_dish_wishes(LYH_params.get("LYH_brief"))
+    LYH_cap = LYH_per_person_budget(LYH_params)
+    for LYH_dish in LYH_wishes:
+        if any(LYH_normalize(LYH_dish) in LYH_record_text(LYH_params["LYH_places"][LYH_id])
+               for LYH_id in LYH_used if LYH_id in LYH_params["LYH_places"]
+               and LYH_params["LYH_places"][LYH_id]["kind"] == "food"):
+            continue
+        for LYH_day, LYH_day_slots in LYH_slots.items():
+            if len(LYH_day_slots) >= 5:
+                continue
+            LYH_region = LYH_params.get("LYH_region") or LYH_areas[LYH_day]
+            LYH_anchor = LYH_day_slots[0][2] if LYH_day_slots else None
+            LYH_options = LYH_rank_places(LYH_params, ("food",), LYH_theme, LYH_region, LYH_anchor,
+                                           LYH_limit=60, LYH_dishes=(LYH_dish,))
+            LYH_options = [LYH_place for LYH_place in LYH_options if LYH_place["id"] not in LYH_used
+                           and (LYH_cap is None or LYH_place.get("price") is None or LYH_place["price"] <= LYH_cap)]
+            LYH_match = next(((LYH_place, LYH_time) for LYH_time in [*LYH_meal_options(720), *LYH_meal_options(1080)]
+                              for LYH_place in LYH_options
+                              if LYH_slot_fits(LYH_place, LYH_time, LYH_day, LYH_day_slots, LYH_params)), None)
+            if LYH_match:
+                LYH_place, LYH_time = LYH_match
+                LYH_add_slot(LYH_day_slots, LYH_place, LYH_time)
+                LYH_used.add(LYH_place["id"])
+                break
+
+
 def LYH_fill_day(LYH_slots, LYH_day, LYH_area, LYH_theme, LYH_proposals, LYH_params, LYH_used,
                  LYH_fill_defaults=True):
     LYH_defaults = (("scenery", 540), ("food", 720), ("culture", 870), ("food", 1080))
@@ -167,7 +209,13 @@ def LYH_fill_day(LYH_slots, LYH_day, LYH_area, LYH_theme, LYH_proposals, LYH_par
         if (LYH_hint and LYH_hint["id"] not in LYH_repeat
                 and (not LYH_area or LYH_city(LYH_area) == LYH_place_city(LYH_hint))):
             LYH_choices = [LYH_hint, *LYH_choices]
-        LYH_times = [LYH_time, *(LYH_time + LYH_delta for LYH_delta in (15, -15, 30, -30, 45, -45))]
+        LYH_refreshment = LYH_kind == "food" and LYH_hint is not None and not LYH_is_meal(LYH_hint)
+        if LYH_refreshment:
+            LYH_choices = [] if LYH_hint["id"] in LYH_repeat else [LYH_hint]
+        elif LYH_kind == "food":
+            LYH_choices = [LYH_option for LYH_option in LYH_choices if LYH_is_meal(LYH_option)]
+        LYH_times = (LYH_meal_options(LYH_time) if LYH_kind == "food" and not LYH_refreshment else
+                     [LYH_time, *(LYH_time + LYH_delta for LYH_delta in (15, -15, 30, -30, 45, -45))])
         for LYH_place in LYH_choices:
             if LYH_place["id"] in LYH_used:
                 continue
@@ -275,6 +323,7 @@ def LYH_finish_itinerary(LYH_plan, LYH_params):
                                     if LYH_params.get(LYH_key) is not None}
     LYH_plan["LYH_requirements"]["user_waypoints"] = LYH_params.get("user_waypoints") or []
     LYH_plan["LYH_timing_status"] = "站间时间按直线距离粗估，路况和节假日营业时间待核"
+    LYH_check_dish_coverage(LYH_plan, LYH_params)
     LYH_apply_budget(LYH_plan, LYH_params)
     LYH_update_geometry(LYH_plan)
 
@@ -300,7 +349,7 @@ def LYH_build_itinerary(LYH_plan, LYH_params, LYH_old_plan=None):
                                  and LYH_item.get("LYH_place_id") == LYH_lock.get("LYH_place_id")), None)
         LYH_lock_name = ((LYH_old_activity or {}).get("name") or (LYH_record or {}).get("name") or "锁定活动")
         if (not LYH_record or LYH_day not in LYH_slots or LYH_start is None
-                or not LYH_slot_fits(LYH_record, LYH_start, LYH_day, LYH_slots[LYH_day], LYH_params)):
+                or not LYH_slot_fits(LYH_record, LYH_start, LYH_day, LYH_slots[LYH_day], LYH_params, LYH_check_meals=False)):
             if LYH_old_plan:
                 raise ValueError(
                     f"本次调整无法保留锁定活动「{LYH_lock_name}」（第 {LYH_day} 天 {LYH_lock.get('LYH_time')}），原方案已保留"
@@ -312,10 +361,14 @@ def LYH_build_itinerary(LYH_plan, LYH_params, LYH_old_plan=None):
             LYH_add_slot(LYH_slots[LYH_day], LYH_record, LYH_start)
         LYH_used.add(LYH_record["id"])
     LYH_reserve_required(LYH_required, LYH_proposals, LYH_areas, LYH_slots, LYH_params, LYH_used)
-    for LYH_day, LYH_day_slots in LYH_slots.items():
-        LYH_area = LYH_params.get("LYH_region") or LYH_areas.get(LYH_day) or (
+    for LYH_day in LYH_slots:
+        LYH_areas[LYH_day] = LYH_params.get("LYH_region") or LYH_areas.get(LYH_day) or (
             "潮州" if LYH_theme == "B" else "汕头" if LYH_theme == "A" or LYH_day % 2 else "揭阳"
         )
+    if LYH_old_plan is None:
+        LYH_reserve_dishes(LYH_params, LYH_theme, LYH_areas, LYH_slots, LYH_used)
+    for LYH_day, LYH_day_slots in LYH_slots.items():
+        LYH_area = LYH_areas[LYH_day]
         LYH_fill_day(LYH_day_slots, LYH_day, LYH_area, LYH_theme, LYH_proposals[LYH_day], LYH_params, LYH_used,
                      LYH_fill_defaults=LYH_old_plan is None)
     if not LYH_used:
@@ -373,9 +426,10 @@ def LYH_preview_activity(LYH_plan, LYH_params, LYH_scope, LYH_request):
     LYH_before = max((LYH_entry for LYH_entry in LYH_slots if LYH_entry[0] < LYH_time), default=None, key=lambda LYH_entry: LYH_entry[0])
     LYH_after = min((LYH_entry for LYH_entry in LYH_slots if LYH_entry[0] >= LYH_time), default=None, key=lambda LYH_entry: LYH_entry[0])
     LYH_area = LYH_params.get("LYH_region") or LYH_place_city({**LYH_old, **(LYH_old.get("LYH_place_info") or {})})
+    LYH_dishes = LYH_dish_wishes(LYH_request) if LYH_kind == "food" else ()
     LYH_choices = LYH_rank_places(LYH_params, LYH_kinds, LYH_plan["plan_id"], LYH_area,
                                   LYH_before[2] if LYH_before else LYH_point(LYH_old), LYH_after[2] if LYH_after else None,
-                                  LYH_limit=100)
+                                  LYH_limit=100, LYH_dishes=LYH_dishes)
     if LYH_requested_time and not any(LYH_word in LYH_request for LYH_word in ("换", "替换", "便宜")):
         LYH_choices = [LYH_record] if LYH_record else []
     else:
@@ -388,8 +442,15 @@ def LYH_preview_activity(LYH_plan, LYH_params, LYH_scope, LYH_request):
             raise ValueError(f"第 {LYH_day['day']} 天原活动没有可比价格，无法判断替换后是否更便宜")
         LYH_choices = [LYH_option for LYH_option in LYH_choices if LYH_price_hint(LYH_option) is not None
                        and LYH_price_hint(LYH_option) < LYH_old_price]
-    LYH_available = [LYH_option for LYH_option in LYH_choices if LYH_slot_fits(LYH_option, LYH_time, LYH_day["day"], LYH_slots, LYH_params)]
+    LYH_existing_meal_time = LYH_kind == "food" and LYH_time == LYH_start
+    LYH_available = [
+        LYH_option for LYH_option in LYH_choices
+        if LYH_slot_fits(LYH_option, LYH_time, LYH_day["day"], LYH_slots, LYH_params,
+                         LYH_check_meals=not LYH_existing_meal_time)
+    ]
     if not LYH_available:
+        if LYH_dishes:
+            raise ValueError(f"第 {LYH_day['day']} 天没有在所选用餐时段可安排的{'、'.join(LYH_dishes)}商家，原方案已保留")
         if LYH_keep:
             raise ValueError(f"本次调整无法保留必去点{LYH_old['name']}（第 {LYH_day['day']} 天，所选时间与营业时段或相邻行程冲突），原方案已保留")
         raise ValueError(f"第 {LYH_day['day']} 天当前时段没有能衔接相邻活动的候选地点，原方案已保留，请改时间或扩大调整范围")

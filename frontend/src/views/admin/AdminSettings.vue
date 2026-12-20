@@ -15,21 +15,17 @@
           <el-radio-group v-model="form.llm_provider">
             <el-radio value="qwen">阿里云通义千问</el-radio>
             <el-radio value="deepseek">DeepSeek</el-radio>
-            <el-radio value="zhipu">智谱 AI</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item label="模型">
           <el-select v-model="form.llm_model" style="width: 100%;">
             <template v-if="form.llm_provider === 'qwen'">
-              <el-option label="Qwen-Turbo (快速)" value="qwen-turbo" />
+              <el-option label="Qwen-Flash (快速)" value="qwen-flash" />
               <el-option label="Qwen-Plus (均衡)" value="qwen-plus" />
               <el-option label="Qwen-Max (强大)" value="qwen-max" />
             </template>
             <template v-else-if="form.llm_provider === 'deepseek'">
-              <el-option label="DeepSeek-Chat" value="deepseek-chat" />
-            </template>
-            <template v-else>
-              <el-option label="GLM-4-Flash" value="glm-4-flash" />
+              <el-option label="DeepSeek Flash" value="deepseek-flash" />
             </template>
           </el-select>
         </el-form-item>
@@ -111,7 +107,7 @@ const saving = ref(false)
 
 const form = reactive({
   llm_provider: 'qwen',
-  llm_model: 'qwen-turbo',
+  llm_model: 'qwen-plus',
   api_key: '',
   smtp_server: 'smtp.163.com',
   smtp_username: '',

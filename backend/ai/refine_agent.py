@@ -229,7 +229,7 @@ async def refine_plan_stream(
 
     scope = scope or {}
     constraints = constraints or {}
-    from ai.LYH_planning import (LYH_infer_scope, LYH_prepare_planning,
+    from ai.LYH_planning import (LYH_dish_wishes, LYH_infer_scope, LYH_prepare_planning,
                                 LYH_request_protections, LYH_requirements_for_prompt,
                                 LYH_scope_entries, LYH_scope_merge_protections)
     LYH_scope_entries_list = LYH_scope_entries(scope)
@@ -307,7 +307,8 @@ async def refine_plan_stream(
     LYH_timeout = 45 if LYH_has_catalogue else 180
     llm = get_llm(temperature=0.6, streaming=False, request_timeout=LYH_timeout, max_tokens=4096,
                   model_kwargs={"response_format": {"type": "json_object"}},
-                  reasoning_level="low" if LYH_has_catalogue else None)
+                  reasoning_level="low" if LYH_has_catalogue else None,
+                  LYH_rejected_models=LYH_context.get("LYH_rejected_models", set()))
 
     # Step 1: 流式 thinking
     yield sse_event("thinking", label=f"正在根据您的要求调整方案{plan_id}...")
@@ -324,6 +325,8 @@ async def refine_plan_stream(
     if LYH_has_catalogue:
         prompt = LYH_catalogue_refine_prompt(plan, user_request, scope, constraints, LYH_context)
     LYH_base_prompt = prompt
+
+    from ai.model_selector import LYH_RouteModelsUnavailable
 
     refined_plan = None
     for attempt in (1, 2):
@@ -389,6 +392,9 @@ async def refine_plan_stream(
 
             break
 
+        except LYH_RouteModelsUnavailable:
+            yield sse_event("error", message="当前模型不可用，原方案已保留，可尝试单项微调")
+            return
         except asyncio.TimeoutError:
             if attempt == 1:
                 continue
@@ -483,6 +489,10 @@ async def refine_plan_stream(
                 )
                 return
             refined_plan = LYH_corrected_plan
+    LYH_missing_requested = sorted(set(LYH_dish_wishes(user_request)) & set(refined_plan.get("LYH_unmet_dishes") or []))
+    if LYH_missing_requested:
+        yield sse_event("error", message="本次餐段未能安排" + "、".join(LYH_missing_requested) + "，原方案已保留")
+        return
     refined_plan["LYH_complete"] = True
     refined_plan["_refined"] = True
 

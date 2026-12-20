@@ -3,7 +3,7 @@ Route Agent — 战术级景点选择 + 时间排布。
 
 职责：基于 orchestrator_plan 的战略框架，选择具体景点、排时间、定交通。
 
-模型：glm-4-plus (reasoning_level="high")
+模型：按高推理模型链选择
 """
 import json
 import asyncio
@@ -82,10 +82,11 @@ async def route_agent_node(state: dict) -> dict:
     llm = get_llm(
         temperature=0.5,
         streaming=False,
-        request_timeout=120,
+        request_timeout=12,
         max_tokens=4096,
         model_kwargs={"response_format": {"type": "json_object"}},
         reasoning_level="high",
+        LYH_rejected_models=(state.get("LYH_planning") or {}).get("LYH_rejected_models", set()),
     )
 
     framework = state.get("route_framework", {})

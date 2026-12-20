@@ -1,5 +1,5 @@
 """
-ModelSelector — 三层降级链，为每个推理等级自动选择可用模型。
+ModelSelector — 按推理等级选择模型，路线请求支持实际调用失败后的切换。
 
 推理等级:
     high — Orchestrator + Route Agent（复杂推理）
@@ -12,11 +12,13 @@ ModelSelector — 三层降级链，为每个推理等级自动选择可用模�
     4. 全部失败 → 抛出 RuntimeError
 
 支持的提供商:
-    zhipu    — 智谱 AI (glm-4-plus, glm-4-flash)
-    deepseek — DeepSeek (deepseek-chat)
-    qwen     — 阿里千问 / DashScope (qwen-max, qwen-turbo)
+    deepseek — DeepSeek
+    qwen     — 阿里千问 / DashScope
 """
 import logging
+from types import SimpleNamespace
+
+from openai import OpenAIError
 from config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -32,21 +34,13 @@ def _ensure_factories():
     if _PROVIDER_FACTORIES:
         return
 
-    def _make_zhipu(model_name: str, **kwargs):
-        from langchain_openai import ChatOpenAI
-        return ChatOpenAI(
-            model=model_name,
-            api_key=settings.ZHIPU_API_KEY,
-            base_url="https://open.bigmodel.cn/api/paas/v4/",
-            **kwargs,
-        )
-
     def _make_deepseek(model_name: str, **kwargs):
         from langchain_openai import ChatOpenAI
         return ChatOpenAI(
             model=model_name,
             api_key=settings.DEEPSEEK_API_KEY,
             base_url="https://api.deepseek.com/v1",
+            extra_body={"thinking": {"type": "disabled"}},
             **kwargs,
         )
 
@@ -56,16 +50,16 @@ def _ensure_factories():
             model=model_name,
             api_key=settings.QWEN_API_KEY,
             base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
+            extra_body={"enable_thinking": False},
             **kwargs,
         )
 
-    _PROVIDER_FACTORIES["zhipu"] = _make_zhipu
     _PROVIDER_FACTORIES["deepseek"] = _make_deepseek
     _PROVIDER_FACTORIES["qwen"] = _make_qwen
 
 
 def _parse_model_chain(chain_str: str) -> list[tuple[str, str]]:
-    """解析模型链字符串 'zhipu:glm-4-plus,deepseek:deepseek-chat' → [(provider, model), ...]"""
+    """解析模型链字符串 'qwen:qwen-plus,deepseek:deepseek-flash' → [(provider, model), ...]"""
     result = []
     for item in chain_str.split(","):
         item = item.strip()
@@ -73,7 +67,12 @@ def _parse_model_chain(chain_str: str) -> list[tuple[str, str]]:
             continue
         if ":" in item:
             provider, model = item.split(":", 1)
-            result.append((provider.strip(), model.strip()))
+            provider, model = provider.strip(), model.strip()
+            if provider == "zhipu":
+                continue
+            if provider == "deepseek" and model == "deepseek-chat":
+                model = "deepseek-flash"
+            result.append((provider, model))
         else:
             logger.warning(f"[ModelSelector] Invalid chain entry (missing ':'): {item}")
     return result
@@ -144,3 +143,49 @@ def get_llm(
         f"[ModelSelector] 模型链 ({reasoning_level}) 中所有提供商均不可用。"
         f"最后错误: {last_error}"
     )
+
+
+class LYH_RouteModelsUnavailable(RuntimeError):
+    """Every configured route model was unavailable for this request."""
+
+
+def LYH_route_llm(LYH_rejected, LYH_level, LYH_temperature, LYH_timeout, LYH_max_tokens, LYH_model_kwargs):
+    LYH_configured = settings.MODEL_CHAIN_HIGH if LYH_level == "high" else settings.MODEL_CHAIN_LOW
+    LYH_default = "qwen:qwen-plus,deepseek:deepseek-flash" if LYH_level == "high" else "qwen:qwen-flash,deepseek:deepseek-flash"
+    LYH_chain = list(dict.fromkeys(_parse_model_chain(LYH_configured) or _parse_model_chain(LYH_default)))
+    _ensure_factories()
+    LYH_keys = {"qwen": settings.QWEN_API_KEY, "deepseek": settings.DEEPSEEK_API_KEY}
+    LYH_options = {
+        "temperature": LYH_temperature, "streaming": False, "request_timeout": LYH_timeout, "max_retries": 0,
+    }
+    if LYH_max_tokens is not None:
+        LYH_options["max_tokens"] = LYH_max_tokens
+    if LYH_model_kwargs is not None:
+        LYH_options["model_kwargs"] = LYH_model_kwargs
+
+    async def LYH_invoke(LYH_prompt):
+        LYH_last_error = None
+        for LYH_provider, LYH_model in LYH_chain:
+            LYH_candidate = (LYH_provider, LYH_model)
+            LYH_factory = _PROVIDER_FACTORIES.get(LYH_provider)
+            if not LYH_factory or not LYH_keys.get(LYH_provider) or LYH_candidate in LYH_rejected:
+                continue
+            try:
+                LYH_client = LYH_factory(LYH_model, **LYH_options)
+                LYH_reply = await LYH_client.ainvoke(LYH_prompt)
+                if not str(getattr(LYH_reply, "content", "") or "").strip():
+                    raise ValueError("模型返回空内容")
+            except (OpenAIError, TimeoutError, ValueError, ImportError) as LYH_error:
+                LYH_last_error = LYH_error
+                LYH_rejected.add(LYH_candidate)
+                LYH_body = getattr(LYH_error, "body", None)
+                LYH_detail = LYH_body.get("error", LYH_body) if isinstance(LYH_body, dict) else {}
+                LYH_code = LYH_detail.get("code") if isinstance(LYH_detail, dict) else None
+                logger.warning("路线模型调用失败 %s:%s http=%s code=%s error=%s", LYH_provider, LYH_model,
+                               getattr(LYH_error, "status_code", None), LYH_code, type(LYH_error).__name__)
+                continue
+            logger.info("路线模型返回 %s:%s", LYH_provider, LYH_model)
+            return LYH_reply
+        raise LYH_RouteModelsUnavailable("当前路线模型均不可用") from LYH_last_error
+
+    return SimpleNamespace(ainvoke=LYH_invoke)
