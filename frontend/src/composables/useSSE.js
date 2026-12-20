@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { useChatStore } from '@/stores/chat'
+import { LYH_makePreferenceSnapshot } from '@/utils/LYH_routePreferences'
 
 /**
  * 通用 SSE fetch 封装 — 读取流式响应并按事件类型分派回调。
@@ -46,6 +47,7 @@ export async function streamFetch(url, body, callbacks = {}, opts = {}) {
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
+  let LYH_receivedDone = false
 
   while (true) {
     const { done, value } = await reader.read()
@@ -79,6 +81,7 @@ export async function streamFetch(url, body, callbacks = {}, opts = {}) {
             onHeritageCard(data.item)
             break
           case 'done':
+            LYH_receivedDone = true
             // 传完整负载（含 session_id / intents），由调用方按需取用
             onDone(data)
             break
@@ -110,6 +113,7 @@ export async function streamFetch(url, body, callbacks = {}, opts = {}) {
       }
     }
   }
+  if (url.includes('/trip/plan/') && !LYH_receivedDone) throw new Error('本次规划响应中断')
 }
 
 export function useSSE() {
@@ -129,7 +133,7 @@ export function useSSE() {
     const base = import.meta.env.VITE_API_BASE || '/api/v1'
 
     try {
-      await streamFetch(`${base}/ai/chat`, { session_id: sessionId || null, message }, {
+      await streamFetch(`${base}/ai/chat`, { session_id: sessionId || null, message, ...LYH_makePreferenceSnapshot() }, {
         ...callbacks,
         onDone(data) {
           chatStore.clearThinking()

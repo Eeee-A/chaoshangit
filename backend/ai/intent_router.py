@@ -351,6 +351,8 @@ async def _classify_intent(session_id: str, user_message: str,
     primary_intent = primary["intent"]
 
     extracted = data.get("extracted_params", {})
+    if primary_intent == "trip" and isinstance(extracted, dict):
+        extracted["LYH_brief"] = user_message[:1200]
     interest_hints = data.get("interest_hints", [])
     if not isinstance(interest_hints, list):
         interest_hints = []
@@ -492,6 +494,8 @@ async def _continue_collecting(state: dict, user_message: str, user_id: int | No
 
     # 合并参数
     collected.update(new_params)
+    if intent == "trip":
+        collected["LYH_brief"] = "。".join(filter(None, (collected.get("LYH_brief"), user_message)))[-1200:]
 
     # 重新计算缺失
     missing = [p for p in schema["required"] if p not in collected or not collected[p]]

@@ -41,6 +41,9 @@ export const useTripStore = defineStore('trip', () => {
     crowd_type: saved?.form?.crowd_type || '2',
     preferences: saved?.form?.preferences || [],
     title: saved?.form?.title || '',
+    LYH_brief: saved?.form?.LYH_brief ?? saved?.streamPlans?.find(
+      LYH_plan => LYH_plan.LYH_requirements?.LYH_brief,
+    )?.LYH_requirements.LYH_brief ?? '',
   })
 
   // 生成结果 — 使用 shallowRef 避免 deep-watch 频繁序列化大对象
@@ -160,7 +163,7 @@ export const useTripStore = defineStore('trip', () => {
 
   // ── 清除 ──
   function clearAll() {
-    form.value = { origin: '', days: 3, budgetAmount: 2000, crowd_type: '2', preferences: [], title: '' }
+    form.value = { origin: '', days: 3, budgetAmount: 2000, crowd_type: '2', preferences: [], title: '', LYH_brief: '' }
     streamPlans.value = []
     streamNarration.value = ''
     activeResultPlanId.value = null

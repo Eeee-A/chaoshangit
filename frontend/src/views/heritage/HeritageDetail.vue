@@ -178,6 +178,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { LYH_beginPlaceVisit } from '@/utils/LYH_routePreferences'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Star, StarFilled, ArrowLeft, ZoomIn } from '@element-plus/icons-vue'
@@ -243,11 +244,20 @@ const levelClass = computed(() => {
   return 'default'
 })
 
+let LYH_finishVisit
+let LYH_detailActive = true
+
 async function fetchDetail() {
   loading.value = true
   error.value = ''
   try {
     heritage.value = await getHeritageDetail(route.params.id)
+    if (LYH_detailActive) {
+      LYH_finishVisit?.()
+      LYH_finishVisit = LYH_beginPlaceVisit(`heritage:${heritage.value.id}`, [
+        '非遗', heritage.value.name, heritage.value.type,
+      ])
+    }
     document.title = `${heritage.value.name} - 潮汕文化宣传平台`
     if (userStore.isLoggedIn) {
       await checkFavoriteStatus()
@@ -304,6 +314,8 @@ onMounted(() => {
   fetchDetail()
 })
 onBeforeUnmount(() => {
+  LYH_detailActive = false
+  LYH_finishVisit?.()
   document.body.classList.remove('heritage-detail-open')
 })
 </script>

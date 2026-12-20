@@ -83,7 +83,8 @@ async def _persist_message(session_id: str, role: str, content: str, user_id: in
         await db.commit()
 
 
-async def chat_pipeline(session_id: str, user_message: str, user_id: int | None = None) -> AsyncGenerator[str, None]:
+async def chat_pipeline(session_id: str, user_message: str, user_id: int | None = None,
+                        LYH_tag_preferences: dict | None = None, LYH_signal_count: int = 0) -> AsyncGenerator[str, None]:
     """统一 AI 聊天管线 — SSE 事件流生成器。
 
     Usage in FastAPI router:
@@ -127,7 +128,8 @@ async def chat_pipeline(session_id: str, user_message: str, user_id: int | None 
         # === 行程规划：流式开场白 + 渐进式卡片输出 ===
         try:
             async for event_str in generate_trip_plans_stream(
-                params,
+                {**params, "user_id": user_id, "LYH_brief": params.get("LYH_brief") or user_message[:1200],
+                 "LYH_tag_preferences": LYH_tag_preferences, "LYH_signal_count": LYH_signal_count},
                 interest_hints=intent_result.interest_hints,
             ):
                 yield event_str

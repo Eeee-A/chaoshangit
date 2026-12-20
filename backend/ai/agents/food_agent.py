@@ -95,6 +95,24 @@ async def food_agent_node(state: dict) -> dict:
     if not route_detail.get("days"):
         return {"food_recommendations": _empty_food_result()}
 
+    from ai.LYH_planning import LYH_open_status, LYH_point, LYH_rank_places
+    LYH_context = state.get("LYH_planning") or {}
+    if LYH_context.get("LYH_places"):
+        LYH_recommendations = []
+        for LYH_day in route_detail["days"]:
+            LYH_anchor = next((LYH_point(LYH_item) for LYH_item in LYH_day.get("activities", [])
+                               if LYH_point(LYH_item)), None)
+            LYH_candidates = LYH_rank_places(LYH_context, ("food",), state["plan_id"],
+                                             LYH_day.get("area") or LYH_day.get("title") or "",
+                                             LYH_anchor, LYH_limit=12)
+            for LYH_meal, LYH_time in (("lunch", 720), ("dinner", 1080)):
+                LYH_foods = [{"name": LYH_place["name"], "LYH_place_id": LYH_place["id"],
+                              "lat": LYH_place["lat"], "lng": LYH_place["lng"],
+                              "price": f"参考 ¥{LYH_place['price']:g}/人" if LYH_place.get("price") is not None else "费用待核"}
+                             for LYH_place in LYH_candidates if LYH_open_status(LYH_place, LYH_time, 50) is not False][:3]
+                LYH_recommendations.append({"day": LYH_day["day"], "meal": LYH_meal, "foods": LYH_foods})
+        return {"food_recommendations": {"recommendations": LYH_recommendations, "foods_summary": "规划地点目录"}}
+
     # ── Phase 1: 工具调用采集数据 (low-tier, 快速) ──
     tool_results = await _collect_food_data(route_detail, food_constraints)
 

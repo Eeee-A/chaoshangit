@@ -513,8 +513,10 @@ async function sendMessage(text) {
     },
     onTripCard(plan) {
       chatStore.clearThinking()
-      if (plan) {
-        tripPlans.value.push(plan)
+      if (plan?.LYH_complete) {
+        const LYH_index = tripPlans.value.findIndex(LYH_plan => LYH_plan.plan_id === plan.plan_id)
+        if (LYH_index >= 0) tripPlans.value.splice(LYH_index, 1, plan)
+        else tripPlans.value.push(plan)
       }
       scrollToBottom()
     },

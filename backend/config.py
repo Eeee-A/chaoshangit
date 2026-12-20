@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     # --- JWT ---
     # ⚠️ 生产环境务必通过环境变量 JWT_SECRET 注入强密钥，不要使用默认值
     # 生成方式: python -c "import secrets; print(secrets.token_hex(32))"
-    JWT_SECRET: str = "change-me-in-production-use-a-long-random-string"
+    JWT_SECRET: str
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 天
 

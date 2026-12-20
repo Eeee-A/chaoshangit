@@ -31,6 +31,7 @@ class TripState(TypedDict):
     budget: str                     # 预算档位：low/mid/high
     theme: str                      # 方案主题，如 "美食之旅"
     plan_id: str                    # 方案 ID：A/B/C
+    LYH_planning: dict
 
     # ── orchestrator_plan 输出 ──
     route_framework: dict | None

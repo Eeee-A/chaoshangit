@@ -55,7 +55,8 @@ async def ai_chat(
     user_id = user.id if user else None
 
     return StreamingResponse(
-        chat_pipeline(session_id, req.message, user_id),
+        chat_pipeline(session_id, req.message, user_id, LYH_tag_preferences=req.LYH_tag_preferences,
+                      LYH_signal_count=req.LYH_signal_count),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

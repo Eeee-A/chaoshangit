@@ -94,6 +94,15 @@ async def hotel_agent_node(state: dict) -> dict:
     hotel_constraints = framework.get("hotel_constraints", {})
     route_detail = state.get("route_detail", {})
     budget = state.get("budget", "mid")
+    from ai.LYH_planning import LYH_select_hotel
+    LYH_context = state.get("LYH_planning") or {}
+    if LYH_context.get("LYH_places"):
+        from LYH_import_places import LYH_point
+        LYH_preview = {"days": route_detail.get("days") or [], "plan_id": state["plan_id"]}
+        LYH_points = [(LYH_day["day"], LYH_point(LYH_item)) for LYH_day in LYH_preview["days"]
+                      for LYH_item in LYH_day.get("activities", []) if LYH_point(LYH_item)]
+        LYH_select_hotel(LYH_preview, LYH_context, LYH_points)
+        return {"hotel_recommendations": {"hotels": LYH_preview["hotels"]}}
 
     # 提取核心坐标
     core_coords = _extract_core_coords(route_detail)

@@ -144,7 +144,8 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
+import { LYH_beginPlaceVisit } from '@/utils/LYH_routePreferences'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Star, StarFilled } from '@element-plus/icons-vue'
@@ -206,12 +207,25 @@ async function fetchImages(foodId) {
   }
 }
 
+let LYH_finishVisit
+let LYH_detailActive = true
+onBeforeUnmount(() => {
+  LYH_detailActive = false
+  LYH_finishVisit?.()
+})
+
 async function fetchDetail() {
   loading.value = true
   error.value = ''
   try {
     const id = route.params.id
     food.value = await getFoodDetail(id)
+    if (LYH_detailActive) {
+      LYH_finishVisit?.()
+      LYH_finishVisit = LYH_beginPlaceVisit(`food:${food.value.id}`, [
+        '美食', food.value.name, ...(Array.isArray(food.value.tags) ? food.value.tags : []),
+      ])
+    }
     document.title = `${food.value.name} - 潮汕文化宣传平台`
 
     // 获取图片

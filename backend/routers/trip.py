@@ -25,6 +25,11 @@ router = APIRouter(prefix="/trip", tags=["行程规划"])
 _trip_limiter = RateLimiter(max_requests=10, window_seconds=60)
 
 
+def LYH_planning_fields(LYH_request):
+    LYH_fields = {LYH_key for LYH_key in LYH_request.model_fields_set if LYH_key.startswith("LYH_")}
+    return LYH_request.model_dump(include=LYH_fields)
+
+
 async def _check_trip_rate_limit(user_id: int) -> None:
     """检查行程规划速率限制，超限抛出 429。"""
     if not await _trip_limiter.allow(f"trip:{user_id}"):
@@ -57,6 +62,7 @@ async def create_trip_plan(
         logger.info("[Trip] Generating plans for: origin=%s, days=%s, crowd=%s, interests=%s, budget=%s",
                      req.origin, req.days, req.crowd_type, req.preferences, req.budget)
         plans = await generate_three_plans({
+            **LYH_planning_fields(req),
             "origin": req.origin,
             "days": req.days,
             "crowd_type": req.crowd_type,
@@ -64,10 +70,14 @@ async def create_trip_plan(
             "budget": req.budget,
             "user_id": current_user.id,
         })
+        if not plans:
+            raise ValueError("没有生成符合当前请求的完整行程")
         logger.info("[Trip] Generated %s plans", len(plans))
         plan.plan_content = {"plans": plans, "crowd_type": req.crowd_type, "origin": req.origin}
         plan.status = "generated"
     except Exception as e:
+        if req.LYH_brief or req.LYH_budget_amount is not None:
+            raise HTTPException(status_code=422, detail="未能生成符合本次要求的行程") from e
         import traceback
         logger.error("[Trip] AI generation failed, falling back to template: %s", e)
         traceback.print_exc()
@@ -98,6 +108,7 @@ async def create_trip_plan_stream(
     async def event_generator():
         try:
             async for event_str in generate_trip_plans_stream({
+                **LYH_planning_fields(req),
                 "origin": req.origin,
                 "days": req.days,
                 "crowd_type": req.crowd_type,
@@ -148,6 +159,7 @@ async def regenerate_trip_plan(
         try:
             async for event_str in regenerate_single_plan_stream(
                 {
+                    **LYH_planning_fields(req),
                     "origin": req.origin,
                     "days": req.days,
                     "crowd_type": req.crowd_type,
@@ -190,6 +202,7 @@ async def refine_trip_plan(
     """
     await _check_trip_rate_limit(current_user.id)
     from ai.refine_agent import refine_plan_stream
+    LYH_user_id = current_user.id
 
     async def event_generator():
         try:
@@ -198,6 +211,7 @@ async def refine_trip_plan(
                 req.request,
                 scope=req.scope.model_dump(exclude_none=True) if req.scope else None,
                 constraints=req.constraints.model_dump(exclude_none=True) if req.constraints else None,
+                LYH_request_fields={**LYH_planning_fields(req), "user_id": LYH_user_id},
             ):
                 yield event_str
         except Exception as e:

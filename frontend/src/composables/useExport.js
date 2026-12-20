@@ -82,8 +82,8 @@ export function planToText(plan) {
   if (plan.transport) {
     const t = plan.transport
     lines.push('\n🚗 交通方案：')
-    if (t.to) lines.push(`  去程：${t.to.route} · ${t.to.duration} · ¥${t.to.cost}/人`)
-    if (t.return) lines.push(`  返程：${t.return.route} · ${t.return.duration} · ¥${t.return.cost}/人`)
+    if (t.to) lines.push(`  去程：${t.to.route} · ${t.to.duration} · ${plan.LYH_budget_check ? '票价待核' : '¥' + t.to.cost + '/人'}`)
+    if (t.return) lines.push(`  返程：${t.return.route} · ${t.return.duration} · ${plan.LYH_budget_check ? '票价待核' : '¥' + t.return.cost + '/人'}`)
   }
 
   // 每日行程
@@ -98,6 +98,13 @@ export function planToText(plan) {
   }
 
   // 费用
+  if (plan.LYH_budget_check) {
+    const LYH_check = plan.LYH_budget_check
+    lines.push(`\n费用核对（${LYH_check.unit === 'group' ? '全团' : '每人'}）`)
+    if (LYH_check.limit) lines.push(`预算 ¥${LYH_check.limit}`)
+    lines.push(`参考费用 ¥${LYH_check.reference} · 另有估算费用 ¥${LYH_check.estimated}`)
+    lines.push(`${LYH_check.status} · 待核 ${LYH_check.pending.join('、')}`)
+  }
   if (plan.estimated_cost) {
     const c = plan.estimated_cost
     lines.push('\n💰 预估费用（每人）：')

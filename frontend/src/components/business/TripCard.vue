@@ -25,6 +25,8 @@
 
         <!-- 概览 -->
         <div class="trip-plan__summary">{{ currentPlan.summary }}</div>
+        <p v-if="currentPlan.LYH_previous_version" class="activity-desc">上一版方案 · 本轮新结果尚未完成</p>
+        <p v-if="currentPlan.LYH_timing_status" class="activity-desc">{{ currentPlan.LYH_timing_status }}</p>
 
       <!-- 交通 -->
       <div class="trip-plan__section" v-if="currentPlan.transport">
@@ -32,11 +34,13 @@
         <div class="trip-transport">
           <div class="transport-item" v-if="currentPlan.transport.to">
             <span class="transport-label">去程</span>
-            <span>{{ currentPlan.transport.to.route }} · {{ currentPlan.transport.to.duration }} · ¥{{ currentPlan.transport.to.cost }}/人</span>
+            <span>{{ currentPlan.transport.to.route }} · {{ currentPlan.transport.to.duration }} ·
+              {{ currentPlan.LYH_budget_check ? '票价待核' : '¥' + currentPlan.transport.to.cost + '/人' }}</span>
           </div>
           <div class="transport-item" v-if="currentPlan.transport.return">
             <span class="transport-label">返程</span>
-            <span>{{ currentPlan.transport.return.route }} · {{ currentPlan.transport.return.duration }} · ¥{{ currentPlan.transport.return.cost }}/人</span>
+            <span>{{ currentPlan.transport.return.route }} · {{ currentPlan.transport.return.duration }} ·
+              {{ currentPlan.LYH_budget_check ? '票价待核' : '¥' + currentPlan.transport.return.cost + '/人' }}</span>
           </div>
         </div>
       </div>
@@ -54,9 +58,16 @@
             <div class="hotel-info">
               <span class="hotel-name">{{ hotel.name }}</span>
               <span class="hotel-stars">{{ '⭐'.repeat(hotel.stars || 0) }}</span>
-              <span class="hotel-price">¥{{ hotel.price }}/晚</span>
+              <span class="hotel-price" v-if="hotel.LYH_place_info">
+                {{ hotel.price == null ? '房价待核' : (hotel.LYH_place_info.price == null ? '估算' : '参考') + ' ¥' + hotel.price + '/房晚' }}
+              </span>
+              <span class="hotel-price" v-else>¥{{ hotel.price }}/晚</span>
             </div>
             <div class="hotel-reason">{{ hotel.reason }}</div>
+            <div v-if="hotel.LYH_place_info" class="hotel-reason">
+              {{ hotel.LYH_stay_after_days?.length ? '住宿安排 · 第 ' + hotel.LYH_stay_after_days.join('、') + ' 天晚' : '备选住宿' }}
+              · 入住条件待核
+            </div>
           </div>
         </div>
       </div>
@@ -82,6 +93,11 @@
                 <strong>{{ act.name }}</strong>
                 <span v-if="act.cost" class="activity-cost">{{ act.cost }}</span>
                 <p class="activity-desc">{{ act.description }}</p>
+                <p v-if="act.LYH_place_info" class="activity-desc">
+                  {{ act.LYH_place_info.source }} · {{ act.LYH_place_info.hours || '营业时段待核' }}
+                  <span v-if="act.LYH_place_info.reservation"> · {{ act.LYH_place_info.reservation }}</span>
+                </p>
+                <el-button v-if="act.LYH_place_id" link size="small" @click="LYH_skipPlace(act)">不感兴趣</el-button>
               </div>
               <button
                 v-if="act.type !== 'transport' && act.type !== 'rest'"
@@ -108,6 +124,22 @@
       </div>
 
       <!-- 费用 -->
+      <div class="trip-plan__section" v-if="currentPlan.LYH_budget_check">
+        <h4>费用核对（{{ currentPlan.LYH_budget_check.unit === 'group' ? '全团' : '每人' }}）</h4>
+        <div v-if="currentPlan.LYH_budget_check.limit" class="cost-row">
+          <span>预算</span><span>¥{{ currentPlan.LYH_budget_check.limit }}</span>
+        </div>
+        <div class="cost-row"><span>已有参考费用</span><span>¥{{ currentPlan.LYH_budget_check.reference }}</span></div>
+        <div class="cost-row"><span>另有估算费用</span><span>¥{{ currentPlan.LYH_budget_check.estimated }}</span></div>
+        <p>{{ currentPlan.LYH_budget_check.status }}</p>
+        <p v-if="currentPlan.LYH_budget_check.nights > 0 && currentPlan.LYH_budget_check.room_count" class="activity-desc">
+          住宿按 {{ currentPlan.LYH_budget_check.party_size }} 人、{{ currentPlan.LYH_budget_check.room_count }} 间、
+          {{ currentPlan.LYH_budget_check.nights }} 晚估算，最终以实际预订为准。
+        </p>
+        <p v-if="currentPlan.LYH_budget_check.pending.length" class="activity-desc">
+          待核费用 · {{ currentPlan.LYH_budget_check.pending.join('、') }}
+        </p>
+      </div>
       <div class="trip-plan__section" v-if="currentPlan.estimated_cost">
         <h4>💰 预估费用（每人）</h4>
         <div class="trip-cost">
@@ -226,6 +258,13 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { LYH_recordSignal } from '@/utils/LYH_routePreferences'
+
+function LYH_skipPlace(LYH_activity) {
+  const LYH_info = LYH_activity.LYH_place_info || {}
+  LYH_recordSignal(LYH_activity.LYH_place_id, [LYH_activity.name, LYH_info.category, ...(LYH_info.tags || [])], 'skip')
+  ElMessage.info('将用于后续路线偏好')
+}
 
 const props = defineProps({
   plans: { type: Array, default: () => [] },
@@ -326,11 +365,11 @@ function formatPlanAsText(plan) {
     lines.push('🚗 交通方案')
     if (plan.transport.to) {
       const t = plan.transport.to
-      lines.push(`  去程：${t.route || ''} · ${t.duration || ''} · ¥${t.cost || 0}/人`)
+      lines.push(`  去程：${t.route || ''} · ${t.duration || ''} · ${plan.LYH_budget_check ? '票价待核' : '¥' + (t.cost || 0) + '/人'}`)
     }
     if (plan.transport.return) {
       const t = plan.transport.return
-      lines.push(`  返程：${t.route || ''} · ${t.duration || ''} · ¥${t.cost || 0}/人`)
+      lines.push(`  返程：${t.route || ''} · ${t.duration || ''} · ${plan.LYH_budget_check ? '票价待核' : '¥' + (t.cost || 0) + '/人'}`)
     }
   }
 
@@ -340,7 +379,8 @@ function formatPlanAsText(plan) {
     lines.push('🏨 推荐住宿')
     plan.hotels.forEach((h, i) => {
       const stars = '⭐'.repeat(h.stars || 0)
-      lines.push(`  ${i + 1}. ${h.name} ${stars} ¥${h.price || '—'}/晚`)
+      const LYH_hotelPrice = h.LYH_place_info && h.price == null ? '房价待核' : `¥${h.price ?? '—'}/房晚`
+      lines.push(`  ${i + 1}. ${h.name} ${stars} ${LYH_hotelPrice}`)
       if (h.reason) lines.push(`     ${h.reason}`)
     })
   }
@@ -357,7 +397,7 @@ function formatPlanAsText(plan) {
         sortedActivities(day.activities).forEach(act => {
           const time = act.time || ''
           const icon = typeIcon(act.type)
-          const cost = act.cost ? ` ¥${act.cost}` : ''
+          const cost = act.cost ? ` ${act.LYH_place_info ? act.cost : '¥' + act.cost}` : ''
           lines.push(`  ${time}  ${icon}  ${act.name}${cost}`)
           if (act.description) lines.push(`       ${act.description}`)
         })
@@ -366,6 +406,14 @@ function formatPlanAsText(plan) {
   }
 
   // 费用
+  if (plan.LYH_budget_check) {
+    const LYH_check = plan.LYH_budget_check
+    const LYH_unit = LYH_check.unit === 'group' ? '全团' : '每人'
+    lines.push(`\n费用核对（${LYH_unit}）`)
+    if (LYH_check.limit) lines.push(`预算 ¥${LYH_check.limit}`)
+    lines.push(`参考费用 ¥${LYH_check.reference} · 另有估算费用 ¥${LYH_check.estimated}`)
+    lines.push(`${LYH_check.status} · 待核 ${LYH_check.pending.join('、')}`)
+  }
   if (plan.estimated_cost) {
     const c = plan.estimated_cost
     lines.push('')

@@ -1,11 +1,29 @@
 """行程规划模块 Schema。"""
 from datetime import datetime
-from typing import Optional, Any
+from typing import Optional, Any, Literal
 
 from pydantic import BaseModel, Field
 
 
-class TripPlanCreate(BaseModel):
+class LYH_LockedActivity(BaseModel):
+    LYH_day: int = Field(ge=1, le=30)
+    LYH_time: str = Field(pattern=r"^\d{1,2}:\d{2}$")
+    LYH_place_id: str = Field(min_length=1, max_length=140)
+
+
+class LYH_PlanningInput(BaseModel):
+    LYH_brief: str = Field(default="", max_length=1200)
+    LYH_budget_amount: float | None = Field(default=None, gt=0, le=1000000)
+    LYH_budget_unit: str = Field(default="person", pattern="^(person|group)$")
+    LYH_party_size: int | None = Field(default=None, ge=1, le=200)
+    LYH_room_count: int | None = Field(default=None, ge=1, le=200)
+    LYH_previous_ids: list[str] = Field(default_factory=list, max_length=200)
+    LYH_tag_preferences: dict[str, float] = Field(default_factory=dict, max_length=8)
+    LYH_signal_count: int = Field(default=0, ge=0, le=200)
+    LYH_locks: dict[Literal["A", "B", "C"], list[LYH_LockedActivity]] = Field(default_factory=dict)
+
+
+class TripPlanCreate(LYH_PlanningInput):
     title: str = Field(min_length=1, max_length=100)
     days: int = Field(ge=1, le=30)
     crowd_type: str = Field(default="solo")  # solo/couple/family/friends
@@ -37,7 +55,7 @@ class TripPlanImport(BaseModel):
     plan_content: dict  # 完整 plan JSON（含 enrichment + route_geo）
 
 
-class TripPlanStreamRequest(BaseModel):
+class TripPlanStreamRequest(LYH_PlanningInput):
     """SSE 流式行程生成请求 — 无需 title，直接传递参数给 AI。"""
     origin: str = Field(default="广州")
     days: int = Field(ge=1, le=30, default=3)
@@ -71,9 +89,10 @@ class RefineConstraints(BaseModel):
     budget: Optional[str] = None  # low/mid/high
     crowd_type: Optional[str] = None
     preferences: Optional[list[str]] = None
+    LYH_budget_amount: float | None = Field(default=None, gt=0, le=1000000)
 
 
-class TripPlanRefineRequest(BaseModel):
+class TripPlanRefineRequest(LYH_PlanningInput):
     """行程方案调整请求 — 用户对已生成方案提出修改意见。"""
     plan: dict  # 原始 plan 对象（含 plan_id/enrichment/route_geo）
     request: str = Field(min_length=1, max_length=500)  # 用户修改要求

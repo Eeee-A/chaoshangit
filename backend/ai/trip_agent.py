@@ -128,6 +128,37 @@ def _format_nearby_foods(foods: list) -> list:
 # 单套方案管道（供全量生成与单套换一换共用）
 # ═══════════════════════════════════════════
 
+async def LYH_graph_updates(LYH_graph, LYH_state):
+    LYH_events = LYH_graph.astream(LYH_state, stream_mode="updates")
+    LYH_deadline = asyncio.get_running_loop().time() + 35
+    try:
+        while True:
+            try:
+                if (LYH_state.get("LYH_planning") or {}).get("LYH_places"):
+                    LYH_remaining = LYH_deadline - asyncio.get_running_loop().time()
+                    LYH_event = await asyncio.wait_for(anext(LYH_events), max(0.01, LYH_remaining))
+                else:
+                    LYH_event = await anext(LYH_events)
+            except StopAsyncIteration:
+                break
+            yield LYH_event
+    finally:
+        await LYH_events.aclose()
+
+
+def LYH_finalize_card(LYH_plan, LYH_params, LYH_stats, LYH_total):
+    from ai.LYH_planning import LYH_schedule_plan
+
+    if LYH_params.get("LYH_places"):
+        LYH_schedule_plan(LYH_plan, LYH_params)
+        LYH_params.setdefault("LYH_diversity", set()).update(
+            LYH_item["LYH_place_id"] for LYH_day in LYH_plan["days"]
+            for LYH_item in LYH_day["activities"] if LYH_item.get("LYH_place_id")
+        )
+    LYH_stats["completed"] += 1
+    LYH_plan.update(LYH_complete=True, _index=LYH_stats["completed"], _total=LYH_total)
+
+
 async def _run_single_plan_pipeline(
     graph,
     params: dict,
@@ -165,14 +196,15 @@ async def _run_single_plan_pipeline(
         "error": None,
         "user_waypoints": params.get("user_waypoints", []),
         "user_id": params.get("user_id"),
-        "avoid_items": avoid_items or [],
+        "avoid_items": [] if params.get("LYH_places") else avoid_items or [],
+        "LYH_planning": params,
     }
 
     yield sse_event("thinking", label=f"开始生成方案{plan_id}...")
 
     try:
         # 流式执行图 — 每个节点完成后回调
-        async for event in graph.astream(initial_state, stream_mode="updates"):
+        async for event in LYH_graph_updates(graph, initial_state):
             node_name = list(event.keys())[0]
             node_output = event[node_name]
 
@@ -204,17 +236,16 @@ async def _run_single_plan_pipeline(
             elif node_name == "orchestrator_merge":
                 plan = initial_state.get("merged_plan") or _build_partial_plan(initial_state)
 
-                if plan and not plan.get("error"):
-                    stats["completed"] += 1
-                    plan["_index"] = stats["completed"]
-                    plan["_total"] = total
+                if plan and (params.get("LYH_places") or not plan.get("error")):
+                    plan.pop("error", None)
+                    LYH_finalize_card(plan, params, stats, total)
 
                     # 先发基础版 trip_card
                     yield sse_event("thinking", label=f"方案{plan_id}已完成，正在加载周边信息...")
                     yield sse_event("trip_card", plan=plan)
 
                     # Phase 1: 空间优化（聚类+就近排序+折返校验）
-                    if settings.ENABLE_ROUTE_OPTIMIZER:
+                    if settings.ENABLE_ROUTE_OPTIMIZER and not params.get("LYH_places"):
                         try:
                             from utils.route_optimizer import optimize_plan_route
                             optimize_plan_route(plan)
@@ -251,7 +282,8 @@ async def _run_single_plan_pipeline(
                                 enrich_plan(plan, interest_hints), timeout=8.0
                             )
                             plan["enrichment"] = enrichment["enrichment"]
-                            plan["route_geo"] = enrichment["route_geo"]
+                            if not params.get("LYH_places"):
+                                plan["route_geo"] = enrichment["route_geo"]
                             yield sse_event("trip_card", plan=plan)
 
                             # route_* 明细事件
@@ -273,6 +305,16 @@ async def _run_single_plan_pipeline(
                                    error=initial_state.get("error", "merge 节点返回空"))
 
     except Exception as e:
+        if params.get("LYH_places") and not isinstance(e, ValueError):
+            try:
+                LYH_partial = _build_partial_plan(initial_state)
+                LYH_partial.pop("error", None)
+                LYH_finalize_card(LYH_partial, params, stats, total)
+                yield sse_event("thinking", label=f"方案{plan_id}已按地点目录补齐并校验")
+                yield sse_event("trip_card", plan=LYH_partial)
+                return
+            except ValueError as LYH_conflict:
+                e = LYH_conflict
         logger.error("[TripAgent] Graph execution failed for plan %s: %s", plan_id, e)
         yield sse_event("plan_failed", theme_id=plan_id, theme=theme_info["theme"],
                        error=str(e)[:120])
@@ -303,17 +345,51 @@ async def generate_trip_plans_stream(
     Yields:
         SSE 格式的事件字符串
     """
+    from ai.LYH_planning import LYH_prepare_planning
+    params = await LYH_prepare_planning(params)
     # === Step 1: 流式开场白 ===
+    try:
+        if params.get("LYH_places"):
+            yield sse_event("thinking", label="正在按地点目录和您的行程要求规划三套路线…")
+            yield sse_event("token", content="我是您的潮汕行程助理。我会为您安排美食寻味、文化寻根和全景环游三套路线，并核对必去地点与营业时段。\n\n")
+        else:
+            async for LYH_event in LYH_legacy_narration(params):
+                yield LYH_event
+    except Exception as e:
+        logger.error("[TripAgent] Narrator failed: %s", e)
+        yield sse_event("thinking", label="正在为您规划3套旅行方案...")
+
+    from ai.trip_graph import get_trip_graph
+    graph = get_trip_graph()
+    stats = {"completed": 0}
+    params["LYH_diversity"] = set()
+    for theme_info in PLAN_THEMES:
+        async for ev in _run_single_plan_pipeline(
+            graph, params, theme_info,
+            interest_hints=interest_hints, total=3, stats=stats,
+        ):
+            yield ev
+
+    completed_count = stats["completed"]
+    if completed_count == 0:
+        yield sse_event("error", message="当前条件下未能完成路线，请查看各方案的提示")
+    elif completed_count < 3:
+        yield sse_event("token", content=f"\n\n本轮完成 {completed_count}/3 套。可查看其余主题的具体提示。")
+    else:
+        yield sse_event("token", content="\n\n三套方案已完成，可以切换查看各套的地点和时段。")
+
+
+async def LYH_legacy_narration(LYH_params):
     try:
         narrator_llm = get_llm(temperature=0.8, streaming=True, request_timeout=30)
         from utils.prompt_guard import sanitize_user_input
         narrator_prompt = NARRATOR_PROMPT.format(
-            origin=sanitize_user_input(params.get("origin", ""), max_length=50),
-            days=params.get("days", 3),
+            origin=sanitize_user_input(LYH_params.get("origin", ""), max_length=50),
+            days=LYH_params.get("days", 3),
             crowd_type={"solo": "独自旅行", "couple": "情侣出游",
                         "family": "家庭出游", "friends": "朋友结伴",
-                        "single": "独自旅行"}.get(params.get("crowd_type", ""), "自由行"),
-            interests=sanitize_user_input("、".join(params.get("interests", [])), max_length=200),
+                        "single": "独自旅行"}.get(LYH_params.get("crowd_type", ""), "自由行"),
+            interests=sanitize_user_input("、".join(LYH_params.get("interests", [])), max_length=200),
         )
 
         yield sse_event("thinking", label="正在为您规划潮汕旅行方案...")
@@ -337,32 +413,6 @@ async def generate_trip_plans_stream(
     except Exception as e:
         logger.error("[TripAgent] Narrator failed: %s", e)
         yield sse_event("thinking", label="正在为您规划3套旅行方案...")
-
-    # === Step 2: 管道循环 ×3 ===
-    from ai.trip_graph import get_trip_graph
-
-    graph = get_trip_graph()
-    stats = {"completed": 0}
-
-    for theme_info in PLAN_THEMES:
-        async for ev in _run_single_plan_pipeline(
-            graph, params, theme_info,
-            interest_hints=interest_hints, total=3, stats=stats,
-        ):
-            yield ev
-
-    completed_count = stats["completed"]
-
-    # === Step 3: 结尾语 ===
-    if completed_count == 0:
-        yield sse_event("error", message="所有方案生成失败，请检查 LLM API 配置或稍后重试")
-    elif completed_count < 3:
-        yield sse_event("token",
-                   content=f"\n\n以上是成功生成的 {completed_count} 套方案（共 3 套），"
-                           f"部分方案因网络波动未能完成，您可以重新发起规划。")
-    else:
-        yield sse_event("token", content="\n\n以上是 3 套方案，各有侧重。您可以根据自己的偏好选择最心仪的一套，也可以告诉我需要调整的地方哦！")
-
 
 # ═══════════════════════════════════════════
 # 单套换一换 — SSE 流式入口
@@ -392,7 +442,14 @@ async def regenerate_single_plan_stream(
         return
 
     from ai.trip_graph import get_trip_graph
+    from ai.LYH_planning import LYH_normalize, LYH_prepare_planning
     graph = get_trip_graph()
+    params = await LYH_prepare_planning({
+        **params,
+        "LYH_previous_ids": [*(params.get("LYH_previous_ids") or []),
+                             *(LYH_normalize(LYH_name) for LYH_name in (avoid_items or []) if LYH_name)],
+    })
+    params["LYH_diversity"] = set()
 
     yield sse_event("thinking", label=f"正在为您重新生成方案{plan_id}（避开您不满意的地点）...")
 
@@ -421,7 +478,7 @@ async def generate_three_plans(params: dict) -> list[dict]:
                 line = event_str.strip()
                 if line.startswith("data: "):
                     payload = json.loads(line[6:])
-                    if payload.get("type") == "trip_card" and payload.get("plan"):
+                    if payload.get("type") == "trip_card" and (payload.get("plan") or {}).get("LYH_complete"):
                         plan = payload["plan"]
                         plan_id = plan.get("plan_id", "")
                         # 同名 plan_id 覆盖（取最后版本即 enriched 版）

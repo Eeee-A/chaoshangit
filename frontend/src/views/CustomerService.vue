@@ -515,9 +515,11 @@ async function sendToAI(userContent) {
       chatStore.updateMessage(msgId, { sources: sources || [] })
     },
     async onTripCard(plan) {
-      if (!plan) return
+      if (!plan?.LYH_complete) return
       ensureAssistantMsg()
-      assistantMsg.tripPlans.push(plan)
+      const LYH_index = assistantMsg.tripPlans.findIndex(LYH_plan => LYH_plan.plan_id === plan.plan_id)
+      if (LYH_index >= 0) assistantMsg.tripPlans.splice(LYH_index, 1, plan)
+      else assistantMsg.tripPlans.push(plan)
       chatStore.updateMessage(msgId, { tripPlans: [...assistantMsg.tripPlans] })
       await scrollToBottom()
     },

@@ -120,6 +120,14 @@ async def route_agent_node(state: dict) -> dict:
         user_waypoints_section=user_section,
         avoid_section=avoid_section,
     )
+    from ai.LYH_planning import LYH_candidates_for_prompt, LYH_requirements_for_prompt
+    LYH_context = state.get("LYH_planning") or {}
+    if LYH_context.get("LYH_places"):
+        prompt += LYH_requirements_for_prompt(LYH_context)
+        prompt += LYH_candidates_for_prompt(
+            LYH_context, state.get("plan_id", "C"),
+            [str(LYH_day.get("area") or "") for LYH_day in framework.get("day_themes", [])],
+        )
 
     try:
         response = await asyncio.wait_for(llm.ainvoke(prompt), timeout=120)

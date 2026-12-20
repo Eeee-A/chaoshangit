@@ -81,7 +81,7 @@
                   {{ budgetTypeLabel }}
                 </div>
               </div>
-              <span class="field-hint">拖动滑块调整预算，系统自动匹配档位</span>
+              <span class="field-hint">每人全程预算。路线会分列参考价、估算价及待核费用。</span>
             </div>
 
             <div class="form-group">
@@ -116,6 +116,11 @@
             <div class="form-group">
               <label>📝 行程名称</label>
               <el-input v-model="form.title" placeholder="如：潮汕三日美食之旅" maxlength="100" size="large" />
+            </div>
+            <div class="form-group">
+              <label>本次行程要求</label>
+              <el-input v-model="form.LYH_brief" type="textarea" :rows="2" maxlength="1200"
+                placeholder="例如：一定去广济桥，想吃卤鹅，第二天下午留空" />
             </div>
 
             <button
@@ -188,6 +193,12 @@
           </div>
 
           <template v-if="planResult?.plans?.length">
+            <div v-if="planResult.plans.some(LYH_plan => !LYH_plan.error)" class="form-group">
+              <label>三套路线的共同要求</label>
+              <el-input v-model="form.LYH_brief" type="textarea" :rows="2" maxlength="1200"
+                :disabled="isOperationLocked" placeholder="例如：保留广济桥，18:00 前回酒店" />
+              <el-button :disabled="isOperationLocked" @click="regeneratePlan">整组重做</el-button>
+            </div>
             <TripCard
               :plans="planResult.plans"
               :savingEnabled="savingEnabled"
@@ -310,7 +321,10 @@
 
               <!-- 调整结果预览 -->
               <div v-if="refineStreamPlan" class="refine-result">
-                <div class="refine-result__summary">{{ refineStreamPlan.summary || '调整完成' }}</div>
+                <div class="refine-result__summary">{{ refineStreamPlan.LYH_preview_summary || refineStreamPlan.summary || '调整完成' }}</div>
+                <div v-if="refineStreamPlan.LYH_budget_check">
+                  {{ refineStreamPlan.LYH_budget_check.status }} · 已有参考费用 ¥{{ refineStreamPlan.LYH_budget_check.reference }}
+                </div>
                 <div class="refine-result__actions">
                   <el-button size="small" @click="undoRefine">↩ 撤销</el-button>
                   <el-button size="small" type="primary" @click="confirmRefine">✅ 确认替换</el-button>
@@ -347,7 +361,7 @@
               <el-icon class="is-loading" :size="36"><Loading /></el-icon>
             </div>
             <p class="plan-generating__title">AI 正在为您生成方案，请稍候...</p>
-            <p class="plan-generating__hint">⏳ 这通常需要 30-60 秒，AI 正在分析偏好、匹配景点、规划路线</p>
+            <p class="plan-generating__hint">正在按主题选点并核对日程，可先查看生成进度。</p>
           </div>
           <!-- 真正失败：生成已完成但无结果 -->
           <div v-else class="plan-empty">
@@ -476,6 +490,7 @@ import { tripApi } from '@/api/trip'
 import { userApi } from '@/api/user'
 import { useUserStore } from '@/stores/user'
 import { useSSE, streamFetch } from '@/composables/useSSE'
+import { LYH_makePreferenceSnapshot } from '@/utils/LYH_routePreferences'
 import { exportTripWithMap } from '@/composables/useExport'
 import TripCard from '@/components/business/TripCard.vue'
 import MapContainer from '@/components/common/MapContainer.vue'
@@ -584,6 +599,7 @@ const form = reactive({
   origin: tripStore.hasSavedPlans ? tripStore.form.origin : '广州',
   days: tripStore.hasSavedPlans ? tripStore.form.days : 3,
   budgetAmount: tripStore.hasSavedPlans && tripStore.form.budgetAmount ? tripStore.form.budgetAmount : 2000,
+  LYH_brief: tripStore.form.LYH_brief || '',
   crowd_type: tripStore.hasSavedPlans ? tripStore.form.crowd_type : '2',
   preferences: tripStore.hasSavedPlans && tripStore.form.preferences?.length
     ? tripStore.form.preferences : ['美食', '非遗'],
@@ -1359,10 +1375,37 @@ function handleTripCardEvent(plan, { replace = false } = {}) {
     const opts = { microStops, servicePoints, mandatoryNodes: allMandatoryNodes, hotels: extractHotelsForMap(plan), days, useDriving: hasRouteGeo }
     discoveryDriving.addPlanRoute(planId, waypoints, form.origin, opts)
     resultDriving.addPlanRoute(planId, waypoints, form.origin, opts)
+  } else if (planId && replace) {
+    discoveryDriving.removePlanRoute(planId)
+    resultDriving.removePlanRoute(planId)
   }
 }
 
-async function generatePlan() {
+function LYH_placeIds(LYH_plans) {
+  return [...new Set(LYH_plans.flatMap(LYH_plan => [
+    ...(LYH_plan.days || []).flatMap(LYH_day => (LYH_day.activities || []).map(LYH_activity => LYH_activity.LYH_place_id)),
+    ...(LYH_plan.hotels || []).map(LYH_hotel => LYH_hotel.LYH_place_id),
+  ]).filter(Boolean))].slice(0, 200)
+}
+
+function LYH_planLocks(LYH_plans) {
+  return Object.fromEntries(LYH_plans.filter(LYH_plan => LYH_plan.LYH_locked_activities?.length)
+    .map(LYH_plan => [LYH_plan.plan_id, LYH_plan.LYH_locked_activities]))
+}
+
+function LYH_formRequest() {
+  const LYH_party = Number(form.crowd_type)
+  return {
+    ...LYH_makePreferenceSnapshot(),
+    LYH_brief: form.LYH_brief,
+    LYH_budget_amount: form.budgetAmount,
+    LYH_budget_unit: 'person',
+    LYH_party_size: Number.isInteger(LYH_party) && LYH_party > 0 ? LYH_party : undefined,
+    LYH_room_count: Number.isInteger(LYH_party) && LYH_party > 0 ? Math.ceil(LYH_party / 2) : undefined,
+  }
+}
+
+async function generatePlan(LYH_redo = false) {
   if (!form.title) { ElMessage.warning('请输入行程标题'); return }
   if (!form.preferences.length) { ElMessage.warning('请至少选一项偏好'); return }
 
@@ -1371,9 +1414,12 @@ async function generatePlan() {
 
   // 中断上一个 SSE 流（如果还在跑，防止并发）
   abortSSE()
+  const LYH_replacing = LYH_redo === true
+  const LYH_previous = LYH_replacing ? streamPlans.value.filter(LYH_plan => !LYH_plan.error) : []
+  const LYH_completed = new Set()
   generating.value = true
   savingEnabled.value = false
-  streamPlans.value = []
+  streamPlans.value = LYH_previous.map(LYH_plan => ({ ...LYH_plan, LYH_previous_version: true }))
   streamNarration.value = ''
   offlineFallback.value = null
   activeResultPlanId.value = null
@@ -1381,11 +1427,16 @@ async function generatePlan() {
   draftId.value = null
   tripStore.draftId = null
   tripStore.leaveWarningShown = false  // 新方案 → 重新启用离开警告
-  discoveryDriving.clearAll()
-  resultDriving.clearAll()
+  if (!LYH_replacing) {
+    discoveryDriving.clearAll()
+    resultDriving.clearAll()
+  }
 
   try {
     await streamTripPlan({
+      ...LYH_formRequest(),
+      LYH_previous_ids: LYH_placeIds(LYH_previous),
+      LYH_locks: LYH_planLocks(LYH_previous),
       origin: form.origin,
       days: form.days,
       crowd_type: form.crowd_type,
@@ -1407,12 +1458,14 @@ async function generatePlan() {
         streamNarration.value += content
       },
       onTripCard(plan) {
-        handleTripCardEvent(plan)
+        if (!plan?.LYH_complete) return
+        LYH_completed.add(plan.plan_id)
+        handleTripCardEvent(plan, { replace: true })
       },
       onPlanFailed(data) {
         console.warn(`[TripCreate] 方案 ${data.theme_id} 生成失败:`, data.error)
         ElMessage.warning(`方案${data.theme_id}生成失败: ${data.error || '未知错误'}`)
-        // 插入错误标记项，让 onDone 能正确统计失败数
+        if (streamPlans.value.some(LYH_plan => LYH_plan.plan_id === data.theme_id)) return
         streamPlans.value = [...streamPlans.value, {
           plan_id: data.theme_id,
           theme: data.theme,
@@ -1422,18 +1475,15 @@ async function generatePlan() {
       onDone() {
         generating.value = false
         savingEnabled.value = true
-        const count = streamPlans.value.length
-        const errorCount = streamPlans.value.filter(p => p.error).length
-        if (count > 0 && errorCount < count) {
-          ElMessage.success(`行程规划完成！共生成 ${count} 套方案`)
-        } else if (errorCount === count) {
-          ElMessage.warning(`行程生成遇到问题（${errorCount}/${count} 失败），可尝试重新生成`)
+        if (LYH_completed.size === 3) {
+          ElMessage.success('行程规划完成，共生成 3 套方案')
+        } else if (LYH_completed.size) {
+          ElMessage.warning(`本轮完成 ${LYH_completed.size}/3 套方案`)
         } else {
-          ElMessage.warning('未能生成方案，请重试')
-          offlineFallback.value = mockPlan()
+          ElMessage.warning(LYH_previous.length ? '本轮未生成新方案，已保留上一版' : '未能生成方案，请重试')
         }
         releaseLock()
-        autoSaveDraft()
+        if (LYH_completed.size) autoSaveDraft()
       },
       onError(msg) {
         console.error('[TripCreate] SSE error:', msg)
@@ -1458,19 +1508,7 @@ async function generatePlan() {
 }
 
 function regeneratePlan() {
-  // 清除用户搜索地点标记
-  for (const id of [...locationMarkers.keys()]) {
-    _removeLocationMarker(id)
-  }
-  _clearInterestMarkers()
-  tripStore.clearLocations()
-  tripStore.clearAll()
-  streamPlans.value = []
-  streamNarration.value = ''
-  offlineFallback.value = null
-  discoveryDriving.clearAll()
-  resultDriving.clearAll()
-  generatePlan()
+  generatePlan(true)
 }
 
 // ── 单套换一换（只重新生成被点击的方案，B/C 不动）──
@@ -1522,6 +1560,12 @@ async function regenerateSinglePlan(plan) {
 
   try {
     await streamFetch(`${base}/trip/plan/regenerate`, {
+      ...LYH_formRequest(),
+      LYH_brief: plan.LYH_requirements?.LYH_brief || form.LYH_brief,
+      LYH_budget_amount: plan.LYH_requirements?.LYH_budget_amount ?? form.budgetAmount,
+      LYH_budget_unit: plan.LYH_requirements?.LYH_budget_unit ?? 'person',
+      LYH_previous_ids: LYH_placeIds([plan, ...streamPlans.value.filter(LYH_plan => LYH_plan.plan_id !== planId)]),
+      LYH_locks: LYH_planLocks([plan]),
       origin: form.origin,
       days: form.days,
       crowd_type: form.crowd_type,
@@ -1534,6 +1578,7 @@ async function regenerateSinglePlan(plan) {
       avoid_items: extractAvoidItems(plan),
     }, {
       onTripCard(p) {
+        if (!p?.LYH_complete || regeneratingPlanId.value !== planId) return
         // 第一张新卡整项替换（防旧 route_geo/enrichment 残留），后续增量合并
         handleTripCardEvent(p, { replace: !receivedFresh })
         receivedFresh = true
@@ -1601,6 +1646,7 @@ async function resetForm() {
   _clearInterestMarkers()
   tripStore.clearLocations()
   tripStore.clearAll()
+  form.LYH_brief = ''
   streamPlans.value = []
   streamNarration.value = ''
   offlineFallback.value = null
@@ -1709,6 +1755,7 @@ function buildRefineConstraints() {
   if (refineParams.days !== refineParamsSnapshot.days) c.days = refineParams.days
   const newBudget = budgetLevelOf(refineParams.budgetAmount)
   if (newBudget !== budgetLevelOf(refineParamsSnapshot.budgetAmount)) c.budget = newBudget
+  if (refineParams.budgetAmount !== refineParamsSnapshot.budgetAmount) c.LYH_budget_amount = refineParams.budgetAmount
   if (refineParams.crowd_type !== refineParamsSnapshot.crowd_type) c.crowd_type = refineParams.crowd_type
   const prefsChanged =
     JSON.stringify([...refineParams.preferences].sort()) !==
@@ -1750,13 +1797,13 @@ function openRefinePanel(plan) {
   showRefinePanel.value = true
   refineInput.value = ''
   refineStreamPlan.value = null
-  previousPlan.value = JSON.parse(JSON.stringify(plan)) // 深拷贝
+  previousPlan.value = plan
   refiningPlanId.value = plan.plan_id
   // 初始化范围与参数
   refineScope.value = { type: 'plan', day: null, activityName: null }
   refineCollapse.value = []
   refineParams.days = plan?.days?.length || form.days
-  refineParams.budgetAmount = form.budgetAmount
+  refineParams.budgetAmount = plan.LYH_requirements?.LYH_budget_amount ?? form.budgetAmount
   refineParams.crowd_type = form.crowd_type
   refineParams.preferences = [...form.preferences]
   refineParamsSnapshot = {
@@ -1826,6 +1873,7 @@ async function sendRefine() {
 
   try {
     await streamFetch(`${base}/trip/plan/refine`, {
+      ...LYH_formRequest(),
       plan: currentPlan,
       request,
       scope,
@@ -1838,7 +1886,7 @@ async function sendRefine() {
         // could show streaming thoughts
       },
       onTripCard(plan) {
-        refineStreamPlan.value = plan
+        if (plan?.LYH_complete && refiningPlanId.value === planId) refineStreamPlan.value = plan
       },
       onDone() {
         refining.value = false
@@ -1859,6 +1907,11 @@ async function sendRefine() {
 
 function confirmRefine() {
   if (!refineStreamPlan.value || !previousPlan.value) return
+  if (streamPlans.value.find(LYH_plan => LYH_plan.plan_id === refiningPlanId.value) !== previousPlan.value) {
+    ElMessage.warning('当前方案已更新，请重新打开微调')
+    closeRefinePanel()
+    return
+  }
   // 统一走 trip_card 处理：整项替换 streamPlans + 重画该方案地图路线
   const updatedPlan = { ...refineStreamPlan.value, plan_id: refiningPlanId.value }
   handleTripCardEvent(updatedPlan, { replace: true })

@@ -1,0 +1,311 @@
+"""Build concrete itineraries and bounded previews from the planning catalogue."""
+
+import re
+from copy import deepcopy
+from math import ceil
+
+from ai.LYH_planning import (
+    LYH_REQUIREMENTS, LYH_allowed, LYH_apply_budget, LYH_apply_place, LYH_city,
+    LYH_duration, LYH_find_place, LYH_minutes, LYH_normalize, LYH_open_status,
+    LYH_per_person_budget, LYH_point, LYH_price_hint, LYH_rank_places, LYH_select_hotel,
+    LYH_update_geometry,
+)
+from utils.geo import find_nearest_city, haversine
+
+
+LYH_THEMES = {"A": "美食寻味", "B": "文化寻根", "C": "全景环游"}
+LYH_ALL_KINDS = ("culture", "scenery", "food", "hotel")
+LYH_PERIODS = {"上午": (0, 720), "下午": (720, 1080), "晚上": (1080, 1440)}
+
+
+def LYH_clock(LYH_minute):
+    return f"{LYH_minute // 60:02d}:{LYH_minute % 60:02d}"
+
+
+def LYH_place_city(LYH_place):
+    LYH_coords = LYH_point(LYH_place)
+    return LYH_city(LYH_place.get("district") or "") or (find_nearest_city(*LYH_coords)[0] if LYH_coords else "")
+
+
+def LYH_activity_duration(LYH_activity):
+    LYH_duration_match = re.search(r"(\d+)\s*分钟", str(LYH_activity.get("duration") or ""))
+    return int(LYH_duration_match[1]) if LYH_duration_match else (50 if LYH_activity.get("type") == "food" else 45)
+
+
+def LYH_travel(LYH_first, LYH_second):
+    return ceil(haversine(*LYH_first, *LYH_second) * 2.5) if LYH_first and LYH_second else 0
+
+
+def LYH_slot_fits(LYH_place, LYH_start, LYH_day, LYH_slots, LYH_params):
+    LYH_duration_value = LYH_duration(LYH_place)
+    LYH_end = LYH_start + LYH_duration_value
+    LYH_latest = LYH_minutes(LYH_params.get("LYH_last_return"))
+    if LYH_start < 0 or LYH_end > (LYH_latest if LYH_latest is not None else 1440):
+        return False
+    for LYH_period in LYH_params.get("LYH_free_periods") or []:
+        if LYH_period.get("day") == LYH_day and LYH_period.get("period") in LYH_PERIODS:
+            LYH_from, LYH_to = LYH_PERIODS[LYH_period["period"]]
+            if LYH_start < LYH_to and LYH_end > LYH_from:
+                return False
+    if not LYH_allowed(LYH_place, LYH_params) or LYH_open_status(LYH_place, LYH_start, LYH_duration_value) is False:
+        return False
+    LYH_coords = LYH_point(LYH_place)
+    for LYH_from, LYH_to, LYH_other_coords, LYH_activity in LYH_slots:
+        LYH_gap = LYH_travel(LYH_coords, LYH_other_coords)
+        if LYH_end + LYH_gap > LYH_from and LYH_to + LYH_gap > LYH_start:
+            return False
+    return True
+
+
+def LYH_add_slot(LYH_slots, LYH_place, LYH_start):
+    LYH_activity = LYH_apply_place({"name": LYH_place["name"], "type": LYH_place["kind"],
+                                   "time": LYH_clock(LYH_start)}, LYH_place)
+    LYH_activity["description"] = " · ".join(filter(None, (LYH_place.get("district"), LYH_place.get("category"))))
+    LYH_slots.append((LYH_start, LYH_start + LYH_duration(LYH_place), LYH_point(LYH_place), LYH_activity))
+    return LYH_activity
+
+
+def LYH_collect_proposals(LYH_plan, LYH_params, LYH_count):
+    LYH_proposals = {LYH_day: [] for LYH_day in range(1, LYH_count + 1)}
+    LYH_areas = {}
+    for LYH_index, LYH_day in enumerate(LYH_plan.get("days") or []):
+        if not isinstance(LYH_day, dict):
+            continue
+        LYH_number = LYH_day.get("day")
+        if type(LYH_number) is not int or LYH_number not in LYH_proposals:
+            LYH_number = LYH_index + 1
+        if LYH_number not in LYH_proposals:
+            continue
+        LYH_areas[LYH_number] = LYH_city(str(LYH_day.get("area") or LYH_day.get("title") or ""))
+        for LYH_activity in LYH_day.get("activities") or []:
+            if not isinstance(LYH_activity, dict) or LYH_activity.get("type") in {"transport", "rest", "hotel"}:
+                continue
+            LYH_place = LYH_find_place(LYH_activity, LYH_params, LYH_ALL_KINDS)
+            if LYH_place and LYH_point(LYH_place) and LYH_allowed(LYH_place, LYH_params):
+                LYH_proposals[LYH_number].append((LYH_place, LYH_minutes(LYH_activity.get("time"))))
+    return LYH_proposals, LYH_areas
+
+
+def LYH_required_places(LYH_params):
+    LYH_requests = {LYH_normalize(LYH_name): {"name": LYH_name}
+                    for LYH_name in LYH_params.get("LYH_required") or [] if LYH_normalize(LYH_name)}
+    for LYH_waypoint in LYH_params.get("user_waypoints") or []:
+        if isinstance(LYH_waypoint, dict) and LYH_waypoint.get("name"):
+            LYH_requests[LYH_normalize(LYH_waypoint["name"])] = LYH_waypoint
+    LYH_result = {}
+    for LYH_name, LYH_request in LYH_requests.items():
+        LYH_place = LYH_find_place(LYH_request, LYH_params, LYH_ALL_KINDS)
+        if not LYH_place:
+            LYH_matches = [LYH_record for LYH_record in LYH_params["LYH_names"].get(LYH_name, [])
+                           if LYH_point(LYH_record) and LYH_allowed(LYH_record, LYH_params)]
+            if len(LYH_matches) == 1 and not LYH_point(LYH_request):
+                LYH_place = LYH_matches[0]
+        if not LYH_place and LYH_point(LYH_request):
+            LYH_position = LYH_point(LYH_request)
+            LYH_place = {"id": f"waypoint:{LYH_name}:{LYH_position[0]:.6f},{LYH_position[1]:.6f}",
+                         "name": str(LYH_request["name"]), "lat": LYH_position[0], "lng": LYH_position[1],
+                         "kind": "scenery", "district": find_nearest_city(*LYH_position)[0],
+                         "category": "指定地点", "source": "用户选定途经点"}
+        if not LYH_place or not LYH_point(LYH_place):
+            raise ValueError(f"必去点「{LYH_request['name']}」无法唯一定位，请在地图上指定")
+        if not LYH_allowed(LYH_place, LYH_params):
+            raise ValueError(f"必去点「{LYH_place['name']}」与本次区域或排除条件冲突")
+        LYH_result[LYH_place["id"]] = LYH_place
+    return LYH_result
+
+
+def LYH_reserve_required(LYH_required, LYH_proposals, LYH_areas, LYH_slots, LYH_params, LYH_used):
+    for LYH_id, LYH_place in LYH_required.items():
+        if LYH_id in LYH_used:
+            continue
+        LYH_proposed = {LYH_day: LYH_time for LYH_day, LYH_items in LYH_proposals.items()
+                        for LYH_item, LYH_time in LYH_items if LYH_item["id"] == LYH_id}
+        LYH_city_name = LYH_place_city(LYH_place)
+        LYH_days = sorted(LYH_slots, key=lambda LYH_day: (
+            LYH_day not in LYH_proposed, LYH_areas.get(LYH_day) != LYH_city_name,
+            len(LYH_slots[LYH_day]), LYH_day,
+        ))
+        for LYH_day in LYH_days:
+            LYH_wanted = LYH_proposed.get(LYH_day)
+            LYH_wanted = LYH_wanted if LYH_wanted is not None else (720 if LYH_place["kind"] == "food" else 600)
+            LYH_times = sorted({LYH_wanted, *range(0, 1440, 5)},
+                               key=lambda LYH_time: (abs(LYH_time - LYH_wanted), LYH_time))
+            LYH_start = next((LYH_time for LYH_time in LYH_times
+                              if LYH_slot_fits(LYH_place, LYH_time, LYH_day, LYH_slots[LYH_day], LYH_params)), None)
+            if LYH_start is not None:
+                LYH_add_slot(LYH_slots[LYH_day], LYH_place, LYH_start)
+                LYH_areas[LYH_day] = LYH_city_name or LYH_areas.get(LYH_day, "")
+                LYH_used.add(LYH_id)
+                break
+        else:
+            raise ValueError(f"必去点「{LYH_place['name']}」没有符合营业时段和留白要求的日期")
+
+
+def LYH_fill_day(LYH_slots, LYH_day, LYH_area, LYH_theme, LYH_proposals, LYH_params, LYH_used):
+    LYH_defaults = (("scenery", 540), ("food", 720), ("culture", 870), ("food", 1080))
+    LYH_templates = []
+    for LYH_index, (LYH_place, LYH_time) in enumerate(LYH_proposals[:6]):
+        LYH_type = LYH_place["kind"]
+        LYH_fallback = (720 if LYH_index <= 1 else 1080) if LYH_type == "food" else min(570 + 120 * LYH_index, 990)
+        LYH_templates.append((LYH_type, LYH_time if LYH_time is not None else LYH_fallback, LYH_place))
+    LYH_templates.extend((LYH_kind, LYH_time, None) for LYH_kind, LYH_time in LYH_defaults)
+    LYH_cap = LYH_per_person_budget(LYH_params)
+    LYH_repeat = set(LYH_params.get("LYH_previous_ids") or [])
+    for LYH_kind, LYH_time, LYH_hint in LYH_templates:
+        if len(LYH_slots) >= 5:
+            break
+        LYH_kinds = ("culture", "scenery") if LYH_kind in {"scenery", "culture"} else (LYH_kind,)
+        LYH_before = max((LYH_entry for LYH_entry in LYH_slots if LYH_entry[0] < LYH_time), default=None, key=lambda LYH_entry: LYH_entry[0])
+        LYH_after = min((LYH_entry for LYH_entry in LYH_slots if LYH_entry[0] >= LYH_time), default=None, key=lambda LYH_entry: LYH_entry[0])
+        LYH_choices = LYH_rank_places(LYH_params, LYH_kinds, LYH_theme, LYH_area,
+                                      LYH_before[2] if LYH_before else None, LYH_after[2] if LYH_after else None,
+                                      LYH_limit=40)
+        if (LYH_hint and LYH_hint["id"] not in LYH_repeat
+                and (not LYH_area or LYH_city(LYH_area) == LYH_place_city(LYH_hint))):
+            LYH_choices = [LYH_hint, *LYH_choices]
+        LYH_times = [LYH_time, *(LYH_time + LYH_delta for LYH_delta in (15, -15, 30, -30, 45, -45))]
+        for LYH_place in LYH_choices:
+            if LYH_place["id"] in LYH_used:
+                continue
+            LYH_price = LYH_place.get("price")
+            if LYH_cap is not None and LYH_price is not None and LYH_price > LYH_cap:
+                continue
+            LYH_start = next((LYH_t for LYH_t in LYH_times
+                              if LYH_slot_fits(LYH_place, LYH_t, LYH_day, LYH_slots, LYH_params)), None)
+            if LYH_start is not None:
+                LYH_add_slot(LYH_slots, LYH_place, LYH_start)
+                LYH_used.add(LYH_place["id"])
+                break
+
+
+def LYH_describe_itinerary(LYH_plan):
+    LYH_cities = {}
+    LYH_examples = []
+    for LYH_day in LYH_plan["days"]:
+        LYH_places = [LYH_item for LYH_item in LYH_day["activities"] if LYH_point(LYH_item)]
+        LYH_day_cities = dict.fromkeys(filter(None, (
+            LYH_place_city({**LYH_item, **(LYH_item.get("LYH_place_info") or {})}) for LYH_item in LYH_places
+        )))
+        LYH_cities.update(LYH_day_cities)
+        LYH_day["title"] = "、".join(LYH_day_cities) or "自由活动"
+        LYH_examples.extend(LYH_item["name"] for LYH_item in LYH_places)
+    LYH_theme = LYH_THEMES.get(LYH_plan.get("plan_id"), "潮汕行程")
+    LYH_plan["theme"] = LYH_theme
+    LYH_plan["title"] = f"{'、'.join(LYH_cities) or '潮汕'}{len(LYH_plan['days'])}天 · {LYH_theme}"
+    LYH_plan["summary"] = LYH_plan["title"] + ("。安排包括" + "、".join(list(dict.fromkeys(LYH_examples))[:4]) + "。" if LYH_examples else "。")
+
+
+def LYH_finish_itinerary(LYH_plan, LYH_params):
+    LYH_plan["LYH_catalogue_version"] = LYH_params.get("LYH_version")
+    LYH_plan["LYH_requirements"] = {LYH_key: LYH_params[LYH_key] for LYH_key in LYH_REQUIREMENTS
+                                    if LYH_params.get(LYH_key) is not None}
+    LYH_plan["LYH_requirements"]["user_waypoints"] = LYH_params.get("user_waypoints") or []
+    LYH_plan["LYH_timing_status"] = "站间时间按直线距离粗估，路况和节假日营业时间待核"
+    LYH_apply_budget(LYH_plan, LYH_params)
+    LYH_update_geometry(LYH_plan)
+
+
+def LYH_build_itinerary(LYH_plan, LYH_params, LYH_old_plan=None):
+    LYH_count = int(LYH_params.get("days") or 1)
+    LYH_theme = LYH_plan.get("plan_id", "C")
+    LYH_slots = {LYH_day: [] for LYH_day in range(1, LYH_count + 1)}
+    LYH_proposals, LYH_areas = LYH_collect_proposals(LYH_plan, LYH_params, LYH_count)
+    LYH_required = LYH_required_places(LYH_params)
+    LYH_used = set()
+    LYH_locks = ((LYH_old_plan or {}).get("LYH_locked_activities") or
+                 (LYH_params.get("LYH_locks") or {}).get(LYH_theme, []))
+    for LYH_lock in LYH_locks:
+        LYH_day = LYH_lock.get("LYH_day")
+        LYH_record = LYH_params["LYH_places"].get(LYH_lock.get("LYH_place_id"))
+        LYH_start = LYH_minutes(LYH_lock.get("LYH_time"))
+        if (not LYH_record or LYH_day not in LYH_slots or LYH_start is None
+                or not LYH_slot_fits(LYH_record, LYH_start, LYH_day, LYH_slots[LYH_day], LYH_params)):
+            raise ValueError("已锁定活动与新日期或时段冲突，请先调整锁定条件")
+        LYH_add_slot(LYH_slots[LYH_day], LYH_record, LYH_start)
+        LYH_used.add(LYH_record["id"])
+    LYH_reserve_required(LYH_required, LYH_proposals, LYH_areas, LYH_slots, LYH_params, LYH_used)
+    for LYH_day, LYH_day_slots in LYH_slots.items():
+        LYH_area = LYH_params.get("LYH_region") or LYH_areas.get(LYH_day) or (
+            "潮州" if LYH_theme == "B" else "汕头" if LYH_theme == "A" or LYH_day % 2 else "揭阳"
+        )
+        LYH_fill_day(LYH_day_slots, LYH_day, LYH_area, LYH_theme, LYH_proposals[LYH_day], LYH_params, LYH_used)
+    if not LYH_used:
+        raise ValueError("当前条件下没有可核对的路线地点")
+    LYH_plan["days"] = [{"day": LYH_day, "activities": [LYH_entry[3] for LYH_entry in sorted(LYH_day_slots, key=lambda LYH_entry: LYH_entry[0])]}
+                        for LYH_day, LYH_day_slots in LYH_slots.items()]
+    LYH_describe_itinerary(LYH_plan)
+    LYH_plan["transport"] = {}
+    LYH_plan["tips"] = ["开放安排、票价和预约状态以景点及商家当天公告为准。"]
+    LYH_plan["LYH_locked_activities"] = LYH_locks
+    LYH_points = [(LYH_day, LYH_entry[2]) for LYH_day, LYH_day_slots in LYH_slots.items()
+                  for LYH_entry in sorted(LYH_day_slots, key=lambda LYH_entry: LYH_entry[0])]
+    LYH_select_hotel(LYH_plan, LYH_params, LYH_points)
+    LYH_finish_itinerary(LYH_plan, LYH_params)
+    return LYH_plan
+
+
+def LYH_preview_activity(LYH_plan, LYH_params, LYH_scope, LYH_request):
+    LYH_result = deepcopy(LYH_plan)
+    LYH_day = next((LYH_item for LYH_item in LYH_result.get("days", []) if LYH_item.get("day") == LYH_scope.get("day")), None)
+    if not LYH_day:
+        raise ValueError("找不到要调整的日期")
+    LYH_activities = LYH_day["activities"]
+    LYH_matches = [LYH_index for LYH_index, LYH_activity in enumerate(LYH_activities)
+                   if LYH_activity.get("name") == LYH_scope.get("activity_name")]
+    if len(LYH_matches) != 1:
+        raise ValueError("找不到唯一的目标活动，请在行程中重新选择")
+    LYH_index = LYH_matches[0]
+    LYH_old = LYH_activities[LYH_index]
+    LYH_kind = LYH_old.get("type")
+    LYH_kinds = ("scenery", "culture") if LYH_kind in {"scenery", "culture"} else (LYH_kind,)
+    LYH_record = LYH_find_place(LYH_old, LYH_params, LYH_kinds)
+    LYH_required = LYH_required_places(LYH_params)
+    LYH_required_names = {LYH_normalize(LYH_item["name"]) for LYH_item in LYH_required.values()}
+    LYH_keep = LYH_normalize(LYH_old["name"]) in LYH_required_names
+    LYH_start = LYH_minutes(LYH_old.get("time"))
+    if LYH_start is None:
+        raise ValueError("原活动没有有效开始时刻，请先调整整天")
+    LYH_requested_time = re.search(r"\d{1,2}:\d{2}", LYH_request)
+    LYH_time = LYH_minutes(LYH_requested_time[0]) if LYH_requested_time else LYH_start
+    if LYH_time is None:
+        raise ValueError("请输入有效的 24 小时制时间")
+    if LYH_time == LYH_start and LYH_keep:
+        raise ValueError("这是必去点。如需更换，请先修改共同要求")
+    LYH_slots = [(LYH_minutes(LYH_item.get("time")), LYH_minutes(LYH_item.get("time")) + LYH_activity_duration(LYH_item),
+                  LYH_point(LYH_item), LYH_item)
+                 for LYH_i, LYH_item in enumerate(LYH_activities) if LYH_i != LYH_index
+                 and LYH_item.get("type") != "rest" and LYH_minutes(LYH_item.get("time")) is not None]
+    LYH_before = max((LYH_entry for LYH_entry in LYH_slots if LYH_entry[0] < LYH_time), default=None, key=lambda LYH_entry: LYH_entry[0])
+    LYH_after = min((LYH_entry for LYH_entry in LYH_slots if LYH_entry[0] >= LYH_time), default=None, key=lambda LYH_entry: LYH_entry[0])
+    LYH_area = LYH_params.get("LYH_region") or LYH_place_city({**LYH_old, **(LYH_old.get("LYH_place_info") or {})})
+    LYH_choices = LYH_rank_places(LYH_params, LYH_kinds, LYH_plan["plan_id"], LYH_area,
+                                  LYH_before[2] if LYH_before else LYH_point(LYH_old), LYH_after[2] if LYH_after else None,
+                                  LYH_limit=100)
+    if LYH_requested_time and not any(LYH_word in LYH_request for LYH_word in ("换", "替换", "便宜")):
+        LYH_choices = [LYH_record] if LYH_record else []
+    else:
+        LYH_used = {LYH_item.get("LYH_place_id") for LYH_entry in LYH_result["days"] for LYH_item in LYH_entry["activities"]}
+        LYH_choices = [LYH_option for LYH_option in LYH_choices if LYH_option["id"] not in LYH_used
+                       and LYH_normalize(LYH_option["name"]) != LYH_normalize(LYH_old["name"])]
+    if LYH_params.get("LYH_cheaper"):
+        LYH_old_price = LYH_price_hint(LYH_record) if LYH_record else None
+        if LYH_old_price is None:
+            raise ValueError("原活动没有可比价格，无法判断替换后是否更便宜")
+        LYH_choices = [LYH_option for LYH_option in LYH_choices if LYH_price_hint(LYH_option) is not None
+                       and LYH_price_hint(LYH_option) < LYH_old_price]
+    LYH_available = [LYH_option for LYH_option in LYH_choices if LYH_slot_fits(LYH_option, LYH_time, LYH_day["day"], LYH_slots, LYH_params)]
+    if not LYH_available:
+        raise ValueError("当前时段没有能衔接相邻活动的候选地点，请改时间或扩大调整范围")
+    LYH_place = next((LYH_option for LYH_option in LYH_available
+                      if LYH_open_status(LYH_option, LYH_time, LYH_duration(LYH_option)) is True), LYH_available[0])
+    LYH_activities[LYH_index] = LYH_add_slot([], LYH_place, LYH_time)
+    LYH_activities.sort(key=lambda LYH_item: LYH_minutes(LYH_item.get("time")) or 0)
+    LYH_locks = [LYH_lock for LYH_lock in (LYH_result.get("LYH_locked_activities") or [])
+                 if (LYH_lock.get("LYH_day"), LYH_lock.get("LYH_place_id")) != (LYH_day["day"], LYH_old.get("LYH_place_id"))]
+    LYH_result["LYH_locked_activities"] = [*LYH_locks, {"LYH_day": LYH_day["day"], "LYH_time": LYH_clock(LYH_time), "LYH_place_id": LYH_place["id"]}]
+    LYH_result.pop("enrichment", None)
+    LYH_describe_itinerary(LYH_result)
+    LYH_result["LYH_preview_summary"] = f"第 {LYH_day['day']} 天 {LYH_clock(LYH_start)} {LYH_old['name']} → {LYH_clock(LYH_time)} {LYH_place['name']}"
+    LYH_finish_itinerary(LYH_result, LYH_params)
+    LYH_result["LYH_requirements"] = deepcopy(LYH_plan.get("LYH_requirements") or LYH_result["LYH_requirements"])
+    return LYH_result

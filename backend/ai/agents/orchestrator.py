@@ -12,6 +12,7 @@ import asyncio
 import logging
 
 from ai.llm import get_llm
+from ai.LYH_planning import LYH_requirements_for_prompt
 from ai.prompts.utils import clean_json, repair_json
 
 logger = logging.getLogger(__name__)
@@ -184,6 +185,7 @@ async def orchestrator_plan_node(state: dict) -> dict:
     )
 
     # 换一换：提示战略框架产生差异（具体避开地点由 route_agent/hotel_agent 强约束）
+    prompt += LYH_requirements_for_prompt(state.get("LYH_planning") or {})
     if state.get("avoid_items"):
         prompt += (
             "\n\n## 补充说明\n"
@@ -235,6 +237,8 @@ async def orchestrator_merge_node(state: dict) -> dict:
         crowd_type=state.get("crowd_type", "solo"),
         budget=state.get("budget", "mid"),
     )
+    prompt += LYH_requirements_for_prompt(state.get("LYH_planning") or {})
+    prompt += "\n活动若含 LYH_place_id，请与名称一起原样保留。保留明确必去点和用户指定的空闲时段。"
 
     try:
         response = await asyncio.wait_for(llm.ainvoke(prompt), timeout=120)
