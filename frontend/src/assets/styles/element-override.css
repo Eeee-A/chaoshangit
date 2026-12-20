@@ -199,6 +199,34 @@
   --el-skeleton-to-color: var(--bg-surface-alt);
 }
 
+/* ── Message（toast）：正文统一用深色 --ink，状态色只用于图标 ──
+   Element Plus 默认把类型色用作正文文字色（实测 success 3.20:1、warning 2.38:1，均低于 4.5:1），
+   这里覆盖 --el-message-text-color 与正文颜色；warning 等状态色不再作为文字色。 */
+.el-message,
+.el-message.el-message--primary,
+.el-message.el-message--success,
+.el-message.el-message--info,
+.el-message.el-message--warning,
+.el-message.el-message--error {
+  --el-message-text-color: var(--ink);
+}
+
+.el-message .el-message__content,
+.el-message.el-message--primary .el-message__content,
+.el-message.el-message--success .el-message__content,
+.el-message.el-message--info .el-message__content,
+.el-message.el-message--warning .el-message__content,
+.el-message.el-message--error .el-message__content {
+  color: var(--ink);
+}
+
+/* 图标仍用状态色（图形，非文字），不参与文本对比度 */
+.el-message .el-message-icon--primary { color: var(--brand-red); }
+.el-message .el-message-icon--success { color: var(--status-success); }
+.el-message .el-message-icon--info { color: var(--status-info); }
+.el-message .el-message-icon--warning { color: var(--status-warning); }
+.el-message .el-message-icon--error { color: var(--status-error); }
+
 /* ── Avatar ── */
 .el-avatar {
   font-family: var(--font-body);

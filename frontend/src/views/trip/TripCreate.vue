@@ -1,6 +1,8 @@
 <template>
   <div class="trip-full-page">
     <BackButton />
+    <!-- 常驻播报区：不能放进条件渲染分支（卡片到达 / 进度 / 重连不抢焦点） -->
+    <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ LYH_announcement }}</div>
     <!-- ===== 悬浮侧边栏 ===== -->
     <aside
       class="map-sidebar"
@@ -141,8 +143,7 @@
             <button class="back-btn" @click="resetForm">
               ← 返回编辑
             </button>
-            <span v-if="generating" class="result-header__status">🤖 AI 正在生成...</span>
-            <span v-else class="result-header__status">📋 生成结果</span>
+            <span class="result-header__status">{{ LYH_statusText }}</span>
           </div>
 
           <!-- 步骤指示器 -->
@@ -192,12 +193,12 @@
             ⚠️ AI 暂不可用，当前为离线演示方案，部分信息可能不准确
           </div>
 
-          <template v-if="planResult?.plans?.length">
-            <div v-if="planResult.plans.some(LYH_plan => !LYH_plan.error)" class="form-group">
+          <template v-if="LYH_hasSlotInfo">
+            <div class="form-group">
               <label>三套路线的共同要求</label>
               <el-input v-model="form.LYH_brief" type="textarea" :rows="2" maxlength="1200"
-                :disabled="isOperationLocked" placeholder="例如：保留广济桥，18:00 前回酒店" />
-              <el-button :disabled="isOperationLocked" @click="regeneratePlan">整组重做</el-button>
+                :disabled="LYH_groupControlsLocked" placeholder="例如：保留广济桥，18:00 前回酒店" />
+              <el-button :disabled="LYH_groupControlsLocked" @click="regeneratePlan">整组重做</el-button>
             </div>
             <TripCard
               :plans="planResult.plans"
@@ -208,6 +209,7 @@
               :regeneratingPlanId="regeneratingPlanId"
               :refiningActivity="activityRefining"
               :operationLocked="isOperationLocked"
+              :LYH_groupActive="LYH_groupActive"
               @save="savePlan"
               @refresh="regenerateSinglePlan"
               @refine="openRefinePanel"
@@ -588,7 +590,17 @@ import BackButton from '@/components/common/BackButton.vue'
 import MapSearch from '@/components/business/MapSearch.vue'
 import SearchLocationList from '@/components/business/SearchLocationList.vue'
 import { planToMapData, platformDataToMapData, extractPlanWaypoints, extractPlanMicroStops, extractPlanServicePoints, extractDailyActivityNodes, extractHotelsForMap, extractPlanDaySegments } from '@/utils/mapAdapter'
-import { useRouteDriving, PLAN_COLORS } from '@/composables/useRouteDriving'
+import { useRouteDriving, PLAN_COLORS, LYH_setRouteRound } from '@/composables/useRouteDriving'
+import {
+  LYH_SLOT_IDS,
+  LYH_isCompleteCard,
+  LYH_slotStateOf,
+  LYH_orderedPlans,
+  LYH_draftPlans,
+  LYH_slotActionsEnabled,
+  LYH_enrichmentEntry,
+  LYH_createRoundTracker,
+} from '@/utils/LYH_planRound'
 import { useIsMobile } from '@/composables/useMediaQuery'
 import { useTripStore } from '@/stores/trip'
 import { isInChaoshanRegion } from '@/utils/geo'
@@ -739,9 +751,41 @@ const hasBeenSaved = ref(false)
 const savedTripId = ref(null)        // 保存成功后记录 plan ID，供发送邮件使用
 const sendingEmail = ref(false)      // 邮件发送中 loading 状态
 const draftId = ref(tripStore.draftId || null)
+let LYH_savePending = false
+let LYH_draftRequest = Promise.resolve()
 const offlineFallback = ref(null)
 const activeResultPlanId = ref(tripStore.activeResultPlanId || null)
 const showAllRoutes = ref(true)  // 地图是否显示全部路线（"全部"按钮状态），默认显示全部
+
+// ── RP-003：轮次与固定槽位 ──
+const LYH_tracker = LYH_createRoundTracker()   // 轮次号 + 本轮计数 + 增量缓存
+const LYH_groupActive = ref(false)             // 整组进行中（含重连中）→ TripCard 的 LYH_groupActive
+const LYH_reconnect = ref(null)                // { attempt, max } | null
+const LYH_streamError = ref('')                // 流内 error 文案（不结束整组）
+const LYH_endReason = ref('')                  // 'done' | 'exhausted' | 'cancelled'
+const LYH_roundKnown = ref(false)              // 本会话是否跑过一轮（恢复的旧卡片沿用现状文案）
+const LYH_announcement = ref('')               // 常驻播报区文本
+const LYH_lastCompletePlanId = ref(null)       // 小地图保持的上一张完整卡片
+let LYH_roundPreviousCount = 0                 // 本轮开始时保留的上一版套数
+
+// 打点埋点：仅本地 console + 内存环形缓冲，不上报网络
+const LYH_traceLog = []
+function LYH_trace(LYH_event, LYH_detail) {
+  if (LYH_traceLog.length >= 200) LYH_traceLog.shift()
+  LYH_traceLog.push({ t: Date.now(), event: LYH_event, ...(LYH_detail || {}) })
+  console.debug('[RP-003]', LYH_event, LYH_detail || '')
+}
+
+function LYH_announce(LYH_text) {
+  if (LYH_text) LYH_announcement.value = LYH_text
+}
+
+/** 重连成功后收到新事件：状态行回到正常进度文案。 */
+function LYH_clearReconnect(LYH_round) {
+  if (LYH_reconnect.value && LYH_tracker.clearReconnect(LYH_round)) {
+    LYH_reconnect.value = null
+  }
+}
 
 // ── 用户搜索地点 → 地图标记管理 ──
 const locationMarkers = new Map() // id → AMap.Marker
@@ -1061,33 +1105,9 @@ watch(streamPlans, () => { tripStore.streamPlans = [...streamPlans.value] }, { d
 watch(streamNarration, (val) => { tripStore.streamNarration = val })
 watch(activeResultPlanId, (val) => { tripStore.activeResultPlanId = val })
 
-// ── 防御性路线恢复：streamPlans 变化时补绘遗漏路线 ──
-watch(
-  () => streamPlans.value.length,
-  () => {
-    const map = discoveryMapInst.value
-    if (!map) return
-    for (const plan of streamPlans.value) {
-      if (plan.plan_id && !plan.error && !discoveryDriving.planRoutes.value[plan.plan_id]) {
-        const waypoints = extractPlanWaypoints(plan)
-        if (waypoints.length >= 2) {
-          const microStops = extractPlanMicroStops(plan)
-          const servicePoints = extractPlanServicePoints(plan)
-          const mandatoryNodes = tripStore.searchedLocations
-            .filter(l => l.activated)
-            .map(l => ({ lng: l.lng, lat: l.lat, name: l.name }))
-          let allMandatoryNodes = mandatoryNodes
-          if (mandatoryNodes.length <= 1) {
-            allMandatoryNodes = [...mandatoryNodes, ...extractDailyActivityNodes(plan).slice(0, 5)]
-          }
-          const days = extractPlanDaySegments(plan)
-          const hasRouteGeo = !!(plan.route_geo?.waypoints?.length)
-          discoveryDriving.addPlanRoute(plan.plan_id, waypoints, form.origin, { microStops, servicePoints, mandatoryNodes: allMandatoryNodes, hotels: extractHotelsForMap(plan), days, useDriving: hasRouteGeo })
-        }
-      }
-    }
-  }
-)
+// 路线绘制统一由 LYH_drawPlanRoute 负责（每套方案每张地图一次）；
+// 地图就绪后的恢复由 onDiscoveryMapReady / onResultMapReady 负责，
+// 不再监听 streamPlans 长度重复调用 addPlanRoute（RP-003 D-01：与 nextTick 绘制并发导致图层重复）。
 
 // 路线驾驶实例（全屏地图 + 侧边栏小地图）
 const discoveryDriving = useRouteDriving(discoveryMapInst)
@@ -1096,16 +1116,45 @@ const resultDriving = useRouteDriving(resultMapInst)
 const planResult = computed(() => {
   if (offlineFallback.value) return offlineFallback.value
   if (streamPlans.value.length > 0 || generating.value) {
-    // Sort by plan_id (A→B→C) so tabs always display in consistent order
-    const sorted = [...streamPlans.value].sort((a, b) =>
-      (a.plan_id || '').localeCompare(b.plan_id || '')
-    )
-    return { plans: sorted }
+    // 固定 A/B/C 槽位顺序；非法 plan_id 不渲染
+    return { plans: LYH_orderedPlans(streamPlans.value) }
   }
   return null
 })
 
 const hasResult = computed(() => planResult.value !== null)
+
+/** 任一槽位有信息（有卡片，含失败占位） */
+const LYH_hasSlotInfo = computed(() => streamPlans.value.length > 0)
+
+/** 进度与成功数 = 本轮 complete 槽位数；重复事件不累加，previous 不计入 */
+const LYH_completeCount = computed(() =>
+  LYH_orderedPlans(streamPlans.value)
+    .filter(LYH_plan => LYH_slotStateOf(LYH_plan, LYH_groupActive.value) === 'complete')
+    .length
+)
+
+/** 整组状态行文案（保留「🤖」「📋」前缀） */
+const LYH_statusText = computed(() => {
+  if (LYH_groupActive.value) {
+    if (LYH_reconnect.value) {
+      return `🤖 连接中断，正在重连... (${LYH_reconnect.value.attempt}/${LYH_reconnect.value.max})`
+    }
+    const LYH_count = LYH_completeCount.value
+    if (LYH_count === 0) return '🤖 AI 正在生成...'
+    if (LYH_count >= 3) return '🤖 已就绪 3/3，正在收尾...'
+    return `🤖 已就绪 ${LYH_count}/3...`
+  }
+  if (!LYH_roundKnown.value) return '📋 生成结果'
+  const LYH_count = LYH_completeCount.value
+  if (LYH_count >= 3) return '📋 生成结果 · 3/3 套'
+  if (LYH_count >= 1) {
+    return LYH_endReason.value === 'exhausted'
+      ? `📋 生成结果 · 已完成 ${LYH_count}/3 套（连接中断）`
+      : `📋 生成结果 · 本轮完成 ${LYH_count}/3 套`
+  }
+  return '📋 生成结果 · 本轮未生成方案'
+})
 
 // ── 步骤指示器：根据 streamNarration 推断 AI 流水线阶段 ──
 const STEPS = [
@@ -1118,7 +1167,8 @@ const STEPS = [
 
 const currentStep = computed(() => {
   const text = streamNarration.value || ''
-  const hasPlans = streamPlans.value.length > 0
+  // 只统计本轮 complete 卡片（上一版不计入）
+  const hasPlans = LYH_completeCount.value > 0
   // 步骤 5：已有 trip_card 到达（方案已出）
   if (hasPlans) return 5
   // 步骤 4：含"美食"或"酒店"
@@ -1134,15 +1184,18 @@ const currentStep = computed(() => {
 // ── 结果地图 ──
 function onPlanTabChange(plan) {
   const planId = plan?.plan_id || null
-  showAllRoutes.value = !planId
+  const LYH_slotState = plan?.LYH_slot_state || (plan?.error ? 'failed' : null)
+  const LYH_isPlaceholder = LYH_slotState === 'failed' || LYH_slotState === 'missing'
   activeResultPlanId.value = planId
-  // 同步路线高亮到两张地图
-  if (planId) {
-    discoveryDriving.highlightPlan(planId)
-    resultDriving.highlightPlan(planId)
-  } else {
+  // 占位槽位（失败 / 未生成）：两张地图回到「全部」高亮，小地图保持上一张完整卡片
+  if (!planId || LYH_isPlaceholder) {
+    showAllRoutes.value = true
     discoveryDriving.resetHighlight()
     resultDriving.resetHighlight()
+  } else {
+    showAllRoutes.value = false
+    discoveryDriving.highlightPlan(planId)
+    resultDriving.highlightPlan(planId)
   }
 }
 
@@ -1207,12 +1260,19 @@ function onResultMapReady(map) {
 }
 
 const currentResultPlan = computed(() => {
-  const plans = planResult.value?.plans
-  if (!plans?.length) return null
-  if (activeResultPlanId.value) {
-    return plans.find(p => p.plan_id === activeResultPlanId.value) || plans[0]
-  }
-  return plans[0]
+  const LYH_plans = planResult.value?.plans
+  if (!LYH_plans?.length) return null
+  // 选中的是真实卡片 → 小地图跟随选中项（卡片原位更新不改变选中项）
+  const LYH_active = activeResultPlanId.value
+    ? LYH_plans.find(LYH_plan => LYH_plan.plan_id === activeResultPlanId.value)
+    : null
+  if (LYH_active && !LYH_active.error) return LYH_active
+  // 选中的是占位槽位或尚未选中 → 保持上一张完整卡片
+  const LYH_last = LYH_lastCompletePlanId.value
+    ? LYH_plans.find(LYH_plan => LYH_plan.plan_id === LYH_lastCompletePlanId.value && !LYH_plan.error)
+    : null
+  if (LYH_last) return LYH_last
+  return LYH_plans.find(LYH_plan => !LYH_plan.error) || null
 })
 
 const mapResultData = computed(() => {
@@ -1220,16 +1280,16 @@ const mapResultData = computed(() => {
   return planToMapData(currentResultPlan.value)
 })
 
-// 路线方案图例数据
-const routeLegend = computed(() => {
-  return streamPlans.value
-    .filter(p => p.plan_id && !p.error)
-    .map(p => ({
-      planId: p.plan_id,
-      color: PLAN_COLORS[p.plan_id] || '#3366FF',
-      label: `方案${p.plan_id}`,
+// 路线方案图例数据：顺序固定为 A/B/C，与 Tab 一致
+const routeLegend = computed(() =>
+  LYH_SLOT_IDS
+    .filter(LYH_planId => streamPlans.value.some(LYH_plan => LYH_plan?.plan_id === LYH_planId && !LYH_plan.error))
+    .map(LYH_planId => ({
+      planId: LYH_planId,
+      color: PLAN_COLORS[LYH_planId] || '#3366FF',
+      label: `方案${LYH_planId}`,
     }))
-})
+)
 
 // ── 选项数据 ──
 const crowdNumberOptions = [
@@ -1317,6 +1377,14 @@ onMounted(async () => {
 
 // ── 清除方案和地图路线 ──
 function clearPlansAndRoutes() {
+  // 中断生成流并让旧轮次回调全部失效
+  abortSSE()
+  LYH_setRouteRound(LYH_tracker.cancel())
+  LYH_groupActive.value = false
+  LYH_reconnect.value = null
+  LYH_streamError.value = ''
+  LYH_announcement.value = ''
+  LYH_lastCompletePlanId.value = null
   streamPlans.value = []
   streamNarration.value = ''
   activeResultPlanId.value = null
@@ -1335,7 +1403,12 @@ function clearPlansAndRoutes() {
 
 // ── 离开确认 ──
 onBeforeRouteLeave((to, from, next) => {
-  // 任意SSE操作进行中 → 强制阻止
+  // 整组生成或任意单套/微调 SSE 进行中 → 强制阻止
+  if (LYH_groupActive.value || generating.value) {
+    ElMessage.warning('AI 正在生成方案中，请等待完成后再离开')
+    next(false)
+    return
+  }
   if (activeOperation.value) {
     const op = activeOperation.value
     const msgs = {
@@ -1392,6 +1465,9 @@ onBeforeRouteLeave((to, from, next) => {
 // ── 清理 ──
 onBeforeUnmount(() => {
   // SSE abort is handled by useSSE
+  // 中断生成流并让旧轮次回调全部失效
+  abortSSE()
+  LYH_setRouteRound(LYH_tracker.cancel())
   // 中断进行中的单套换一换
   regenAbort?.abort()
   // 中断进行中的微调请求，避免迟到回调
@@ -1411,30 +1487,86 @@ onBeforeUnmount(() => {
 })
 
 // ── 自动保存草稿 ──
-async function autoSaveDraft() {
-  if (draftId.value) return  // 已存过
-  const validPlans = streamPlans.value.filter(p => !p.error)
-  if (validPlans.length === 0) return
-  try {
-    const res = await tripApi.saveDraft({
-      title: form.title,
-      days: form.days,
-      crowd_type: form.crowd_type,
-      preferences: form.preferences,
-      plan_content: { plans: validPlans, origin: form.origin },
-    })
-    draftId.value = res.id
-    tripStore.draftId = res.id
-  } catch { /* 静默失败 */ }
+function autoSaveDraft() {
+  const LYH_round = LYH_tracker.seq
+  // 将创建和后续更新串行，执行时读取当前卡片，避免较早的快照最后写入。
+  LYH_draftRequest = LYH_draftRequest.then(async () => {
+    if (!LYH_tracker.isCurrent(LYH_round) || LYH_groupActive.value || hasBeenSaved.value || LYH_savePending) return
+    const LYH_plans = LYH_draftPlans(streamPlans.value)
+    if (!LYH_plans.length) return
+    const LYH_content = { plans: LYH_plans, origin: form.origin }
+    try {
+      if (draftId.value) {
+        await tripApi.updatePlan(draftId.value, { plan_content: LYH_content })
+        return
+      }
+      const LYH_draft = await tripApi.saveDraft({
+        title: form.title,
+        days: form.days,
+        crowd_type: form.crowd_type,
+        preferences: form.preferences,
+        plan_content: LYH_content,
+      })
+      if (!LYH_tracker.isCurrent(LYH_round)) return
+      draftId.value = LYH_draft.id
+      tripStore.draftId = LYH_draft.id
+    } catch (LYH_error) {
+      console.warn('[TripCreate] 草稿同步失败', LYH_error)
+    }
+  })
 }
 
 // ── 生成逻辑（SSE 流式）──
 
-/** trip_card 事件统一处理：按 plan_id upsert 到 streamPlans + 双地图增量画路线。
- *  replace=true 时整项替换（换一换/调整确认场景，防止旧 route_geo/enrichment 残留）。 */
+/** 地图绘制选项（微节点 / 服务点 / 必经节点 / 住宿 / 按天分段）。 */
+function LYH_routeOptions(LYH_plan, LYH_hasRouteGeo, LYH_round) {
+  const LYH_mandatoryNodes = tripStore.searchedLocations
+    .filter(LYH_location => LYH_location.activated)
+    .map(LYH_location => ({ lng: LYH_location.lng, lat: LYH_location.lat, name: LYH_location.name }))
+
+  let LYH_allMandatoryNodes = LYH_mandatoryNodes
+  if (LYH_mandatoryNodes.length <= 1) {
+    LYH_allMandatoryNodes = [...LYH_mandatoryNodes, ...extractDailyActivityNodes(LYH_plan).slice(0, 5)]
+  }
+
+  return {
+    microStops: extractPlanMicroStops(LYH_plan),
+    servicePoints: extractPlanServicePoints(LYH_plan),
+    mandatoryNodes: LYH_allMandatoryNodes,
+    hotels: extractHotelsForMap(LYH_plan),
+    days: extractPlanDaySegments(LYH_plan),
+    useDriving: LYH_hasRouteGeo,
+    LYH_round,
+  }
+}
+
+/**
+ * 卡片渲染后再启动该套地图绘制（nextTick）；绘制入口与回调都带轮次号，
+ * 旧轮次既不绘制也不清除新图层；地图异常不得影响卡片渲染。
+ */
+function LYH_drawPlanRoute(LYH_plan, LYH_round) {
+  const LYH_planId = LYH_plan?.plan_id
+  if (!LYH_planId) return
+  const LYH_waypoints = extractPlanWaypoints(LYH_plan)
+  const LYH_hasRouteGeo = !!(LYH_plan.route_geo?.waypoints?.length)
+  nextTick(() => {
+    if (LYH_round !== LYH_tracker.seq) return
+    try {
+      if (LYH_waypoints.length >= 2) {
+        const LYH_opts = LYH_routeOptions(LYH_plan, LYH_hasRouteGeo, LYH_round)
+        discoveryDriving.addPlanRoute(LYH_planId, LYH_waypoints, form.origin, LYH_opts)
+        resultDriving.addPlanRoute(LYH_planId, LYH_waypoints, form.origin, LYH_opts)
+      }
+    } catch (LYH_error) {
+      console.warn(`[TripCreate] 方案${LYH_planId} 路线绘制失败:`, LYH_error)
+    }
+  })
+}
+
+/** 换一换 / 调整确认等单套场景：按 plan_id upsert 到 streamPlans + 双地图增量画路线。
+ *  replace=true 时整项替换（防止旧 route_geo/enrichment 残留）。 */
 function handleTripCardEvent(plan, { replace = false } = {}) {
   const planId = plan?.plan_id
-  // Progressive display: if plan already exists, update with enrichment
   const idx = planId ? streamPlans.value.findIndex(p => p.plan_id === planId) : -1
   if (idx !== -1) {
     const updated = [...streamPlans.value]
@@ -1443,34 +1575,93 @@ function handleTripCardEvent(plan, { replace = false } = {}) {
   } else {
     streamPlans.value = [...streamPlans.value, plan]
   }
-  // 当计划含 route_geo 时，增量添加路线到两张地图（addPlanRoute 内部先清同 planId 旧图层）
+  const LYH_round = LYH_tracker.seq
   const waypoints = extractPlanWaypoints(plan)
-  console.log(`[TripCreate] plan=${planId} has_route_geo=${!!plan?.route_geo} waypoints=${waypoints.length} sample=`, waypoints.slice(0, 3))
   if (waypoints.length >= 2 && planId) {
-    console.log(`[TripCreate] → addPlanRoute plan=${planId} discRef=${!!discoveryMapRef.value} resRef=${!!resultMapRef.value} resMap=${!!resultMapRef.value?.map}`)
-    const microStops = extractPlanMicroStops(plan)
-    const servicePoints = extractPlanServicePoints(plan)
-
-    // 🆕 Phase 8: 收集激活的必经节点 + 回退补充
-    const mandatoryNodes = tripStore.searchedLocations
-      .filter(l => l.activated)
-      .map(l => ({ lng: l.lng, lat: l.lat, name: l.name }))
-
-    let allMandatoryNodes = mandatoryNodes
-    if (mandatoryNodes.length <= 1) {
-      const fallbackNodes = extractDailyActivityNodes(plan)
-      allMandatoryNodes = [...mandatoryNodes, ...fallbackNodes.slice(0, 5)]
-    }
-
-    const days = extractPlanDaySegments(plan)
-    const hasRouteGeo = !!(plan.route_geo?.waypoints?.length)
-    const opts = { microStops, servicePoints, mandatoryNodes: allMandatoryNodes, hotels: extractHotelsForMap(plan), days, useDriving: hasRouteGeo }
-    discoveryDriving.addPlanRoute(planId, waypoints, form.origin, opts)
-    resultDriving.addPlanRoute(planId, waypoints, form.origin, opts)
+    LYH_drawPlanRoute(plan, LYH_round)
   } else if (planId && replace) {
-    discoveryDriving.removePlanRoute(planId)
-    resultDriving.removePlanRoute(planId)
+    nextTick(() => {
+      if (LYH_round !== LYH_tracker.seq) return
+      try {
+        discoveryDriving.removePlanRoute(planId)
+        resultDriving.removePlanRoute(planId)
+      } catch (LYH_error) {
+        console.warn(`[TripCreate] 方案${planId} 路线清理失败:`, LYH_error)
+      }
+    })
   }
+}
+
+function LYH_commitPlanChange(LYH_plan) {
+  LYH_tracker.LYH_acceptLocalPlan(LYH_plan.plan_id, LYH_tracker.seq)
+  handleTripCardEvent(LYH_plan, { replace: true })
+  tripStore.saveToStorage()
+  if (!LYH_groupActive.value) autoSaveDraft()
+}
+
+/** 本轮完整卡处理结果落地：写卡片、播报、首卡接管、按需绘制路线。 */
+function LYH_applyCardResult(LYH_result, LYH_round) {
+  if (!LYH_result || LYH_result.action === 'drop' || LYH_result.action === 'duplicate') {
+    LYH_trace('card-drop', {
+      round: LYH_round,
+      action: LYH_result?.action,
+      reason: LYH_result?.reason,
+      planId: LYH_result?.planId,
+    })
+    return
+  }
+  if (LYH_result.plans !== streamPlans.value) streamPlans.value = LYH_result.plans
+  LYH_lastCompletePlanId.value = LYH_result.planId
+  if (LYH_result.announce) LYH_announce(LYH_result.announce)
+  if (LYH_result.selectPlanId) activeResultPlanId.value = LYH_result.selectPlanId
+  if (LYH_result.drawRoute) LYH_drawPlanRoute(LYH_result.card, LYH_round)
+  if (LYH_result.completedCount > 0) savingEnabled.value = true
+  LYH_trace('card', {
+    round: LYH_round,
+    action: LYH_result.action,
+    planId: LYH_result.planId,
+    completed: LYH_result.completedCount,
+    drawRoute: LYH_result.drawRoute,
+  })
+}
+
+/** 整组结束统一处理：定稿计数、结束整组状态、恢复保存、存草稿、空状态降级。 */
+function LYH_finishRound(LYH_round, LYH_reason) {
+  const LYH_result = LYH_tracker.finish(LYH_round, LYH_reason)
+  if (!LYH_result) return   // 旧轮次或已结束
+  LYH_groupActive.value = false
+  LYH_reconnect.value = null
+  LYH_endReason.value = LYH_result.reason
+  generating.value = false
+  const LYH_count = LYH_result.completedCount
+  savingEnabled.value = LYH_count > 0
+  LYH_trace('round-end', {
+    round: LYH_round,
+    reason: LYH_result.reason,
+    completed: LYH_count,
+    streamError: LYH_streamError.value || null,
+  })
+
+  if (LYH_result.reason === 'done') {
+    if (LYH_count === 3) {
+      ElMessage.success('行程规划完成，共生成 3 套方案')
+    } else if (LYH_count) {
+      ElMessage.warning(`本轮完成 ${LYH_count}/3 套方案`)
+    } else {
+      ElMessage.warning(LYH_roundPreviousCount ? '本轮未生成新方案，已保留上一版' : '未能生成方案，请重试')
+    }
+  } else if (LYH_count >= 1) {
+    ElMessage.warning(`连接中断，已保留 ${LYH_count}/3 套方案，可点击“整组重做”重试`)
+  } else {
+    ElMessage.warning(LYH_roundPreviousCount ? '本轮未生成新方案，已保留上一版' : '未能生成方案，请重试')
+  }
+
+  // 空状态：整组结束、0 套且无任何槽位信息 → 离线演示方案（现状规则）
+  if (LYH_count === 0 && !LYH_hasSlotInfo.value) {
+    offlineFallback.value = mockPlan()
+    ElMessage.info('已生成演示行程（离线模式）')
+  }
+  if (LYH_count > 0) autoSaveDraft()
 }
 
 function LYH_placeIds(LYH_plans) {
@@ -1483,6 +1674,14 @@ function LYH_placeIds(LYH_plans) {
 function LYH_planLocks(LYH_plans) {
   return Object.fromEntries(LYH_plans.filter(LYH_plan => LYH_plan.LYH_locked_activities?.length)
     .map(LYH_plan => [LYH_plan.plan_id, LYH_plan.LYH_locked_activities]))
+}
+
+/** 主行程内容键：忽略 enrichment（迟到周边增量），用于微调确认时判断主行程是否被替换 */
+function LYH_planMainKey(LYH_plan) {
+  if (!LYH_plan) return ''
+  const { enrichment: LYH_ignoredEnrichment, ...LYH_main } = LYH_plan
+  void LYH_ignoredEnrichment
+  return JSON.stringify(LYH_main)
 }
 
 function LYH_formRequest() {
@@ -1501,27 +1700,74 @@ async function generatePlan(LYH_redo = false) {
   if (!form.title) { ElMessage.warning('请输入行程标题'); return }
   if (!form.preferences.length) { ElMessage.warning('请至少选一项偏好'); return }
 
-  // ── 全局操作锁 ──
-  if (!acquireLock('generate')) return
+  // ── 整组生成守卫：整组不可重入，且与单套换一换/微调串行 ──
+  if (LYH_groupActive.value || generating.value) {
+    ElMessage.warning('AI 正在生成方案中，请稍候')
+    return
+  }
+  if (activeOperation.value) {
+    const LYH_operation = activeOperation.value
+    const LYH_messages = {
+      regenerate: `方案${LYH_operation.planId}正在重新生成中，请稍候`,
+      refine: `方案${LYH_operation.planId}正在调整中，请先完成或关闭`,
+    }
+    ElMessage.warning(LYH_messages[LYH_operation.type] || '操作正在进行中')
+    return
+  }
 
   // 中断上一个 SSE 流（如果还在跑，防止并发）
   abortSSE()
   const LYH_replacing = LYH_redo === true
-  const LYH_previous = LYH_replacing ? streamPlans.value.filter(LYH_plan => !LYH_plan.error) : []
-  const LYH_completed = new Set()
+  // 整组重做：旧卡原位保留并标为上一版；失败占位不保留
+  const LYH_previous = LYH_replacing ? LYH_draftPlans(streamPlans.value) : []
+
+  // ── 新一轮：轮次号加一，旧轮次的回调与地图绘制全部失效 ──
+  const LYH_round = LYH_tracker.begin()
+  LYH_setRouteRound(LYH_round)
+  LYH_roundKnown.value = true
+  LYH_groupActive.value = true
+  LYH_reconnect.value = null
+  LYH_streamError.value = ''
+  LYH_endReason.value = ''
+  LYH_roundPreviousCount = LYH_previous.length
   generating.value = true
   savingEnabled.value = false
-  streamPlans.value = LYH_previous.map(LYH_plan => ({ ...LYH_plan, LYH_previous_version: true }))
+  streamPlans.value = LYH_previous.map(LYH_plan => {
+    const { LYH_error_message: LYH_ignoredErrorMessage, ...LYH_rest } = LYH_plan
+    void LYH_ignoredErrorMessage
+    return { ...LYH_rest, LYH_previous_version: true }
+  })
   streamNarration.value = ''
   offlineFallback.value = null
-  activeResultPlanId.value = null
-  showAllRoutes.value = true
   draftId.value = null
   tripStore.draftId = null
   tripStore.leaveWarningShown = false  // 新方案 → 重新启用离开警告
   if (!LYH_replacing) {
+    activeResultPlanId.value = null
+    showAllRoutes.value = true
+    LYH_lastCompletePlanId.value = null
     discoveryDriving.clearAll()
     resultDriving.clearAll()
+  }
+  LYH_trace('round-begin', { round: LYH_round, redo: LYH_replacing, previous: LYH_previous.map(LYH_plan => LYH_plan.plan_id) })
+
+  // 四个 route_* 增量：只合并到对应 plan_id 的 enrichment，不碰主行程，不触发地图绘制。
+  // 回调绑定本轮轮次号：旧轮次到达的增量一律丢弃。
+  const LYH_onEnrichment = (LYH_data) => {
+    if (!LYH_tracker.isCurrent(LYH_round)) return
+    LYH_clearReconnect(LYH_round)
+    const LYH_result = LYH_tracker.applyEnrichment(streamPlans.value, LYH_data, LYH_round)
+    if (!LYH_result || LYH_result.action === 'drop') {
+      LYH_trace('enrich-drop', { round: LYH_round, reason: LYH_result?.reason, planId: LYH_result?.planId })
+      return
+    }
+    if (LYH_result.action === 'apply') streamPlans.value = LYH_result.plans
+    LYH_trace('enrich', {
+      round: LYH_round,
+      action: LYH_result.action,
+      planId: LYH_result.planId,
+      key: LYH_result.key,
+    })
   }
 
   try {
@@ -1539,6 +1785,8 @@ async function generatePlan(LYH_redo = false) {
         .map(l => ({ name: l.name, lng: l.lng, lat: l.lat, reason: l.reason || null })),
     }, {
       onThinking(label) {
+        if (!LYH_tracker.isCurrent(LYH_round)) return
+        LYH_clearReconnect(LYH_round)
         // 流式追加而非覆盖，让用户看到渐进进度
         if (streamNarration.value) {
           streamNarration.value += '\n' + label
@@ -1547,55 +1795,67 @@ async function generatePlan(LYH_redo = false) {
         }
       },
       onToken(content) {
+        if (!LYH_tracker.isCurrent(LYH_round)) return
+        LYH_clearReconnect(LYH_round)
         streamNarration.value += content
       },
+      onReconnecting(LYH_attempt, LYH_max) {
+        if (!LYH_tracker.isCurrent(LYH_round)) return
+        LYH_reconnect.value = LYH_tracker.setReconnect(LYH_round, LYH_attempt, LYH_max)
+        LYH_announce(`连接中断，正在重连（第 ${LYH_attempt} 次，共 ${LYH_max} 次）`)
+        LYH_trace('reconnect', { round: LYH_round, attempt: LYH_attempt, max: LYH_max })
+      },
       onTripCard(plan) {
-        if (!plan?.LYH_complete) return
-        LYH_completed.add(plan.plan_id)
-        handleTripCardEvent(plan, { replace: true })
+        if (!LYH_tracker.isCurrent(LYH_round)) return
+        LYH_clearReconnect(LYH_round)
+        // 只有带 LYH_complete 且含 days 的卡片写入主行程（tracker 内再校验一次）
+        const LYH_result = LYH_tracker.applyTripCard(streamPlans.value, plan, LYH_round, {
+          activePlanId: activeResultPlanId.value,
+        })
+        LYH_applyCardResult(LYH_result, LYH_round)
       },
+      onRouteWeather: LYH_onEnrichment,
+      onRouteFoods: LYH_onEnrichment,
+      onRouteHeritages: LYH_onEnrichment,
+      onRouteHotels: LYH_onEnrichment,
       onPlanFailed(data) {
-        console.warn(`[TripCreate] 方案 ${data.theme_id} 生成失败:`, data.error)
-        ElMessage.warning(`方案${data.theme_id}生成失败: ${data.error || '未知错误'}`)
-        if (streamPlans.value.some(LYH_plan => LYH_plan.plan_id === data.theme_id)) return
-        streamPlans.value = [...streamPlans.value, {
-          plan_id: data.theme_id,
-          theme: data.theme,
-          error: true,
-        }]
-      },
-      onDone() {
-        generating.value = false
-        savingEnabled.value = true
-        if (LYH_completed.size === 3) {
-          ElMessage.success('行程规划完成，共生成 3 套方案')
-        } else if (LYH_completed.size) {
-          ElMessage.warning(`本轮完成 ${LYH_completed.size}/3 套方案`)
-        } else {
-          ElMessage.warning(LYH_previous.length ? '本轮未生成新方案，已保留上一版' : '未能生成方案，请重试')
+        if (!LYH_tracker.isCurrent(LYH_round)) return
+        LYH_clearReconnect(LYH_round)
+        const LYH_result = LYH_tracker.applyPlanFailed(streamPlans.value, data, LYH_round)
+        if (!LYH_result || LYH_result.action === 'drop' || LYH_result.action === 'ignore') {
+          LYH_trace('plan-failed-drop', { round: LYH_round, action: LYH_result?.action, reason: LYH_result?.reason })
+          return
         }
-        releaseLock()
-        if (LYH_completed.size) autoSaveDraft()
+        streamPlans.value = LYH_result.plans
+        if (LYH_result.announce) LYH_announce(LYH_result.announce)
+        if (LYH_result.action === 'failed') {
+          console.warn(`[TripCreate] 方案 ${LYH_result.planId} 生成失败:`, LYH_result.reason)
+          ElMessage.warning(`方案${LYH_result.planId}生成失败: ${LYH_result.reason}`)
+        }
+        LYH_trace('plan-failed', { round: LYH_round, action: LYH_result.action, planId: LYH_result.planId })
       },
       onError(msg) {
+        // 流内 error：只记录文案，不结束整组、不解锁、不降级
+        if (!LYH_tracker.isCurrent(LYH_round)) return
         console.error('[TripCreate] SSE error:', msg)
-        // 如果已有部分方案，不降级
-        if (streamPlans.value.length === 0) {
-          offlineFallback.value = mockPlan()
-          ElMessage.info('已生成演示行程（离线模式）')
-        }
-        generating.value = false
-        releaseLock()
+        LYH_tracker.setStreamError(LYH_round, msg)
+        LYH_streamError.value = msg || ''
+        LYH_trace('stream-error', { round: LYH_round, msg })
+      },
+      onDone() {
+        LYH_finishRound(LYH_round, 'done')
+      },
+      onExhausted(LYH_message) {
+        LYH_trace('retry-exhausted', { round: LYH_round, msg: LYH_message })
+        LYH_finishRound(LYH_round, 'exhausted')
       },
     })
   } catch (e) {
     console.error('[TripCreate] generatePlan exception:', e)
-    if (streamPlans.value.length === 0) {
-      offlineFallback.value = mockPlan()
-      ElMessage.info('已生成演示行程（离线模式）')
-    }
-    generating.value = false
-    releaseLock()
+    LYH_finishRound(LYH_round, 'exhausted')
+  } finally {
+    // 流已结束但整组尚未收尾（异常 / 重连耗尽 / 取消）→ 统一收尾；已收尾或旧轮次时为空操作
+    LYH_finishRound(LYH_round, 'exhausted')
   }
 }
 
@@ -1605,7 +1865,6 @@ function regeneratePlan() {
 
 // ── 单套换一换（只重新生成被点击的方案，B/C 不动）──
 const regeneratingPlanId = ref(null)
-let regenSnapshot = null
 let regenAbort = null
 
 /** 提取上一版方案的关键地点（景点/餐厅/酒店名），供 AI 避开。 */
@@ -1626,26 +1885,28 @@ function extractAvoidItems(plan) {
 
 async function regenerateSinglePlan(plan) {
   if (!plan?.plan_id) return
-  // ── 全局操作锁 ──
+  // 只对完整且定稿的卡片开放（failed / missing / pending / 进行中的上一版不可点）
+  if (!LYH_isCompleteCard(plan) || !LYH_slotActionsEnabled(plan, LYH_groupActive.value)) {
+    ElMessage.warning(`方案${plan.plan_id}尚未定稿，暂不可换一换`)
+    return
+  }
+  // ── 单套操作串行锁：整组其余槽位生成中也可对已定稿卡片换一换，但与其他换一换/微调互斥 ──
   if (!acquireLock('regenerate', plan.plan_id)) return
 
   const planId = plan.plan_id
-  regenSnapshot = JSON.parse(JSON.stringify(plan))
+  const LYH_round = LYH_tracker.seq
+  const LYH_controller = new AbortController()
+  regenAbort = LYH_controller
   regeneratingPlanId.value = planId
-  regenAbort = new AbortController()
-  let receivedFresh = false
+  let LYH_pendingPlan = null
+  let LYH_failure = null
+  const LYH_enrichment = {}
+  const LYH_isCurrent = () => regenAbort === LYH_controller && LYH_tracker.isCurrent(LYH_round)
 
-  // 失败恢复：若已收到中间态新卡，用快照还原卡片并重画旧路线（addPlanRoute 自替换）
-  const restore = (err) => {
-    if (!regeneratingPlanId.value) return
-    if (receivedFresh && regenSnapshot) {
-      handleTripCardEvent(regenSnapshot, { replace: true })
-    }
-    ElMessage.error(`方案${planId}重新生成失败，已保留原方案${err ? `：${err}` : ''}`)
-    regeneratingPlanId.value = null
-    regenSnapshot = null
-    releaseLock()
-    tripStore.saveToStorage()
+  const LYH_collectEnrichment = (LYH_data) => {
+    if (LYH_data?.plan_id !== planId) return
+    const LYH_entry = LYH_enrichmentEntry(LYH_data)
+    if (LYH_entry) LYH_enrichment[LYH_entry.key] = LYH_entry.payload
   }
 
   const base = import.meta.env.VITE_API_BASE || '/api/v1'
@@ -1669,35 +1930,38 @@ async function regenerateSinglePlan(plan) {
       plan_id: planId,
       avoid_items: extractAvoidItems(plan),
     }, {
-      onTripCard(p) {
-        if (!p?.LYH_complete || regeneratingPlanId.value !== planId) return
-        // 第一张新卡整项替换（防旧 route_geo/enrichment 残留），后续增量合并
-        handleTripCardEvent(p, { replace: !receivedFresh })
-        receivedFresh = true
-      },
-      onPlanFailed(data) {
-        restore(data?.error)
-      },
-      onError(msg) {
-        restore(msg)
-      },
-      onDone() {
-        if (!regeneratingPlanId.value) return  // 已被 restore 处理
-        if (receivedFresh) {
-          ElMessage.success(`方案${planId}已重新生成`)
-        } else {
-          restore()
-          return
+      onTripCard(LYH_plan) {
+        if (LYH_plan?.plan_id === planId && LYH_isCompleteCard(LYH_plan)) {
+          LYH_pendingPlan = { ...LYH_pendingPlan, ...LYH_plan }
         }
-        regeneratingPlanId.value = null
-        regenSnapshot = null
-        releaseLock()
-        tripStore.saveToStorage()
       },
-    }, { signal: regenAbort.signal })
-  } catch (e) {
-    if (e?.name !== 'AbortError') {
-      restore(e?.message)
+      onRouteWeather: LYH_collectEnrichment,
+      onRouteFoods: LYH_collectEnrichment,
+      onRouteHeritages: LYH_collectEnrichment,
+      onRouteHotels: LYH_collectEnrichment,
+      onPlanFailed(LYH_data) {
+        LYH_failure = LYH_data?.error || '未返回可用方案'
+      },
+      onError(LYH_message) {
+        LYH_failure = LYH_message || '未返回可用方案'
+      },
+    }, { signal: LYH_controller.signal })
+    if (!LYH_isCurrent()) return
+    if (LYH_failure || !LYH_pendingPlan) throw new Error(LYH_failure || '未返回可用方案')
+    if (Object.keys(LYH_enrichment).length) {
+      LYH_pendingPlan.enrichment = { ...LYH_pendingPlan.enrichment, ...LYH_enrichment }
+    }
+    LYH_commitPlanChange(LYH_pendingPlan)
+    ElMessage.success(`方案${planId}已重新生成`)
+  } catch (LYH_error) {
+    if (LYH_isCurrent() && LYH_error?.name !== 'AbortError') {
+      ElMessage.error(`方案${planId}重新生成失败，已保留原方案：${LYH_error.message}`)
+    }
+  } finally {
+    if (LYH_isCurrent()) {
+      regenAbort = null
+      regeneratingPlanId.value = null
+      releaseLock()
     }
   }
 }
@@ -1713,6 +1977,18 @@ async function resetForm() {
   } catch {
     return  // 用户取消
   }
+
+  // 确定放弃：中断生成流 + 轮次号加一 + 结束整组（取消的轮次不存草稿、不播报）
+  abortSSE()
+  const LYH_round = LYH_tracker.cancel()
+  LYH_setRouteRound(LYH_round)
+  LYH_groupActive.value = false
+  LYH_reconnect.value = null
+  LYH_streamError.value = ''
+  LYH_announcement.value = ''
+  LYH_lastCompletePlanId.value = null
+  generating.value = false
+  LYH_trace('round-cancel', { round: LYH_round })
 
   // 第二次确认（仅当有草稿时）：是否同步删除个人中心草稿
   if (draftId.value) {
@@ -1752,9 +2028,11 @@ async function resetForm() {
   savedTripId.value = null
   regenAbort?.abort()
   regeneratingPlanId.value = null
-  regenSnapshot = null
+  regenAbort = null
   LYH_abortRefineRequest('idle', '', true)
   LYH_refineProgress.value = ''
+  // 释放操作锁：确认放弃后即可立即重新生成
+  releaseLock()
   discoveryDriving.clearAll()
   resultDriving.clearAll()
 }
@@ -1770,7 +2048,7 @@ const refiningPlanId = ref(null)   // 追踪正在调整的方案plan_id，用�
 // 独立于 refining：追踪正在调整的特定活动（发送→ 时设，确认替换/撤销/关闭时清）
 const activityRefining = ref(null) // { day: number, activityName: string } | null
 
-// ── 全局操作锁：任意时刻只允许一个SSE操作（生成/换一换/调整互斥）──
+// ── 单套操作锁：换一换/微调串行互斥；整组生成由 LYH_groupActive/generating 单独约束 ──
 const activeOperation = ref(null)  // { type: 'generate'|'regenerate'|'refine', planId: string|null }
 function acquireLock(type, planId = null, LYH_owner = null) {
   if (activeOperation.value) {
@@ -1791,6 +2069,11 @@ function releaseLock(LYH_owner = null) {
   activeOperation.value = null
 }
 const isOperationLocked = computed(() => !!activeOperation.value)
+
+/** 整组级控件（共同要求输入 / 整组重做）锁：整组生成中或任一单套操作进行中均不可用 */
+const LYH_groupControlsLocked = computed(() =>
+  LYH_groupActive.value || generating.value || isOperationLocked.value
+)
 
 // 调整范围（整个方案 / 某天 / 某活动）
 const refineScope = ref({ type: 'plan', day: null, activityName: null })
@@ -2024,6 +2307,11 @@ const quickRefineOptions = [
 ]
 
 function openRefinePanel(plan) {
+  // 只对完整且定稿的卡片开放（failed / missing / pending / 进行中的上一版不可调整）
+  if (!LYH_isCompleteCard(plan) || !LYH_slotActionsEnabled(plan, LYH_groupActive.value)) {
+    ElMessage.warning(`方案${plan?.plan_id || ''}尚未定稿，暂不可调整`)
+    return
+  }
   // ── 并发守卫 ──
   if (activeOperation.value) {
     const op = activeOperation.value
@@ -2242,7 +2530,9 @@ function confirmRefine() {
     ElMessage.warning('当前没有可确认的调整结果')
     return
   }
-  if (streamPlans.value.find(LYH_plan => LYH_plan.plan_id === refiningPlanId.value) !== previousPlan.value) {
+  const LYH_currentPlan = streamPlans.value.find(LYH_plan => LYH_plan.plan_id === refiningPlanId.value)
+  // 只忽略迟到周边增量（enrichment）；主行程被替换/更新则必须重新打开微调
+  if (!LYH_currentPlan || LYH_planMainKey(LYH_currentPlan) !== LYH_planMainKey(previousPlan.value)) {
     ElMessage.warning('当前方案已更新，请重新打开微调')
     closeRefinePanel()
     return
@@ -2252,8 +2542,8 @@ function confirmRefine() {
     LYH_refineLockOwner = null
   }
   // 统一走 trip_card 处理：整项替换 streamPlans + 重画该方案地图路线
-  const updatedPlan = { ...refineStreamPlan.value, plan_id: refiningPlanId.value }
-  handleTripCardEvent(updatedPlan, { replace: true })
+  const LYH_updatedPlan = { ...refineStreamPlan.value, plan_id: refiningPlanId.value }
+  LYH_commitPlanChange(LYH_updatedPlan)
   previousPlan.value = null
   LYH_clearRefinePending()
   refineInput.value = ''
@@ -2261,7 +2551,6 @@ function confirmRefine() {
   refiningPlanId.value = null
   LYH_refineProgress.value = ''
   LYH_setRefineStatus('idle', '')
-  tripStore.saveToStorage()
   ElMessage.success('方案已更新')
 }
 
@@ -2290,12 +2579,18 @@ function undoRefine() {
 }
 
 async function savePlan(selectedPlan) {
-  const plan = selectedPlan || (planResult.value?.plans?.[0])
+  // 未指定方案时取第一张可保存的完整卡片（不保存失败占位）
+  const plan = selectedPlan || LYH_draftPlans(streamPlans.value)[0] || null
   if (!plan && !planResult.value?.days) {
     ElMessage.warning('没有可保存的行程')
     return
   }
+  if (LYH_savePending) return
+  LYH_savePending = true
+  const LYH_round = LYH_tracker.seq
   try {
+    await LYH_draftRequest
+    if (!LYH_tracker.isCurrent(LYH_round)) return
     const payload = {
       title: form.title || plan?.title || plan?.theme || 'AI 行程方案',
       days: form.days,
@@ -2305,20 +2600,26 @@ async function savePlan(selectedPlan) {
         ? { plans: [plan], enrichment: plan.enrichment || null, route_geo: plan.route_geo || null }
         : { plans: [], ...planResult.value },
     }
+    const LYH_draftId = draftId.value
     let result = null
-    if (draftId.value) {
+    if (LYH_draftId) {
       // 升级草稿 → 正式方案
-      result = await tripApi.updatePlan(draftId.value, { ...payload, status: 'generated' })
-      draftId.value = null
-      tripStore.draftId = null
+      result = await tripApi.updatePlan(LYH_draftId, { ...payload, status: 'generated' })
     } else {
       result = await tripApi.importPlan(payload)
     }
-    savedTripId.value = result?.id || draftId.value
+    if (!LYH_tracker.isCurrent(LYH_round)) return
+    if (LYH_draftId) {
+      draftId.value = null
+      tripStore.draftId = null
+    }
+    savedTripId.value = result?.id || LYH_draftId
     hasBeenSaved.value = true
     ElMessage.success('行程已保存！可在个人中心查看')
   } catch {
     ElMessage.error('保存失败，请重试')
+  } finally {
+    LYH_savePending = false
   }
 }
 
@@ -2375,7 +2676,7 @@ function mockPlan() {
       ]},
     ],
     tips: ['潮汕秋冬季节（10月-次年4月）是最佳旅游时间', '牛肉火锅建议午餐去，牛肉最新鲜', '部分非遗体验项目需提前预约'],
-    crowd_label: crowdOptions.find(c => c.value === form.crowd_type)?.label || '',
+    crowd_label: crowdNumberOptions.find(c => c.value === form.crowd_type)?.label || '',
     preferences: form.preferences,
   }
 }
@@ -2845,7 +3146,7 @@ function mockPlan() {
   border-radius: 50%;
   font-size: 13px;
   background: oklch(0 0 0 / 0.06);
-  color: oklch(0 0 0 / 0.3);
+  color: var(--muted);
   transition: all 0.35s ease;
 }
 
@@ -2865,7 +3166,7 @@ function mockPlan() {
 .step-label {
   font-size: 0.68rem;
   font-weight: 500;
-  color: oklch(0 0 0 / 0.3);
+  color: var(--muted);
   white-space: nowrap;
   transition: color 0.35s ease;
 }
@@ -2876,7 +3177,7 @@ function mockPlan() {
 }
 
 .step--done .step-label {
-  color: oklch(0 0 0 / 0.45);
+  color: var(--muted);
 }
 
 .step-line {
@@ -3280,7 +3581,7 @@ function mockPlan() {
 
 .plan-generating__hint {
   font-size: 0.78rem;
-  color: oklch(0 0 0 / 0.4);
+  color: var(--muted);
   margin: 0;
   line-height: 1.5;
   overflow-wrap: break-word;

@@ -15,6 +15,7 @@ ModelSelector — 按推理等级选择模型，路线请求支持实际调用�
     deepseek — DeepSeek
     qwen     — 阿里千问 / DashScope
 """
+import asyncio
 import logging
 from types import SimpleNamespace
 
@@ -149,7 +150,8 @@ class LYH_RouteModelsUnavailable(RuntimeError):
     """Every configured route model was unavailable for this request."""
 
 
-def LYH_route_llm(LYH_rejected, LYH_level, LYH_temperature, LYH_timeout, LYH_max_tokens, LYH_model_kwargs):
+def LYH_route_llm(LYH_rejected, LYH_level, LYH_temperature, LYH_timeout, LYH_max_tokens, LYH_model_kwargs,
+                  LYH_deadline=None):
     LYH_configured = settings.MODEL_CHAIN_HIGH if LYH_level == "high" else settings.MODEL_CHAIN_LOW
     LYH_default = "qwen:qwen-plus,deepseek:deepseek-flash" if LYH_level == "high" else "qwen:qwen-flash,deepseek:deepseek-flash"
     LYH_chain = list(dict.fromkeys(_parse_model_chain(LYH_configured) or _parse_model_chain(LYH_default)))
@@ -170,9 +172,27 @@ def LYH_route_llm(LYH_rejected, LYH_level, LYH_temperature, LYH_timeout, LYH_max
             LYH_factory = _PROVIDER_FACTORIES.get(LYH_provider)
             if not LYH_factory or not LYH_keys.get(LYH_provider) or LYH_candidate in LYH_rejected:
                 continue
+            LYH_attempt_options = LYH_options
+            LYH_attempt_timeout = None
+            LYH_attempt_started = asyncio.get_running_loop().time()
+            if LYH_deadline is not None:
+                LYH_remaining = LYH_deadline - LYH_attempt_started
+                if LYH_remaining <= 0:
+                    break
+                LYH_attempt_timeout = max(0.01, min(float(LYH_timeout), LYH_remaining))
+                LYH_attempt_options = {
+                    **LYH_options,
+                    "request_timeout": LYH_attempt_timeout,
+                }
             try:
-                LYH_client = LYH_factory(LYH_model, **LYH_options)
-                LYH_reply = await LYH_client.ainvoke(LYH_prompt)
+                LYH_client = LYH_factory(LYH_model, **LYH_attempt_options)
+                if LYH_attempt_timeout is not None:
+                    LYH_reply = await asyncio.wait_for(LYH_client.ainvoke(LYH_prompt),
+                                                       timeout=LYH_attempt_timeout)
+                    if (asyncio.get_running_loop().time() - LYH_attempt_started) >= LYH_attempt_timeout:
+                        raise TimeoutError("模型调用超时")
+                else:
+                    LYH_reply = await LYH_client.ainvoke(LYH_prompt)
                 if not str(getattr(LYH_reply, "content", "") or "").strip():
                     raise ValueError("模型返回空内容")
             except (OpenAIError, TimeoutError, ValueError, ImportError) as LYH_error:

@@ -21,6 +21,18 @@ let _amapPromise = null
 // 收集所有创建的 Driving 实例，用于统一清理
 let _drivingInstances = []
 
+// ── 轮次校验（RP-003）──
+// 绘制入口与异步回调都要带轮次号；轮次号不匹配时既不绘制也不清除新图层。
+// epoch 在 clearAll / removePlanRoute 时递增，使在途的异步绘制一并失效。
+// 每方案 generation（「同轮内每方案绘制序号」）按地图实例维护：同一张地图上同方案的
+// 后一次绘制让前一次立即过期；两张地图（发现地图 / 结果小地图）互不影响。
+let LYH_currentRound = 0
+let LYH_drawEpoch = 0
+
+export function LYH_setRouteRound(LYH_seq) {
+  LYH_currentRound = LYH_seq
+}
+
 function _trackDriving(instance) {
   _drivingInstances.push(instance)
 }
@@ -216,6 +228,37 @@ export function useRouteDriving(mapRef) {
 
   const hasCongestion = computed(() => false)
 
+  // ── 每方案绘制 generation（本地图实例内）──
+  const LYH_planGeneration = new Map()
+
+  function LYH_nextGeneration(LYH_planId) {
+    const LYH_next = (LYH_planGeneration.get(LYH_planId) || 0) + 1
+    LYH_planGeneration.set(LYH_planId, LYH_next)
+    return LYH_next
+  }
+
+  /** 取消 / 清空：本地图所有方案的 generation 前进，在途绘制一律过期。 */
+  function LYH_invalidateGenerations() {
+    for (const LYH_planId of [...LYH_planGeneration.keys()]) LYH_nextGeneration(LYH_planId)
+  }
+
+  function LYH_drawToken(LYH_round, LYH_planId) {
+    return {
+      round: LYH_round ?? LYH_currentRound,
+      epoch: LYH_drawEpoch,
+      planId: LYH_planId || null,
+      generation: LYH_planId ? LYH_nextGeneration(LYH_planId) : 0,
+    }
+  }
+
+  /** 轮次号 / epoch / 每方案 generation 三者都匹配才算有效。 */
+  function LYH_drawAlive(LYH_token) {
+    if (!LYH_token) return true
+    if (LYH_token.round !== LYH_currentRound || LYH_token.epoch !== LYH_drawEpoch) return false
+    if (LYH_token.planId && LYH_planGeneration.get(LYH_token.planId) !== LYH_token.generation) return false
+    return true
+  }
+
   // ── 获取地图实例 ──
   function getMap() {
     if (!mapRef) return null
@@ -226,11 +269,51 @@ export function useRouteDriving(mapRef) {
     return null
   }
 
+  // ── 在途绘制图层归属（RP-003 D-01）──
+  // 每次绘制创建自己的 context，并把自己创建的图层登记进去：
+  // - 同方案新一代绘制开始 / clearAll / removePlanRoute 时，立即回收在途自建图层；
+  // - 异步回调发现过期时，只回收自己 context 的图层，不触碰新图层。
+  const LYH_inflight = new Set()
+
+  function LYH_beginDraw(LYH_planId) {
+    LYH_dropInflightLayers(LYH_planId)
+    const LYH_ctx = { planId: LYH_planId, layers: new Set() }
+    LYH_inflight.add(LYH_ctx)
+    return LYH_ctx
+  }
+
+  function LYH_own(LYH_ctx, ...LYH_overlays) {
+    if (!LYH_ctx) return
+    for (const LYH_overlay of LYH_overlays) if (LYH_overlay) LYH_ctx.layers.add(LYH_overlay)
+  }
+
+  function LYH_ownAll(LYH_ctx, LYH_overlays) {
+    if (!LYH_ctx || !LYH_overlays) return
+    for (const LYH_overlay of LYH_overlays) if (LYH_overlay) LYH_ctx.layers.add(LYH_overlay)
+  }
+
+  function LYH_endDraw(LYH_ctx) {
+    if (LYH_ctx) LYH_inflight.delete(LYH_ctx)
+  }
+
+  /** 回收在途自建图层：planId 为空时清理全部方案（取消 / clearAll 场景）。 */
+  function LYH_dropInflightLayers(LYH_planId) {
+    for (const LYH_ctx of [...LYH_inflight]) {
+      if (LYH_planId && LYH_ctx.planId !== LYH_planId) continue
+      for (const LYH_overlay of LYH_ctx.layers) {
+        try { LYH_overlay.setMap(null) } catch { /* ignore */ }
+      }
+      LYH_ctx.layers.clear()
+      LYH_inflight.delete(LYH_ctx)
+    }
+  }
+
   // ── 添加单个方案的路线（增量调用）──
   /**
    * @param {string} planId       'A' | 'B' | 'C'
    * @param {Array}  waypoints     [{lng, lat, name?}, ...]  所有途经点（含首尾）
    * @param {string} originCity    出发城市名称（用于起点标记）
+   * @param {object} opts          { ..., LYH_round }  LYH_round 为发起绘制时的轮次号
    */
   async function addPlanRoute(planId, waypoints, originCity, opts = {}) {
     if (!waypoints || waypoints.length < 2) {
@@ -238,9 +321,20 @@ export function useRouteDriving(mapRef) {
       return
     }
 
+    // 入口：轮次号 + 每方案 generation 自增（同方案后一次绘制让前一次立即过期），
+    // 并回收该方案上一代在途绘制已创建但未登记的图层
+    const LYH_token = LYH_drawToken(opts.LYH_round, planId)
+    const LYH_ctx = LYH_beginDraw(planId)
+    if (!LYH_drawAlive(LYH_token)) {
+      console.log(`[useRouteDriving] addPlanRoute plan=${planId} SKIP: stale round ${LYH_token.round}`)
+      LYH_endDraw(LYH_ctx)
+      return
+    }
+
     const map = getMap()
     if (!map) {
       console.log(`[useRouteDriving] addPlanRoute plan=${planId} SKIP: map is null`)
+      LYH_endDraw(LYH_ctx)
       return
     }
 
@@ -249,11 +343,13 @@ export function useRouteDriving(mapRef) {
 
     try {
       await _ensureAMap()
+      if (!LYH_drawAlive(LYH_token)) return
 
       // 地理编码出发城市
       let originCoord = null
       if (originCity) {
         originCoord = await _geocodeCity(originCity)
+        if (!LYH_drawAlive(LYH_token)) return
         if (originCoord) {
           console.log(`[useRouteDriving] plan=${planId} origin geocoded: ${originCity} → [${originCoord.lng}, ${originCoord.lat}]`)
         } else {
@@ -263,16 +359,16 @@ export function useRouteDriving(mapRef) {
 
       // Phase 10: 按天分段 + Driving 分多段拼接（优先）
       if (opts.useDriving && opts.days?.length) {
-        await drawDaySegments(planId, opts.days, color, map, originCoord)
+        await drawDaySegments(planId, opts.days, color, map, originCoord, LYH_token, LYH_ctx)
       } else if (opts.useDriving) {
-        await drawRouteWithDriving(planId, waypoints, color, map, originCoord, opts)
+        await drawRouteWithDriving(planId, waypoints, color, map, originCoord, opts, LYH_token, LYH_ctx)
       } else {
-        drawDirectLine(planId, waypoints, color, map, originCoord)
+        drawDirectLine(planId, waypoints, color, map, originCoord, LYH_ctx)
         // 叠加微节点和服务线（在直线基础上）
         const route = planRoutes.value[planId]
         if (route) {
           if (opts.microStops?.length) {
-            const microMarkers = drawMicroStopMarkers(opts.microStops, color, map)
+            const microMarkers = drawMicroStopMarkers(opts.microStops, color, map, LYH_ctx)
             route.markers = [...(route.markers || []), ...microMarkers]
           }
           if (opts.servicePoints?.length) {
@@ -283,7 +379,7 @@ export function useRouteDriving(mapRef) {
                 const d = Math.abs(wp.lng - sp.lng) + Math.abs(wp.lat - sp.lat)
                 if (d < bestDist) { bestDist = d; bestWp = wp }
               }
-              const sl = drawServiceLine(bestWp, sp, map)
+              const sl = drawServiceLine(bestWp, sp, map, LYH_ctx)
               if (sl) slines.push(sl)
             }
             route.extraPolylines = [...(route.extraPolylines || []), ...slines]
@@ -291,12 +387,15 @@ export function useRouteDriving(mapRef) {
         }
       }
 
+      // 异步绘制返回后再次校验：过期回调既不叠加图层也不清除新图层
+      if (!LYH_drawAlive(LYH_token)) return
+
       // 🆕 Phase 8: 必经节点连接（绿色虚线回退）
       if (opts.mandatoryNodes?.length) {
         const route = planRoutes.value[planId]
         if (route) {
           const { greenLines, greenMarkers } = drawMandatoryNodeConnections(
-            planId, opts.mandatoryNodes, map, color
+            planId, opts.mandatoryNodes, map, color, LYH_ctx
           )
           if (greenLines.length > 0) {
             route.extraPolylines = [...(route.extraPolylines || []), ...greenLines]
@@ -312,7 +411,7 @@ export function useRouteDriving(mapRef) {
         const route = planRoutes.value[planId]
         if (route) {
           _clearHotelMarkers(route)
-          const hotelMarkers = drawHotelMarkers(opts.hotels, map)
+          const hotelMarkers = drawHotelMarkers(opts.hotels, map, LYH_ctx)
           route.hotelMarkers = hotelMarkers
         }
       }
@@ -322,11 +421,12 @@ export function useRouteDriving(mapRef) {
       console.warn(`[useRouteDriving] Plan ${planId} 绘制失败:`, e.message)
     } finally {
       loading.value = false
+      LYH_endDraw(LYH_ctx)
     }
   }
 
   // ── 主力：双层实线连接 waypoints + 起终点 Marker ──
-  function drawDirectLine(planId, waypoints, color, map, originCoord) {
+  function drawDirectLine(planId, waypoints, color, map, originCoord, LYH_ctx) {
     if (!map || !_AMapInstance) return
 
     // ── 清理旧图层 ──
@@ -345,6 +445,7 @@ export function useRouteDriving(mapRef) {
     })
     outline.setMap(map)
     core.setMap(map)
+    LYH_own(LYH_ctx, outline, core)
 
     // ── 2. 创建终点 Marker（最后一个 waypoint）──
     const endPoint = waypoints[waypoints.length - 1]
@@ -356,6 +457,7 @@ export function useRouteDriving(mapRef) {
       zIndex: 80,
     })
     endMarker.setMap(map)
+    LYH_own(LYH_ctx, endMarker)
 
     const markers = [endMarker]
 
@@ -370,6 +472,7 @@ export function useRouteDriving(mapRef) {
         zIndex: 80,
       })
       startMarker.setMap(map)
+      LYH_own(LYH_ctx, startMarker)
       markers.unshift(startMarker)
 
       // 如果出发城市坐标与第一个 waypoint 不同，画一条虚线连接
@@ -383,6 +486,7 @@ export function useRouteDriving(mapRef) {
           lineJoin: 'round', lineCap: 'round', zIndex: 45,
         })
         approachLine.setMap(map)
+        LYH_own(LYH_ctx, approachLine)
         // 存储额外 polyline 以便清理
         planRoutes.value = {
           ...planRoutes.value,
@@ -433,7 +537,7 @@ export function useRouteDriving(mapRef) {
   }
 
   // ── Phase 5: 服务附着线（虚线，表示生活折返路径）──
-  function drawServiceLine(corePoint, servicePoint, map) {
+  function drawServiceLine(corePoint, servicePoint, map, LYH_ctx) {
     if (!map || !_AMapInstance) return null
     if (!corePoint || !servicePoint) return null
 
@@ -445,11 +549,12 @@ export function useRouteDriving(mapRef) {
       lineJoin: 'round', lineCap: 'round', zIndex: 40,
     })
     line.setMap(map)
+    LYH_own(LYH_ctx, line)
     return line
   }
 
   // ── Phase 5: 微节点 Marker（小圆点，悬停显示名称）──
-  function drawMicroStopMarkers(microStops, color, map) {
+  function drawMicroStopMarkers(microStops, color, map, LYH_ctx) {
     if (!map || !_AMapInstance || !microStops?.length) return []
 
     return microStops.map(ms => {
@@ -464,6 +569,7 @@ export function useRouteDriving(mapRef) {
         zIndex: 60,
       })
       marker.setMap(map)
+      LYH_own(LYH_ctx, marker)
 
       if (ms.name) {
         marker.on('mouseover', () => {
@@ -496,7 +602,7 @@ export function useRouteDriving(mapRef) {
    * @param {string} color — 方案颜色（保留，兼容后续扩展）
    * @returns {{ greenLines: Array, greenMarkers: Array }}
    */
-  function drawMandatoryNodeConnections(planId, mandatoryNodes, map, _color) {
+  function drawMandatoryNodeConnections(planId, mandatoryNodes, map, _color, LYH_ctx) {
     const route = planRoutes.value[planId]
     if (!route || !mandatoryNodes?.length || !_AMapInstance) return { greenLines: [], greenMarkers: [] }
 
@@ -545,6 +651,7 @@ export function useRouteDriving(mapRef) {
           zIndex: 55,
         })
         line.setMap(map)
+        LYH_own(LYH_ctx, line)
         greenLines.push(line)
 
         // 绿色小圆点标记（14px 直径）
@@ -556,6 +663,7 @@ export function useRouteDriving(mapRef) {
           zIndex: 65,
         })
         marker.setMap(map)
+        LYH_own(LYH_ctx, marker)
         greenMarkers.push(marker)
 
         // Hover 显示名称和距离
@@ -597,7 +705,7 @@ export function useRouteDriving(mapRef) {
    * @param {AMap.Map} map
    * @returns {AMap.Marker[]}
    */
-  function drawHotelMarkers(hotels, map) {
+  function drawHotelMarkers(hotels, map, LYH_ctx) {
     if (!hotels?.length || !map) return []
 
     const levelColors = { luxury: '#FF6B6B', comfort: '#FF9F43', budget: '#28C76F' }
@@ -631,6 +739,7 @@ export function useRouteDriving(mapRef) {
         zIndex: 75,
       })
       marker.setMap(map)
+      LYH_own(LYH_ctx, marker)
 
       // hover 显示详情
       marker.on('mouseover', () => {
@@ -742,7 +851,7 @@ export function useRouteDriving(mapRef) {
     ">${icon} ${nameShort}</div>`
   }
 
-  function _drawDayActivityMarkers(waypoints, map) {
+  function _drawDayActivityMarkers(waypoints, map, LYH_ctx) {
     const AMap = _AMapInstance
     return waypoints.map((wp, i) => {
       const isLast = i === waypoints.length - 1
@@ -753,13 +862,16 @@ export function useRouteDriving(mapRef) {
         zIndex: isLast ? 80 : 75,
       })
       marker.setMap(map)
+      LYH_own(LYH_ctx, marker)
       return marker
     })
   }
 
   /** 按天分段绘制路线 + 分多段 Driving 拼接 */
-  async function drawDaySegments(planId, days, color, map, originCoord) {
+  async function drawDaySegments(planId, days, color, map, originCoord, LYH_token, LYH_ctx) {
     if (!map || !_AMapInstance || !days?.length) return
+    // 轮次号 / generation 不匹配：既不绘制也不清除
+    if (!LYH_drawAlive(LYH_token)) return
 
     const AMap = _AMapInstance
     _clearPlanLayers(planId)
@@ -767,6 +879,24 @@ export function useRouteDriving(mapRef) {
     const daySegments = []
     const allPolylines = []
     const allMarkers = []
+
+    // 本次调用已创建但尚未登记的图层：过期时只回收自己 context 的图层，不触碰新一代图层
+    const LYH_dropOwnLayers = () => {
+      if (LYH_ctx) {
+        for (const LYH_overlay of LYH_ctx.layers) {
+          try { LYH_overlay.setMap(null) } catch { /* ignore */ }
+        }
+        LYH_ctx.layers.clear()
+        return
+      }
+      for (const LYH_pair of allPolylines) {
+        try { LYH_pair.outline?.setMap(null) } catch { /* ignore */ }
+        try { LYH_pair.core?.setMap(null) } catch { /* ignore */ }
+      }
+      for (const LYH_marker of allMarkers) {
+        try { LYH_marker.setMap(null) } catch { /* ignore */ }
+      }
+    }
 
     // 出发城市标记
     if (originCoord) {
@@ -777,6 +907,7 @@ export function useRouteDriving(mapRef) {
         zIndex: 80,
       })
       startMarker.setMap(map)
+      LYH_own(LYH_ctx, startMarker)
       allMarkers.push(startMarker)
     }
 
@@ -795,6 +926,7 @@ export function useRouteDriving(mapRef) {
             zIndex: 75,
           })
           m.setMap(map)
+          LYH_own(LYH_ctx, m)
           allMarkers.push(m)
         }
         daySegments.push({
@@ -806,6 +938,11 @@ export function useRouteDriving(mapRef) {
 
       // 分多段 Driving 拼接
       const fullPath = await _driveSegmentPath(waypoints)
+      // 异步返回后校验轮次号与 generation：过期回调不绘制、不清除新图层，只回收本次自建图层
+      if (!LYH_drawAlive(LYH_token)) {
+        LYH_dropOwnLayers()
+        return
+      }
 
       const dayPolylines = []
       if (fullPath && fullPath.length >= 2) {
@@ -819,12 +956,13 @@ export function useRouteDriving(mapRef) {
         })
         outline.setMap(map)
         core.setMap(map)
+        LYH_own(LYH_ctx, outline, core)
         dayPolylines.push({ outline, core })
         allPolylines.push({ outline, core })
       }
 
       // 活动标记
-      const dayMarkers = _drawDayActivityMarkers(waypoints, map)
+      const dayMarkers = _drawDayActivityMarkers(waypoints, map, LYH_ctx)
       allMarkers.push(...dayMarkers)
 
       daySegments.push({
@@ -834,6 +972,10 @@ export function useRouteDriving(mapRef) {
     }
 
     // 存储
+    if (!LYH_drawAlive(LYH_token)) {
+      LYH_dropOwnLayers()
+      return
+    }
     planRoutes.value = {
       ...planRoutes.value,
       [planId]: {
@@ -855,9 +997,12 @@ export function useRouteDriving(mapRef) {
   }
 
   // ── Phase 5: AMap.Driving 真实道路路径（Haversine 降级）──
-  async function drawRouteWithDriving(planId, waypoints, color, map, originCoord, opts = {}) {
+  async function drawRouteWithDriving(planId, waypoints, color, map, originCoord, opts = {}, LYH_token, LYH_ctx) {
+    // 轮次号 / generation 不匹配：既不绘制也不清除
+    if (!LYH_drawAlive(LYH_token)) return
+
     if (!map || !_AMapInstance || waypoints.length < 2) {
-      drawDirectLine(planId, waypoints, color, map, originCoord)
+      drawDirectLine(planId, waypoints, color, map, originCoord, LYH_ctx)
       return
     }
 
@@ -866,6 +1011,7 @@ export function useRouteDriving(mapRef) {
       await new Promise((resolve) => {
         AMap.plugin('AMap.Driving', resolve)
       })
+      if (!LYH_drawAlive(LYH_token)) return
 
       const driving = new AMap.Driving({
         policy: AMap.DrivingPolicy.LEAST_TIME,
@@ -884,6 +1030,11 @@ export function useRouteDriving(mapRef) {
 
       await new Promise((resolve, reject) => {
         driving.search(origin, destination, { waypoints: waypts }, (status, result) => {
+          // 异步回调结束校验轮次号与 generation：过期回调不绘制、不清除新图层
+          if (!LYH_drawAlive(LYH_token)) {
+            resolve()
+            return
+          }
           if (status === 'complete' && result.routes?.length > 0) {
             const route = result.routes[0]
             const steps = route.steps || []
@@ -908,6 +1059,7 @@ export function useRouteDriving(mapRef) {
               })
               outline.setMap(map)
               core.setMap(map)
+              LYH_own(LYH_ctx, outline, core)
 
               const markers = waypoints.slice(1).map((wp, i) => {
                 const isEnd = i === waypoints.length - 2
@@ -921,6 +1073,7 @@ export function useRouteDriving(mapRef) {
                   zIndex: 75,
                 })
                 m.setMap(map)
+                LYH_own(LYH_ctx, m)
                 return m
               })
 
@@ -932,11 +1085,12 @@ export function useRouteDriving(mapRef) {
                   zIndex: 80,
                 })
                 startM.setMap(map)
+                LYH_own(LYH_ctx, startM)
                 markers.unshift(startM)
               }
 
               const microMarkers = opts.microStops
-                ? drawMicroStopMarkers(opts.microStops, color, map)
+                ? drawMicroStopMarkers(opts.microStops, color, map, LYH_ctx)
                 : []
 
               const serviceLines = []
@@ -948,7 +1102,7 @@ export function useRouteDriving(mapRef) {
                     const d = Math.abs(wp.lng - sp.lng) + Math.abs(wp.lat - sp.lat)
                     if (d < bestDist) { bestDist = d; bestWp = wp }
                   }
-                  const sl = drawServiceLine(bestWp, sp, map)
+                  const sl = drawServiceLine(bestWp, sp, map, LYH_ctx)
                   if (sl) serviceLines.push(sl)
                 }
               }
@@ -974,13 +1128,15 @@ export function useRouteDriving(mapRef) {
         })
       })
     } catch (drivingErr) {
+      // 降级绘制同样要校验轮次号与 generation
+      if (!LYH_drawAlive(LYH_token)) return
       console.log(`[useRouteDriving] AMap.Driving failed for plan ${planId}, falling back to Haversine:`, drivingErr.message)
-      drawDirectLine(planId, waypoints, color, map, originCoord)
+      drawDirectLine(planId, waypoints, color, map, originCoord, LYH_ctx)
 
       if (opts.microStops?.length) {
         const route = planRoutes.value[planId]
         if (route) {
-          const microMarkers = drawMicroStopMarkers(opts.microStops, color, map)
+          const microMarkers = drawMicroStopMarkers(opts.microStops, color, map, LYH_ctx)
           route.markers = [...(route.markers || []), ...microMarkers]
         }
       }
@@ -1114,6 +1270,10 @@ export function useRouteDriving(mapRef) {
 
   // ── 清理全部 ──
   function clearAll() {
+    // 取消 / 清空：generation 前进 + 回收该轮全部自建图层（含在途未登记的）
+    LYH_drawEpoch += 1
+    LYH_invalidateGenerations()
+    LYH_dropInflightLayers(null)
     for (const planId of Object.keys(planRoutes.value)) {
       _clearPlanLayers(planId)
     }
@@ -1124,6 +1284,9 @@ export function useRouteDriving(mapRef) {
 
   // ── 清理单个方案的路线（换一换异常清理等场景）──
   function removePlanRoute(planId) {
+    LYH_drawEpoch += 1
+    LYH_nextGeneration(planId)
+    LYH_dropInflightLayers(planId)
     _clearPlanLayers(planId)
     const { [planId]: _removed, ...rest } = planRoutes.value
     planRoutes.value = rest

@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import sqlite3
+import threading
 from collections import defaultdict
 from contextlib import closing
 from copy import deepcopy
@@ -385,13 +386,46 @@ def LYH_preview_changes(LYH_original, LYH_preview, LYH_day):
     return f"第 {LYH_day} 天调整：" + "；".join(LYH_changes)
 
 
+LYH_CATALOGUE_CACHE = {}
+LYH_CATALOGUE_CACHE_LOCK = threading.Lock()
+LYH_CATALOGUE_CACHE_LIMIT = 4
+
+
+def LYH_catalogue_signature(LYH_path):
+    try:
+        LYH_stat = LYH_path.stat()
+    except OSError:
+        return None
+    return (str(LYH_path), LYH_stat.st_mtime_ns, LYH_stat.st_size, LYH_stat.st_ino)
+
+
 def LYH_load_batch():
+    """按文件签名缓存共享目录。
+
+    缓存中的地点记录视为只读事实；每次请求返回全新的顶层字典，
+    确保平台叠加和单请求处理不会跨用户泄漏。
+    """
     LYH_path = LYH_catalogue_path()
-    if not LYH_path.is_file():
+    LYH_signature = LYH_catalogue_signature(LYH_path)
+    if LYH_signature is None:
+        with LYH_CATALOGUE_CACHE_LOCK:
+            LYH_CATALOGUE_CACHE.pop(str(LYH_path), None)
         return None, {}
+    with LYH_CATALOGUE_CACHE_LOCK:
+        LYH_cached = LYH_CATALOGUE_CACHE.get(str(LYH_path))
+        if LYH_cached and LYH_cached[0] == LYH_signature:
+            return LYH_cached[1], dict(LYH_cached[2])
     with closing(sqlite3.connect(LYH_path.as_uri() + "?mode=ro", uri=True)) as LYH_database:
         LYH_rows = LYH_database.execute("SELECT id, record, version FROM places ORDER BY id").fetchall()
-    return (LYH_rows[0][2], {LYH_id: json.loads(LYH_json) for LYH_id, LYH_json, LYH_version in LYH_rows}) if LYH_rows else (None, {})
+    if not LYH_rows:
+        return None, {}
+    LYH_version = LYH_rows[0][2]
+    LYH_places = {LYH_id: json.loads(LYH_json) for LYH_id, LYH_json, LYH_rest in LYH_rows}
+    with LYH_CATALOGUE_CACHE_LOCK:
+        LYH_CATALOGUE_CACHE[str(LYH_path)] = (LYH_signature, LYH_version, LYH_places)
+        while len(LYH_CATALOGUE_CACHE) > LYH_CATALOGUE_CACHE_LIMIT:
+            LYH_CATALOGUE_CACHE.pop(next(iter(LYH_CATALOGUE_CACHE)), None)
+    return LYH_version, dict(LYH_places)
 
 
 def LYH_tags(LYH_value):
@@ -470,10 +504,20 @@ def LYH_parse_brief(LYH_params):
     return LYH_params
 
 
+LYH_FROZEN_INPUT_KEYS = (
+    "interests", "user_waypoints", "LYH_previous_ids", "LYH_locks", "LYH_tag_preferences",
+    "LYH_required", "LYH_excluded", "LYH_free_periods",
+)
+
+
 async def LYH_prepare_planning(LYH_params):
     from datetime import datetime, timezone
 
-    LYH_params = LYH_parse_brief(dict(LYH_params))
+    LYH_input = dict(LYH_params)
+    for LYH_key in LYH_FROZEN_INPUT_KEYS:
+        if LYH_key in LYH_input and LYH_input[LYH_key] is not None:
+            LYH_input[LYH_key] = deepcopy(LYH_input[LYH_key])
+    LYH_params = LYH_parse_brief(LYH_input)
     LYH_params["LYH_rejected_models"] = set()
     LYH_version, LYH_places = await asyncio.to_thread(LYH_load_batch)
     LYH_favourites = []

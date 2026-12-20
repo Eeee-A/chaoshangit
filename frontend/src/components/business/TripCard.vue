@@ -1,22 +1,23 @@
 <template>
-  <div class="trip-card">
+  <div class="trip-card" ref="LYH_rootEl">
     <div class="trip-card__header">
       <span class="trip-card__icon">🗺️</span>
       <span class="trip-card__title">旅行方案</span>
     </div>
 
-    <!-- 方案 Tab 切换 -->
+    <!-- 方案 Tab 切换：恒渲染 A/B/C 三个槽位，顺序固定 -->
     <el-tabs v-model="activePlan" class="trip-tabs">
       <el-tab-pane
-        v-for="plan in plans"
-        :key="plan.plan_id"
-        :label="`方案${plan.plan_id}: ${plan.theme || plan.title?.slice(0, 8)}`"
-        :name="plan.plan_id"
+        v-for="LYH_slot in LYH_slots"
+        :key="LYH_slot.planId"
+        :label="LYH_slot.label"
+        :name="LYH_slot.planId"
+        :disabled="!LYH_slot.selectable"
       />
     </el-tabs>
 
-    <template v-if="currentPlan">
-      <div class="trip-card__content">
+    <template v-if="currentPlan && !currentPlan.error">
+      <div class="trip-card__content" ref="LYH_contentEl">
         <!-- 换一换重新生成遮罩（只罩当前 plan，切 Tab 浏览其他方案不受影响） -->
         <div v-if="isRegenerating" class="trip-card__regen-mask">
           <span class="regen-spinner" />
@@ -25,7 +26,10 @@
 
         <!-- 概览 -->
         <div class="trip-plan__summary">{{ currentPlan.summary }}</div>
-        <p v-if="currentPlan.LYH_previous_version" class="activity-desc">上一版方案 · 本轮新结果尚未完成</p>
+        <p v-if="currentPlan.LYH_previous_version" class="activity-desc">{{ LYH_previousNote }}</p>
+        <p v-if="currentPlan.LYH_previous_version && currentPlan.LYH_error_message" class="trip-slot-reason">
+          本轮失败原因：{{ currentPlan.LYH_error_message }}
+        </p>
         <p v-if="currentPlan.LYH_timing_status" class="activity-desc">{{ currentPlan.LYH_timing_status }}</p>
         <p v-if="currentPlan.LYH_unmet_dishes?.length" class="activity-desc">
           当前餐段未安排{{ currentPlan.LYH_unmet_dishes.join('、') }}，可调整用餐时间或区域。
@@ -105,9 +109,9 @@
               <button
                 v-if="act.type !== 'transport' && act.type !== 'rest'"
                 class="activity-swap-btn"
-                :disabled="operationLocked || isRegenerating"
-                :title="operationLocked || isRegenerating ? 'AI 正在处理中，请稍候' : '不喜欢这个地点？换一个'"
-                @click="!operationLocked && !isRegenerating && $emit('refineActivity', { plan: currentPlan, day: day.day, activity: act })"
+                :disabled="LYH_slotActionsDisabled || operationLocked || isRegenerating"
+                :title="LYH_slotActionsDisabled || operationLocked || isRegenerating ? 'AI 正在处理中，请稍候' : '不喜欢这个地点？换一个'"
+                @click="!LYH_slotActionsDisabled && !operationLocked && !isRegenerating && $emit('refineActivity', { plan: currentPlan, day: day.day, activity: act })"
               >
                 🔁 换掉
               </button>
@@ -218,13 +222,25 @@
       </div>
     </template>
 
+    <!-- 失败槽位占位面板 -->
+    <div v-else-if="LYH_currentSlot?.state === 'failed'" class="trip-slot-placeholder trip-slot-placeholder--failed">
+      <h4 class="trip-slot-placeholder__title">方案{{ LYH_currentSlot.planId }} 未能生成</h4>
+      <p class="trip-slot-placeholder__reason">{{ LYH_currentSlot.plan?.LYH_error_message || '未知错误' }}</p>
+      <p class="trip-slot-placeholder__hint">可点击上方“整组重做”重新生成。</p>
+    </div>
+    <!-- 未生成槽位占位面板 -->
+    <div v-else-if="LYH_currentSlot?.state === 'missing'" class="trip-slot-placeholder trip-slot-placeholder--missing">
+      <h4 class="trip-slot-placeholder__title">方案{{ LYH_currentSlot.planId }} 暂无方案</h4>
+      <p class="trip-slot-placeholder__hint">本轮生成已结束，该套路线没有返回结果。可点击上方“整组重做”重新生成。</p>
+    </div>
+
     <!-- 操作栏 -->
     <div class="trip-card__actions">
       <el-button
         type="primary"
         size="small"
         @click="handleSave"
-        :disabled="!currentPlan || isRegenerating || operationLocked"
+        :disabled="LYH_slotActionsDisabled || !currentPlan || isRegenerating || operationLocked"
       >
         💾 {{ localSaved || saved ? '已保存' : '保存到我的行程' }}
       </el-button>
@@ -233,24 +249,24 @@
         type="primary"
         size="small"
         :loading="sendingEmail"
-        :disabled="isRegenerating || operationLocked"
+        :disabled="LYH_slotActionsDisabled || isRegenerating || operationLocked"
         @click="$emit('sendEmail', currentPlan)"
       >
         📧 发送行程到邮箱
       </el-button>
-      <el-button size="small" :disabled="isRegenerating || operationLocked" @click="copyPlan">
+      <el-button size="small" :disabled="LYH_slotActionsDisabled || isRegenerating || operationLocked" @click="copyPlan">
         📋 复制
       </el-button>
-      <el-button size="small" :disabled="isRegenerating || operationLocked" @click="$emit('refine', currentPlan)">
+      <el-button size="small" :disabled="LYH_slotActionsDisabled || isRegenerating || operationLocked" @click="$emit('refine', currentPlan)">
         ✏️ 调整
       </el-button>
-      <el-button size="small" :disabled="isRegenerating || operationLocked" @click="$emit('export', currentPlan)">
+      <el-button size="small" :disabled="LYH_slotActionsDisabled || isRegenerating || operationLocked" @click="$emit('export', currentPlan)">
         🖼️ 导出
       </el-button>
       <el-button
         size="small"
         :loading="isRegenerating"
-        :disabled="(!!regeneratingPlanId && !isRegenerating) || operationLocked"
+        :disabled="LYH_slotActionsDisabled || (!!regeneratingPlanId && !isRegenerating) || operationLocked"
         @click="$emit('refresh', currentPlan)"
       >
         🔄 换一换
@@ -260,9 +276,17 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import { LYH_recordSignal } from '@/utils/LYH_routePreferences'
+import {
+  LYH_SLOT_IDS,
+  LYH_slotStateOf,
+  LYH_slotActionsEnabled,
+  LYH_slotLabel,
+  LYH_slotSelectable,
+  LYH_planScheduleKey,
+} from '@/utils/LYH_planRound'
 
 function LYH_skipPlace(LYH_activity) {
   const LYH_info = LYH_activity.LYH_place_info || {}
@@ -283,40 +307,126 @@ const props = defineProps({
   regeneratingPlanId: { type: String, default: null },
   /** 正在调整中的活动 { day: number, activityName: string } | null */
   refiningActivity: { type: Object, default: null },
-  /** 全局操作锁：任意SSE操作进行中时为true，禁用所有操作按钮 */
+  /** 全局操作锁：任意单套/微调 SSE 操作进行中时为 true，禁用会冲突的卡片操作 */
   operationLocked: { type: Boolean, default: false },
+  /** 整组进行中（含重连中）：决定空槽位是 pending 还是 missing，并控制上一版卡操作 */
+  LYH_groupActive: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['save', 'refresh', 'planChange', 'refine', 'export', 'sendEmail', 'refineActivity'])
 
-// 初始选项与父页面已记录的当前方案保持一致；未记录时回退到第一套方案
-const activePlan = ref(
-  props.plans.find(LYH_plan => LYH_plan.plan_id === props.activePlanId)?.plan_id
-  || props.plans[0]?.plan_id
-  || 'A'
-)
+const LYH_rootEl = ref(null)
+const LYH_contentEl = ref(null)
+
+/** 固定 A/B/C 三个槽位：恒渲染、顺序固定，plans 里没有的 plan_id 按槽位状态补齐 */
+const LYH_slots = computed(() => LYH_SLOT_IDS.map(LYH_planId => {
+  const LYH_plan = props.plans.find(LYH_item => LYH_item?.plan_id === LYH_planId) || null
+  const LYH_state = LYH_slotStateOf(LYH_plan, props.LYH_groupActive)
+  return {
+    planId: LYH_planId,
+    plan: LYH_plan,
+    state: LYH_state,
+    selectable: LYH_slotSelectable(LYH_state),
+    label: LYH_slotLabel(LYH_planId, LYH_plan, LYH_state),
+  }
+}))
+
+/** R4：activePlanId 命中可选中槽位则用它；否则优先 complete，其次 previous，再取第一个可选中槽位 */
+function LYH_pickSlot(LYH_list, LYH_preferredId) {
+  const LYH_hit = LYH_list.find(LYH_slot => LYH_slot.planId === LYH_preferredId && LYH_slot.selectable)
+  if (LYH_hit) return LYH_hit.planId
+  const LYH_complete = LYH_list.find(LYH_slot => LYH_slot.state === 'complete')
+  if (LYH_complete) return LYH_complete.planId
+  const LYH_previous = LYH_list.find(LYH_slot => LYH_slot.state === 'previous')
+  if (LYH_previous) return LYH_previous.planId
+  const LYH_any = LYH_list.find(LYH_slot => LYH_slot.selectable)
+  return LYH_any ? LYH_any.planId : ''
+}
+
+// 初始选项与父页面已记录的当前方案保持一致；未记录时按槽位状态回退
+const activePlan = ref(LYH_pickSlot(LYH_slots.value, props.activePlanId))
 const activeDays = ref(1)
 
-const currentPlan = computed(() =>
-  props.plans.find(p => p.plan_id === activePlan.value)
+const LYH_currentSlot = computed(() =>
+  LYH_slots.value.find(LYH_slot => LYH_slot.planId === activePlan.value) || null
 )
+
+const currentPlan = computed(() => LYH_currentSlot.value?.plan || null)
 
 /** 当前 Tab 的方案是否正在重新生成 */
 const isRegenerating = computed(() =>
   !!props.regeneratingPlanId && currentPlan.value?.plan_id === props.regeneratingPlanId
 )
 
-// Phase 3: 通知父组件方案切换，用于地图联动
-watch(activePlan, (newId) => {
-  const plan = props.plans.find(p => p.plan_id === newId)
-  if (plan) emit('planChange', plan)
+/**
+ * 操作可用性：已定稿（complete）的槽位在整组进行中也可独立操作；
+ * 上一版仅整组结束后可用；pending / failed / missing 始终禁用。
+ */
+const LYH_slotActionsDisabled = computed(() =>
+  !LYH_slotActionsEnabled(LYH_currentSlot.value?.plan || null, props.LYH_groupActive)
+)
+
+/** 上一版标注文案：进行中 / 本轮失败保留 / 无进行中轮次 */
+const LYH_previousNote = computed(() => {
+  const LYH_plan = currentPlan.value
+  if (!LYH_plan?.LYH_previous_version) return ''
+  if (LYH_plan.LYH_error_message) return '上一版方案 · 本轮重新生成未成功，已保留上一版'
+  return props.LYH_groupActive ? '上一版方案 · 本轮新结果尚未完成' : '上一版方案'
 })
 
-// 外部控制同步（地图图例点击 → 切换 Tab）
+// Phase 3: 通知父组件方案切换，用于地图联动
+watch(activePlan, (newId) => {
+  const LYH_slot = LYH_slots.value.find(LYH_item => LYH_item.planId === newId)
+  if (!LYH_slot) return
+  if (LYH_slot.plan && !LYH_slot.plan.error) {
+    emit('planChange', LYH_slot.plan)
+  } else {
+    // 占位槽位（failed / missing）：父组件据此回到「全部」高亮
+    emit('planChange', {
+      plan_id: LYH_slot.planId,
+      error: LYH_slot.state === 'failed',
+      LYH_slot_state: LYH_slot.state,
+    })
+  }
+})
+
+// 外部控制同步（地图图例点击 / 首卡接管 → 切换 Tab）
 watch(() => props.activePlanId, (newId) => {
   if (newId && newId !== activePlan.value) {
-    activePlan.value = newId
+    const LYH_slot = LYH_slots.value.find(LYH_item => LYH_item.planId === newId)
+    if (LYH_slot?.selectable) activePlan.value = newId
   }
+})
+
+// 选中项失效（如整组重做清掉了失败占位）时按 R4 重新初始化；卡片原位更新不改变选中项
+watch(LYH_slots, (LYH_slotList) => {
+  const LYH_current = LYH_slotList.find(LYH_slot => LYH_slot.planId === activePlan.value)
+  if (LYH_current?.selectable) return
+  const LYH_next = LYH_pickSlot(LYH_slotList, props.activePlanId)
+  if (LYH_next !== activePlan.value) activePlan.value = LYH_next
+})
+
+// 焦点不被抢：仅当焦点原本位于被整卡替换的内容区内时，替换后把焦点移到该方案的 Tab
+let LYH_focusPlanId = null
+watch(() => props.plans, (LYH_newPlans, LYH_oldPlans) => {
+  if (typeof document === 'undefined' || LYH_focusPlanId) return
+  const LYH_content = LYH_contentEl.value
+  const LYH_activeElement = document.activeElement
+  if (!LYH_content || !LYH_activeElement || LYH_activeElement === document.body
+    || !LYH_content.contains(LYH_activeElement)) return
+  const LYH_planId = activePlan.value
+  const LYH_before = LYH_oldPlans?.find(LYH_plan => LYH_plan?.plan_id === LYH_planId)
+  const LYH_after = LYH_newPlans?.find(LYH_plan => LYH_plan?.plan_id === LYH_planId)
+  if (!LYH_before || !LYH_after || LYH_before === LYH_after) return
+  if (LYH_planScheduleKey(LYH_before) === LYH_planScheduleKey(LYH_after)) return
+  LYH_focusPlanId = LYH_planId
+  nextTick(() => {
+    const LYH_target = LYH_focusPlanId
+    LYH_focusPlanId = null
+    if (!LYH_target) return
+    const LYH_tab = LYH_rootEl.value?.querySelector(`[id="tab-${LYH_target}"]`)
+    if (LYH_tab && typeof LYH_tab.focus === 'function') LYH_tab.focus()
+  })
 })
 
 function typeIcon(type) {
@@ -707,6 +817,53 @@ function copyPlan() {
   padding-top: var(--space-sm);
   border-top: 1px solid oklch(0 0 0 / 0.06);
   flex-wrap: wrap;
+}
+
+/* ── 槽位占位面板（生成失败 / 未生成） ── */
+.trip-slot-placeholder {
+  padding: var(--space-md);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+
+.trip-slot-placeholder--failed {
+  background: var(--status-error-bg);
+  color: var(--status-error);
+}
+
+.trip-slot-placeholder__title {
+  margin: 0 0 var(--space-sm);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.trip-slot-placeholder--failed .trip-slot-placeholder__title {
+  color: var(--status-error);
+}
+
+.trip-slot-placeholder__reason {
+  margin: 0 0 var(--space-sm);
+  color: var(--status-error);
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.trip-slot-placeholder__hint {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: inherit;
+}
+
+.trip-slot-reason {
+  margin: 2px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--status-error);
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 /* ── Phase 2: Enrichment 富化数据 ── */

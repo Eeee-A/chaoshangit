@@ -346,6 +346,7 @@ async def generate_trip_plans_stream(
         SSE 格式的事件字符串
     """
     from ai.LYH_planning import LYH_prepare_planning
+    LYH_request_started = asyncio.get_running_loop().time()
     params = await LYH_prepare_planning(params)
     # === Step 1: 流式开场白 ===
     try:
@@ -359,16 +360,28 @@ async def generate_trip_plans_stream(
         logger.error("[TripAgent] Narrator failed: %s", e)
         yield sse_event("thinking", label="正在为您规划3套旅行方案...")
 
-    from ai.trip_graph import get_trip_graph
-    graph = get_trip_graph()
     stats = {"completed": 0}
-    params["LYH_diversity"] = set()
-    for theme_info in PLAN_THEMES:
-        async for ev in _run_single_plan_pipeline(
-            graph, params, theme_info,
-            interest_hints=interest_hints, total=3, stats=stats,
-        ):
-            yield ev
+    if params.get("LYH_places"):
+        from contextlib import aclosing as LYH_aclosing
+        from ai.LYH_parallel import LYH_parallel_catalogue_stream
+        async with LYH_aclosing(LYH_parallel_catalogue_stream(
+            params, PLAN_THEMES,
+            LYH_interest_hints=interest_hints,
+            LYH_started_at=LYH_request_started,
+            LYH_stats=stats,
+        )) as LYH_stream:
+            async for LYH_event in LYH_stream:
+                yield LYH_event
+    else:
+        from ai.trip_graph import get_trip_graph
+        graph = get_trip_graph()
+        params["LYH_diversity"] = set()
+        for theme_info in PLAN_THEMES:
+            async for ev in _run_single_plan_pipeline(
+                graph, params, theme_info,
+                interest_hints=interest_hints, total=3, stats=stats,
+            ):
+                yield ev
 
     completed_count = stats["completed"]
     if completed_count == 0:
@@ -441,19 +454,32 @@ async def regenerate_single_plan_stream(
         yield sse_event("error", message=f"未知方案 ID：{plan_id}")
         return
 
-    from ai.trip_graph import get_trip_graph
     from ai.LYH_planning import LYH_normalize, LYH_prepare_planning
-    graph = get_trip_graph()
+    LYH_request_started = asyncio.get_running_loop().time()
     params = await LYH_prepare_planning({
         **params,
         "LYH_previous_ids": [*(params.get("LYH_previous_ids") or []),
                              *(LYH_normalize(LYH_name) for LYH_name in (avoid_items or []) if LYH_name)],
     })
-    params["LYH_diversity"] = set()
 
     yield sse_event("thinking", label=f"正在为您重新生成方案{plan_id}（避开您不满意的地点）...")
 
     stats = {"completed": 0}
+    if params.get("LYH_places"):
+        from contextlib import aclosing as LYH_aclosing
+        from ai.LYH_parallel import LYH_parallel_catalogue_stream
+        async with LYH_aclosing(LYH_parallel_catalogue_stream(
+            params, [theme_info],
+            LYH_interest_hints=interest_hints,
+            LYH_started_at=LYH_request_started,
+            LYH_stats=stats,
+        )) as LYH_stream:
+            async for LYH_event in LYH_stream:
+                yield LYH_event
+        return
+    from ai.trip_graph import get_trip_graph
+    graph = get_trip_graph()
+    params["LYH_diversity"] = set()
     async for ev in _run_single_plan_pipeline(
         graph, params, theme_info,
         interest_hints=interest_hints, avoid_items=avoid_items,

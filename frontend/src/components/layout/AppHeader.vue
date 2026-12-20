@@ -77,7 +77,7 @@
             <router-link to="/register" class="btn-primary-sm">注册</router-link>
           </template>
         </div>
-        <button class="mobile-menu-btn" @click="mobileMenuOpen = !mobileMenuOpen" aria-label="菜单">
+        <button class="mobile-menu-btn" :aria-expanded="mobileMenuOpen" @click="mobileMenuOpen = !mobileMenuOpen" aria-label="菜单">
           <el-icon :size="22"><component :is="mobileMenuOpen ? Close : Menu" /></el-icon>
         </button>
       </div>
@@ -649,7 +649,13 @@ function onSearch(keyword) {
 }
 
 /* ========== 响应式 ========== */
-@media (max-width: 1023px) {
+@media (min-width: 1280px) and (max-width: 1535px) {
+  .header-inner { gap: var(--space-md); }
+  .nav-desktop { padding-inline: 10px; }
+  .nav-desktop .nav-link { padding-inline: 10px; }
+}
+
+@media (max-width: 1279px) {
   .nav-desktop { display: none; }
   .mobile-menu-btn { display: flex; }
   .nav-mobile { display: flex; }

@@ -163,6 +163,9 @@ export function useSSE() {
    *
    * @param {object}   params    { origin, days, crowd_type, interests, budget }
    * @param {object}   callbacks SSE 事件回调
+   *   新增可选回调（不改变既有回调语义）：
+   *   - onReconnecting(attempt, maxRetries) 断流后进入第 attempt 次自动重连
+   *   - onExhausted(message)               重连次数耗尽（整组结束）；未提供时回退到 onError
    * @returns {Promise<void>}
    */
   async function streamTripPlan(params, callbacks = {}) {
@@ -188,6 +191,7 @@ export function useSSE() {
           console.warn(`[useSSE] SSE retry ${attempt + 1}/${maxRetries} after ${backoffs[attempt]}ms`)
           // 通知回调重连中
           callbacks.onThinking?.(`连接中断，正在重连... (${attempt + 1}/${maxRetries})`)
+          callbacks.onReconnecting?.(attempt + 1, maxRetries)
           await new Promise(r => setTimeout(r, backoffs[attempt]))
           // 重试前若已被 abort 接管（abortController 不再指向本流），停止重试
           if (abortController !== myController) break
@@ -196,7 +200,9 @@ export function useSSE() {
           abortController = myController
         } else {
           error.value = e.message || '连接失败'
-          callbacks.onError?.(error.value)
+          // 重连耗尽：优先走专用回调（调用方据此判定整组结束），未提供时保持旧行为
+          if (callbacks.onExhausted) callbacks.onExhausted(error.value)
+          else callbacks.onError?.(error.value)
         }
       }
     }

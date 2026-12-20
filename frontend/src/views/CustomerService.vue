@@ -485,18 +485,22 @@ async function sendToAI(userContent) {
   }
 
   // Phase 2: 路线富化事件 → 注入对应方案卡片
+  // 增量先于卡片到达时先缓存（LYH_pendingEnrichment），卡片到达后回填
+  const LYH_pendingEnrichment = {}
   const applyEnrichment = (data) => {
-    if (!assistantMsg) return
     const planId = data.plan_id
     const enrichType = data.type
-    if (planId && assistantMsg.tripPlans.length) {
-      const plan = assistantMsg.tripPlans.find(p => p.plan_id === planId)
-      if (plan) {
-        if (!plan.enrichment) plan.enrichment = {}
-        const dataKey = enrichType.replace('route_', '')
-        plan.enrichment[dataKey] = data[dataKey] || data[dataKey + 's'] || data
-      }
+    if (!planId) return
+    const dataKey = enrichType.replace('route_', '')
+    const LYH_payload = data[dataKey] || data[dataKey + 's'] || data
+    const plan = assistantMsg?.tripPlans.find(p => p.plan_id === planId)
+    if (!plan) {
+      LYH_pendingEnrichment[planId] = { ...(LYH_pendingEnrichment[planId] || {}), [dataKey]: LYH_payload }
+      chatStore.updateMessageEnrichment(msgId, planId, enrichType, data)
+      return
     }
+    if (!plan.enrichment) plan.enrichment = {}
+    plan.enrichment[dataKey] = LYH_payload
     chatStore.updateMessageEnrichment(msgId, planId, enrichType, data)
   }
 
@@ -517,9 +521,15 @@ async function sendToAI(userContent) {
     async onTripCard(plan) {
       if (!plan?.LYH_complete) return
       ensureAssistantMsg()
+      // 回填「增量先于卡片」时缓存的周边信息（卡片自带 enrichment 优先）
+      const LYH_cached = LYH_pendingEnrichment[plan.plan_id]
+      const LYH_merged = LYH_cached
+        ? { ...plan, enrichment: { ...LYH_cached, ...(plan.enrichment || {}) } }
+        : plan
+      delete LYH_pendingEnrichment[plan.plan_id]
       const LYH_index = assistantMsg.tripPlans.findIndex(LYH_plan => LYH_plan.plan_id === plan.plan_id)
-      if (LYH_index >= 0) assistantMsg.tripPlans.splice(LYH_index, 1, plan)
-      else assistantMsg.tripPlans.push(plan)
+      if (LYH_index >= 0) assistantMsg.tripPlans.splice(LYH_index, 1, LYH_merged)
+      else assistantMsg.tripPlans.push(LYH_merged)
       chatStore.updateMessage(msgId, { tripPlans: [...assistantMsg.tripPlans] })
       await scrollToBottom()
     },

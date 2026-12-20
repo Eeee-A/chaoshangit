@@ -80,6 +80,14 @@ class Settings(BaseSettings):
     MAX_CONCURRENT_PLANS: int = 3          # Phase 5.2: 最大并行方案数
     PLAN_MAX_RETRIES: int = 1              # Phase 5.2: 单方案失败最大重试次数
 
+    # --- RP-003 并发行程生成 ---
+    LYH_PLAN_MODEL_CONCURRENCY: int = 2              # 每请求最多同时进行的模型调用数
+    LYH_GLOBAL_MODEL_CONCURRENCY: int = 4            # 进程内普通请求共享的模型调用上限
+    LYH_PLAN_MODEL_BUDGET_SECONDS: float = 15.0      # 整组模型预算（从请求开始计时）
+    LYH_PLAN_MODEL_ATTEMPT_TIMEOUT_SECONDS: float = 12.0  # 单次模型调用上限，亦受整组截止时间约束
+    LYH_PLAN_MODEL_MAX_TOKENS: int = 1200            # 结构化候选输出的短 token 上限
+    LYH_ENRICHMENT_TIMEOUT_SECONDS: float = 8.0      # 目录方案周边增量超时
+
     # --- Cookie ---
     COOKIE_SECURE: bool = False    # 生产环境必须设为 True (HTTPS only)
     COOKIE_SAMESITE: str = "lax"   # lax | strict | none

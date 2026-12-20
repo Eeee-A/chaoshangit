@@ -30,7 +30,8 @@ def _cached_qwen_llm(temperature: float, streaming: bool, request_timeout: int,
 
 def get_llm(temperature: float = 0.7, streaming: bool = True, request_timeout: int = 30,
             max_tokens: int | None = None, model_kwargs: dict | None = None,
-            reasoning_level: str | None = None, *, LYH_rejected_models=None):
+            reasoning_level: str | None = None, *, LYH_rejected_models=None,
+            LYH_deadline: float | None = None):
     """获取 LLM 实例。
 
     两种模式：
@@ -53,7 +54,7 @@ def get_llm(temperature: float = 0.7, streaming: bool = True, request_timeout: i
 
         return LYH_route_llm(
             LYH_rejected_models, reasoning_level or "low", temperature, request_timeout,
-            max_tokens, model_kwargs,
+            max_tokens, model_kwargs, LYH_deadline=LYH_deadline,
         )
 
     # Phase 6: 使用模型选择器
