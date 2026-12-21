@@ -584,3 +584,176 @@ body.journey-user .image-viewer-overlay :is(button,[role="button"]):focus-visibl
   }
   .journey-ui .skeleton-wrapper .shimmer { animation: none; }
 }
+
+/* Discovery covers keep the actual location photography inside the page header. */
+.journey-ui :is(.food-list-page,.heritage-list-page,.xinqi-list-page,.festival-page) .content-box,
+.journey-ui .community-page .community-content {
+  width: min(100% - clamp(16px, 5vw, 72px), 1190px);
+  margin: clamp(16px, 3vw, 38px) auto 44px;
+  padding: 0;
+  background: transparent;
+  backdrop-filter: none;
+}
+.journey-ui .community-page .community-content { max-width: 860px; }
+.journey-ui .page-hero.journey-section-cover {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  min-height: 210px;
+  margin: 12px 0 22px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--journey-rule);
+  border-left: 3px solid var(--journey-rust);
+  border-radius: 0 8px 8px 0;
+  background: var(--journey-white);
+}
+.journey-ui .journey-section-copy {
+  align-self: center;
+  padding: clamp(18px, 3.7vw, 48px);
+}
+.journey-ui .page-hero.journey-section-cover h1 {
+  margin: 0 0 8px;
+  color: var(--journey-ink);
+  font: 600 clamp(1.95rem, 4vw, 3.5rem)/1.16 var(--font-display);
+  letter-spacing: -.025em;
+}
+.journey-ui .page-hero.journey-section-cover p {
+  margin: 0 0 13px;
+  color: var(--journey-muted);
+  font-size: clamp(.9rem, 1.55vw, 1.05rem);
+  line-height: 1.6;
+}
+.journey-ui .page-hero.journey-section-cover .section-divider { margin: 0; }
+.journey-ui .page-hero.journey-section-cover .journey-section-photo {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  min-height: 120px;
+  border-inline-start: 1px solid var(--journey-rule);
+}
+.journey-ui .journey-section-photo .bg-overlay { display: none; }
+.journey-ui .journey-section-photo .bg-slide { transition-duration: var(--journey-panel-duration); }
+.journey-ui :is(.food-list-page,.heritage-list-page,.xinqi-list-page,.festival-page,.community-page,.search-page)
+  :is(.category-bar,.filter-bar,.feed-toolbar,.filter-tabs) {
+  padding: 10px 12px;
+  border: 1px solid var(--journey-rule);
+  border-radius: 6px;
+  background: var(--journey-white);
+}
+.journey-ui :is(.category-bar,.filter-bar,.feed-toolbar,.filter-tabs) .tea-pill { border-radius: 5px; }
+.journey-ui :is(.category-bar,.filter-bar,.feed-toolbar,.filter-tabs) .tea-pill.active {
+  color: var(--journey-blue);
+  border-color: var(--journey-blue);
+  background: var(--journey-tide);
+}
+.journey-ui .masonry-container :is(.spot-card,.food-card,.heritage-card) {
+  border: 1px solid var(--journey-rule);
+  border-radius: 7px;
+  background: var(--journey-white);
+  box-shadow: none;
+}
+.journey-ui .masonry-container :is(.spot-card,.food-card,.heritage-card):hover {
+  border-color: var(--journey-blue);
+  transform: none;
+  box-shadow: none;
+}
+.journey-ui :is(.spot-card,.food-card,.heritage-card) :is(.spot-card__plaque,.food-card__plaque,.heritage-card__inner) {
+  border: 0;
+  border-radius: 6px 6px 0 0;
+  background: var(--journey-tide);
+  box-shadow: none;
+}
+.journey-ui :is(.spot-card,.food-card,.heritage-card) :is(.spot-card__body,.food-card__body,.heritage-card__content) {
+  color: var(--journey-ink);
+  background: var(--journey-white);
+}
+.journey-ui :is(.spot-card,.food-card) :is(.spot-card__plaque-label,.food-card__plaque-label) {
+  color: var(--journey-blue);
+}
+.journey-ui :is(.spot-card,.heritage-card,.food-card,.event-card,.result-card,.post-card) :is(h3,h4) {
+  font-family: var(--font-display);
+}
+.journey-ui :is(.food-list-page,.xinqi-list-page,.heritage-list-page,.festival-page,.search-page) :is(.event-card,.result-card) {
+  border: 1px solid var(--journey-rule);
+  border-radius: 7px;
+  background: var(--journey-white);
+  box-shadow: none;
+}
+.journey-ui .festival-page .event-date-badge {
+  color: var(--journey-rust);
+  background: var(--journey-paper);
+  border-color: var(--journey-rule);
+}
+
+/* Reading pages reuse the layout cues from the V7 heritage detail. */
+.journey-ui .xinqi-detail-page .deco-bg,
+.journey-ui .festival-detail-wrapper .side-decorations,
+.journey-ui .festival-detail-page .decorations { display: none; }
+.journey-ui :is(.xinqi-detail-page .zone-header,.food-detail-page .info-section,.festival-detail-page .page-hero,
+  .trip-detail-page .trip-hero,.community-page .page-header,.post-create-page .page-header,.profile-page .page-header) {
+  padding: clamp(15px, 2.6vw, 30px);
+  border: 1px solid var(--journey-rule);
+  border-left: 3px solid var(--journey-rust);
+  border-radius: 0 7px 7px 0;
+  background: var(--journey-white);
+}
+.journey-ui :is(.xinqi-detail-page .xinqi-title,.food-detail-page .info-header h1,.festival-detail-page .page-hero h1,
+  .trip-detail-page .trip-hero h1,.post-detail-page h1) {
+  color: var(--journey-ink);
+  font-family: var(--font-display);
+}
+.journey-ui :is(.xinqi-detail-page,.food-detail-page,.heritage-detail-page,.festival-detail-page,.trip-detail-page)
+  :is(.zone-gallery,.zone-video,.image-card,.hero-image,.detail-content,.trip-map-section,.plan-day) {
+  border: 1px solid var(--journey-rule);
+  border-radius: 7px;
+  background-color: var(--journey-white);
+  box-shadow: none;
+}
+.journey-ui .xinqi-detail-page :is(.desc-block,.detail-block),
+.journey-ui .festival-detail-page .detail-content { padding: clamp(14px, 2vw, 22px); }
+.journey-ui .trip-detail-page .trip-hero { text-align: start; }
+.journey-ui .trip-detail-page .trip-meta { justify-content: flex-start; flex-wrap: wrap; }
+
+/* Account, community, search and conversation surfaces belong to the same visitor theme. */
+.journey-ui :is(.search-page .search-header,.post-create-page .form-card,.post-detail-page .post-full,
+  .post-detail-page .comment-item,.profile-page .user-card,.profile-page .profile-main,.not-found .empty-state) {
+  border: 1px solid var(--journey-rule);
+  border-radius: 8px;
+  background: var(--journey-white);
+  box-shadow: none;
+}
+.journey-ui .search-page .search-header { padding: 14px; }
+.journey-ui .not-found .empty-state { max-width: min(100% - 24px, 460px); padding: 24px; }
+.journey-ui :is(.chat-page .chat-container,.messages-page .messages-container) {
+  border: 1px solid var(--journey-rule);
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--journey-white);
+}
+.journey-ui :is(.chat-page,.messages-page) :is(.chat-sidebar,.conv-sidebar,.session-drawer,.chat-input-bar,.chat-input) {
+  border-color: var(--journey-rule);
+  background: var(--journey-paper);
+}
+.journey-ui .chat-page :is(.chat-main-header,.intent-nav) {
+  color: var(--journey-ink);
+  background: var(--journey-tide);
+}
+.journey-ui .chat-page .chat-main-header :is(button,.chat-title,.chat-subtitle) { color: var(--journey-blue); }
+.journey-ui .chat-page .chat-main-header .chat-seal {
+  color: #fff;
+  border-color: var(--journey-blue);
+  background: var(--journey-blue);
+}
+.journey-ui .chat-page .porcelain-bar { height: 2px; background: var(--journey-rust); }
+.journey-ui :is(.chat-page,.messages-page,.profile-page) :is(.session-item,.conv-item,.nav-item).active {
+  color: var(--journey-blue);
+  background: var(--journey-tide);
+}
+@media (max-width: 640px) {
+  .journey-ui .page-hero.journey-section-cover { grid-template-columns: minmax(0, 1fr); }
+  .journey-ui .page-hero.journey-section-cover .journey-section-photo {
+    min-height: 100px;
+    border-inline-start: 0;
+    border-top: 1px solid var(--journey-rule);
+  }
+}

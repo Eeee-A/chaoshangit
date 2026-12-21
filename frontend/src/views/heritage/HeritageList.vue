@@ -1,25 +1,26 @@
 <template>
   <div class="heritage-list-page">
-    <!-- 背景轮播 -->
-    <div class="bg-carousel">
-      <img
-        v-for="(bg, i) in bgImages"
-        :key="i"
-        :src="bg"
-        class="bg-slide"
-        :class="{ active: currentBg === i }"
-        alt=""
-      />
-      <div class="bg-overlay" />
-    </div>
 
     <div class="content-box">
       <BackButton />
     <!-- 页面标题 · 不对称左对齐 -->
-    <div class="page-hero">
-      <h1 class="display-text--section">非遗文化</h1>
-      <p>探索潮汕千年传承的非物质文化遗产</p>
-      <div class="section-divider section-divider--left"></div>
+    <div class="page-hero journey-section-cover">
+      <div class="journey-section-copy">
+        <h1 class="display-text--section">非遗文化</h1>
+        <p>探索潮汕千年传承的非物质文化遗产</p>
+        <div class="section-divider section-divider--left"></div>
+      </div>
+      <div aria-hidden="true" class="journey-section-photo bg-carousel">
+        <img
+          v-for="(bg, i) in bgImages"
+          :key="i"
+          :src="bg"
+          class="bg-slide"
+          :class="{ active: currentBg === i }"
+          alt=""
+        />
+        <div class="bg-overlay" />
+      </div>
     </div>
 
     <!-- 筛选 + 排序 -->
@@ -226,13 +227,11 @@ onMounted(() => {
   abortController = new AbortController()
   fetchData()
   startBgCarousel()
-  document.body.classList.add('heritage-list-open')
 })
 
 onBeforeUnmount(() => {
   abortController?.abort()
   clearInterval(bgTimer)
-  document.body.classList.remove('heritage-list-open')
 })
 </script>
 
@@ -346,11 +345,4 @@ onBeforeUnmount(() => {
 }
 
 /* Masonry is provided by global .masonry-container */
-</style>
-
-<style>
-body.heritage-list-open,
-body.heritage-list-open #app {
-  background: transparent !important;
-}
 </style>

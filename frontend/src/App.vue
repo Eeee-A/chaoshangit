@@ -30,15 +30,8 @@ const route = useRoute()
 
 const searchVisible = ref(false)
 
-const hideLayout = computed(() => {
-  const path = route.path
-  if (path.startsWith('/admin')) return true
-  // 全屏地图页面（如行程规划）不显示 header/footer
-  if (route.meta?.fullMap) return true
-  return false
-})
-
-const isAdminRoute = computed(() => route.path.startsWith('/admin'))
+const isAdminRoute = computed(() => route.meta.requiresAdmin === true)
+const hideLayout = computed(() => isAdminRoute.value || Boolean(route.meta.fullMap))
 watch(isAdminRoute, (LYH_admin) => document.body.classList.toggle('journey-user', !LYH_admin), {
   immediate: true,
   flush: 'sync',

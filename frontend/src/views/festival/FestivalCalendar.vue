@@ -1,25 +1,26 @@
 <template>
   <div class="festival-page">
-    <!-- 背景轮播 -->
-    <div class="bg-carousel">
-      <img
-        v-for="(bg, i) in bgImages"
-        :key="i"
-        :src="bg"
-        class="bg-slide"
-        :class="{ active: currentBg === i }"
-        alt=""
-      />
-      <div class="bg-overlay" />
-    </div>
 
     <div class="content-box">
       <BackButton />
     <!-- 页面标题 · 不对称左对齐 -->
-    <div class="page-hero">
-      <h1 class="display-text--section">民俗节日日历</h1>
-      <p>了解潮汕一年四季的重要民俗活动和节日</p>
-      <div class="section-divider section-divider--left"></div>
+    <div class="page-hero journey-section-cover">
+      <div class="journey-section-copy">
+        <h1 class="display-text--section">民俗节日日历</h1>
+        <p>了解潮汕一年四季的重要民俗活动和节日</p>
+        <div class="section-divider section-divider--left"></div>
+      </div>
+      <div aria-hidden="true" class="journey-section-photo bg-carousel">
+        <img
+          v-for="(bg, i) in bgImages"
+          :key="i"
+          :src="bg"
+          class="bg-slide"
+          :class="{ active: currentBg === i }"
+          alt=""
+        />
+        <div class="bg-overlay" />
+      </div>
     </div>
 
     <!-- 筛选 -->
@@ -191,11 +192,9 @@ async function fetchEvents() {
 onMounted(() => {
   fetchEvents()
   startBgCarousel()
-  document.body.classList.add('festival-page-open')
 })
 onBeforeUnmount(() => {
   clearInterval(bgTimer)
-  document.body.classList.remove('festival-page-open')
 })
 </script>
 
@@ -379,12 +378,5 @@ onBeforeUnmount(() => {
   .event-date-badge { flex-direction: row; gap: 4px; height: auto; padding: 8px 16px; width: auto; }
   .event-body { flex-direction: column; }
   .event-thumb { width: 100%; height: 160px; }
-}
-</style>
-
-<style>
-body.festival-page-open,
-body.festival-page-open #app {
-  background: transparent !important;
 }
 </style>

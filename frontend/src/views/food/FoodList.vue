@@ -1,14 +1,15 @@
 <template>
   <div class="food-list-page">
-    <!-- 背景图 -->
-    <div class="food-bg"></div>
     <div class="content-box">
       <BackButton />
     <!-- 页面标题 · 不对称左对齐 -->
-    <div class="page-hero">
-      <h1 class="display-text--section">潮汕美食</h1>
-      <p>从街头小吃到老字号，品味最地道的潮汕味道</p>
-      <div class="section-divider section-divider--left"></div>
+    <div class="page-hero journey-section-cover">
+      <div class="journey-section-copy">
+        <h1 class="display-text--section">潮汕美食</h1>
+        <p>从街头小吃到老字号，品味最地道的潮汕味道</p>
+        <div class="section-divider section-divider--left"></div>
+      </div>
+      <div aria-hidden="true" class="journey-section-photo food-bg"></div>
     </div>
 
     <!-- 分类筛选 — 茶渍按钮 -->
@@ -198,14 +199,12 @@ async function fetchCategories() {
 
 onMounted(() => {
   abortController = new AbortController()
-  document.body.classList.add('food-list-open')
   fetchCategories()
   fetchFoods()
 })
 
 onUnmounted(() => {
   abortController?.abort()
-  document.body.classList.remove('food-list-open')
 })
 </script>
 
@@ -294,12 +293,5 @@ onUnmounted(() => {
   .toolbar-actions {
     margin-left: 0;
   }
-}
-</style>
-
-<style>
-body.food-list-open,
-body.food-list-open #app {
-  background: transparent !important;
 }
 </style>

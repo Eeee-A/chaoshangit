@@ -1,14 +1,15 @@
 <template>
   <div class="xinqi-list-page">
-    <!-- 背景图 — 首页轮播第三张 -->
-    <div class="xinqi-bg"></div>
     <div class="content-box">
       <BackButton />
       <!-- 页面标题 -->
-      <div class="page-hero">
-        <h1 class="display-text--section">新溪街道</h1>
-        <p>位于汕头市龙湖区，新津河沿线特色点位，感受乡村振兴新风貌</p>
-        <div class="section-divider section-divider--left"></div>
+      <div class="page-hero journey-section-cover">
+        <div class="journey-section-copy">
+          <h1 class="display-text--section">新溪街道</h1>
+          <p>位于汕头市龙湖区，新津河沿线特色点位，感受乡村振兴新风貌</p>
+          <div class="section-divider section-divider--left"></div>
+        </div>
+        <div aria-hidden="true" class="journey-section-photo xinqi-bg"></div>
       </div>
 
       <!-- 分类筛选 -->
@@ -79,13 +80,11 @@ async function fetchSpots() {
 
 onMounted(() => {
   abortController = new AbortController()
-  document.body.classList.add('food-list-open')
   fetchSpots()
 })
 
 onUnmounted(() => {
   abortController?.abort()
-  document.body.classList.remove('food-list-open')
 })
 </script>
 
@@ -100,7 +99,7 @@ onUnmounted(() => {
   position: fixed;
   inset: 0;
   z-index: 0;
-  background: url('/images/homehero3.png') center/cover no-repeat;
+  background: url('/uploads/images/xinqi/北中种养农民专业合作社/01.jpg') center/cover no-repeat;
 }
 
 .content-box {
@@ -146,12 +145,5 @@ onUnmounted(() => {
   .page-hero h1 {
     font-size: 32px;
   }
-}
-</style>
-
-<style>
-body.food-list-open,
-body.food-list-open #app {
-  background: transparent !important;
 }
 </style>
