@@ -1214,49 +1214,31 @@ function showAllPlans() {
   resultDriving.resetHighlight()
 }
 
-// 全屏地图就绪后，保存 AMap 实例 + 恢复之前持久化的路线
-function onDiscoveryMapReady(map) {
-  discoveryMapInst.value = map
-  console.log("[TripCreate] 全屏地图就绪，AMap 实例已保存")
-  // 恢复持久化的搜索地点标记
-  for (const loc of tripStore.searchedLocations) {
-    _ensureLocationMarker(loc)
-  }
-  // 获取用户兴趣数据（收藏+点击），渲染标记
-  fetchUserInterests()
-  // 从持久化方案中恢复路线
-  for (const plan of streamPlans.value) {
-    if (plan.plan_id && !plan.error) {
-      const waypoints = extractPlanWaypoints(plan)
-      if (waypoints.length >= 2) {
-        console.log(`[TripCreate] 恢复路线 plan=${plan.plan_id} waypoints=${waypoints.length}`)
-        const microStops = extractPlanMicroStops(plan)
-        const servicePoints = extractPlanServicePoints(plan)
-        const mandatoryNodes = tripStore.searchedLocations
-          .filter(l => l.activated)
-          .map(l => ({ lng: l.lng, lat: l.lat, name: l.name }))
-        let allMandatoryNodes = mandatoryNodes
-        if (mandatoryNodes.length <= 1) {
-          allMandatoryNodes = [...mandatoryNodes, ...extractDailyActivityNodes(plan).slice(0, 5)]
-        }
-        const days2 = extractPlanDaySegments(plan)
-        discoveryDriving.addPlanRoute(plan.plan_id, waypoints, form.origin, { microStops, servicePoints, mandatoryNodes: allMandatoryNodes, hotels: extractHotelsForMap(plan), days: days2, useDriving: true })
-      }
-    }
+// 两张地图分别从当前方案恢复路线，避免依赖另一张地图的异步绘制结果。
+function LYH_restoreMapRoutes(LYH_driving) {
+  const LYH_round = LYH_tracker.seq
+  for (const LYH_plan of streamPlans.value) {
+    if (!LYH_plan.plan_id || LYH_plan.error) continue
+    const LYH_waypoints = extractPlanWaypoints(LYH_plan)
+    if (LYH_waypoints.length < 2) continue
+    const LYH_opts = LYH_routeOptions(LYH_plan, true, LYH_round)
+    LYH_driving.addPlanRoute(LYH_plan.plan_id, LYH_waypoints, form.origin, LYH_opts)
   }
 }
 
-// 结果地图就绪后，保存实例并重放全屏地图已有的路线
+// 全屏地图就绪后恢复兴趣标记和路线
+function onDiscoveryMapReady(map) {
+  discoveryMapInst.value = map
+  for (const loc of tripStore.searchedLocations) {
+    _ensureLocationMarker(loc)
+  }
+  fetchUserInterests()
+  LYH_restoreMapRoutes(discoveryDriving)
+}
+
 function onResultMapReady(map) {
   resultMapInst.value = map
-  const routes = discoveryDriving.planRoutes.value
-  for (const [planId, route] of Object.entries(routes)) {
-    if (route.waypoints && !resultDriving.planRoutes.value[planId]) {
-      console.log(`[TripCreate] 结果地图就绪，重放路线 plan=${planId}`)
-      const rPlan = streamPlans.value.find(p => p.plan_id === planId)
-      resultDriving.addPlanRoute(planId, route.waypoints, form.origin, { days: extractPlanDaySegments(rPlan), useDriving: true })
-    }
-  }
+  LYH_restoreMapRoutes(resultDriving)
 }
 
 const currentResultPlan = computed(() => {

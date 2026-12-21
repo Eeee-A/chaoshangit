@@ -187,5 +187,7 @@ LYH_test('页面侧不再监听 streamPlans 长度重复绘制路线', () => {
     'TripCreate 不应再存在按 streamPlans 长度重复 addPlanRoute 的 watch',
   )
   const LYH_calls = LYH_src.match(/\.addPlanRoute\(/g) || []
-  LYH_assert.equal(LYH_calls.length, 4, 'addPlanRoute 只保留 LYH_drawPlanRoute（两图各一次）与两张地图就绪恢复')
+  LYH_assert.equal(LYH_calls.length, 3, 'addPlanRoute 只用于两图正常绘制和共用的恢复入口')
+  LYH_assert.match(LYH_src, /function onDiscoveryMapReady\([\s\S]*?LYH_restoreMapRoutes\(discoveryDriving\)\s*\}/)
+  LYH_assert.match(LYH_src, /function onResultMapReady\([\s\S]*?LYH_restoreMapRoutes\(resultDriving\)\s*\}/)
 })
