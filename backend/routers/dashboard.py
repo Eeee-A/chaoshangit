@@ -1,5 +1,6 @@
 """数据大屏路由 — 天气/平台概览。"""
 
+from asyncio import to_thread
 from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
@@ -7,6 +8,7 @@ from sqlalchemy import select, func, desc, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
+from ai.LYH_planning import LYH_load_batch
 from models.dashboard import WeatherRecord
 from models.user import User
 from models.food import Food, FoodCategory
@@ -21,6 +23,77 @@ from utils.response import success, paginated
 from utils.geo import haversine, find_nearest_city, CITY_COORDS
 
 router = APIRouter(prefix="/dashboard", tags=["数据大屏"])
+
+LYH_CHAOSHAN_AREAS = {
+    "汕头": ("汕头", "金平", "龙湖", "濠江", "潮阳", "潮南", "澄海", "南澳"),
+    "潮州": ("潮州", "湘桥", "潮安", "饶平"),
+    "揭阳": ("揭阳", "榕城", "揭东", "揭西", "惠来", "普宁"),
+}
+LYH_SHARED_FOLK_REGIONS = {"潮汕三市", "潮汕各地", "潮汕地区", "潮汕"}
+
+
+def LYH_area_from_label(LYH_label):
+    """只归并有行政区名称的记录。店名和缺少位置的菜品不参与归属。"""
+    LYH_text = (LYH_label or "").strip().removeprefix("广东省")
+    if LYH_text.startswith("广东"):
+        LYH_text = LYH_text.removeprefix("广东")
+    return next(
+        (LYH_city for LYH_city, LYH_aliases in LYH_CHAOSHAN_AREAS.items()
+         if LYH_text.startswith(LYH_aliases)),
+        None,
+    )
+
+
+@router.get("/regions")
+async def LYH_dashboard_regions(LYH_db: AsyncSession = Depends(get_db)):
+    """潮汕三市的真实资源摘要，统计来源分别列出。"""
+    LYH_kinds = ("food", "heritage", "folk", "catalogueFood")
+    LYH_cities = {
+        LYH_city: {LYH_kind: {"count": 0, "items": []} for LYH_kind in LYH_kinds}
+        for LYH_city in LYH_CHAOSHAN_AREAS
+    }
+    LYH_shared = {"count": 0, "items": []}
+    LYH_unknown = {LYH_kind: 0 for LYH_kind in LYH_kinds}
+    LYH_sources = (
+        ("food", select(Food.name, Food.address, FoodCategory.name.label("label"))
+         .join(FoodCategory, Food.category_id == FoodCategory.id, isouter=True)
+         .order_by(Food.view_count.desc(), Food.id)),
+        ("heritage", select(Heritage.name, Heritage.region, Heritage.category.label("label"))
+         .order_by(Heritage.view_count.desc(), Heritage.id)),
+        ("folk", select(FolkEvent.name, FolkEvent.region, FolkEvent.lunar_date.label("label"))
+         .order_by(FolkEvent.event_date.desc(), FolkEvent.id)),
+    )
+
+    def LYH_add(LYH_bucket, LYH_name, LYH_label):
+        LYH_bucket["count"] += 1
+        if len(LYH_bucket["items"]) < 3:
+            LYH_bucket["items"].append({"name": LYH_name, "label": LYH_label or ""})
+
+    for LYH_kind, LYH_query in LYH_sources:
+        for LYH_name, LYH_region, LYH_label in (await LYH_db.execute(LYH_query)).all():
+            LYH_city = LYH_area_from_label(LYH_region)
+            if LYH_city is not None:
+                LYH_add(LYH_cities[LYH_city][LYH_kind], LYH_name, LYH_label)
+            elif LYH_kind == "folk" and (LYH_region or "").strip() in LYH_SHARED_FOLK_REGIONS:
+                LYH_add(LYH_shared, LYH_name, LYH_label)
+            else:
+                LYH_unknown[LYH_kind] += 1
+
+    LYH_version, LYH_catalogue = await to_thread(LYH_load_batch)
+    for LYH_place in LYH_catalogue.values():
+        if LYH_place.get("kind") != "food":
+            continue
+        LYH_city = LYH_area_from_label(LYH_place.get("city") or LYH_place.get("district"))
+        if LYH_city is not None:
+            LYH_add(LYH_cities[LYH_city]["catalogueFood"], LYH_place["name"], LYH_place.get("district"))
+        else:
+            LYH_unknown["catalogueFood"] += 1
+    return success({
+        "cities": LYH_cities,
+        "sharedFolk": LYH_shared,
+        "unassigned": LYH_unknown,
+        "catalogueVersion": LYH_version,
+    })
 
 
 @router.get("/weather")

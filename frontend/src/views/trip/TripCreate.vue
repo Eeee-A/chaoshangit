@@ -44,6 +44,7 @@
           <div class="sidebar-header">
             <div class="sidebar-heading">
               <h2>潮汕行程</h2>
+              <p>写下想去的地方，也给旅程留一点空白。</p>
             </div>
             <button type="button" class="pin-btn sidebar-lock" :aria-pressed="sidebarLocked"
               aria-label="固定行程面板" @click="sidebarLocked = !sidebarLocked">
@@ -203,6 +204,7 @@
             </div>
             <TripCard
               :plans="planResult.plans"
+              :LYH_dayLayout="true"
               :savingEnabled="savingEnabled"
               :activePlanId="activeResultPlanId"
               :saved="hasBeenSaved"
@@ -2764,7 +2766,7 @@ function mockPlan() {
   overflow-y: auto;
   overflow-x: hidden;
   display: none;
-  padding: 20px;
+  padding: 22px;
   min-width: 0;
 }
 
@@ -2784,13 +2786,14 @@ function mockPlan() {
   justify-content: space-between;
   flex-shrink: 0;
   gap: 10px;
-  margin: 0 0 18px;
-  padding: 19px;
-  border-radius: 9px;
+  margin: 0 0 22px;
+  padding: 22px 18px 20px;
+  border-radius: 13px;
   color: #fff9e7;
   background:
-    repeating-radial-gradient(ellipse at 120% 160%, transparent 0 11px, #c6d1ad3d 12px 13px, transparent 14px 22px),
+    repeating-radial-gradient(ellipse at 120% 160%, transparent 0 13px, #c6d1ad36 14px 15px, transparent 16px 24px),
     #193e36;
+  animation: trip-arrive 220ms ease-out both;
 }
 
 .sidebar-header h2 {
@@ -2798,6 +2801,11 @@ function mockPlan() {
   line-height: 1.23;
   margin: 0;
   font-family: var(--font-display, 'Noto Serif SC', serif);
+}
+.sidebar-header p { margin: 8px 0 0; max-width: 24ch; color: #dfecd9; font-size: .83rem; line-height: 1.55; }
+@keyframes trip-arrive {
+  from { opacity: .78; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
 }
 
 /* ── 单页表单 ── */
@@ -2810,10 +2818,10 @@ function mockPlan() {
   --el-color-primary: var(--trip-accent);
 }
 
-.sidebar-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(100px, 0.64fr); gap: 12px; }
+.sidebar-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(100px, 0.64fr); gap: 15px; }
 .sidebar-fields :deep(.el-input-number) { width: 100%; }
 .sidebar-field-heading { display: flex; align-items: start; justify-content: space-between; gap: 10px; }
-.sidebar-form .form-group { margin-bottom: 15px; }
+.sidebar-form .form-group { margin-bottom: 20px; }
 .sidebar-form .form-group label { color: var(--trip-ink); }
 .sidebar-form .form-group small { margin-left: 6px; color: var(--trip-muted); font-weight: 400; }
 .sidebar-form .field-hint { margin: 2px 0 0; color: var(--trip-muted); }
@@ -2830,15 +2838,15 @@ function mockPlan() {
   padding: 3px 7px;
   font-size: 0.72rem;
 }
-.sidebar-form .crowd-number-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-.sidebar-form .pref-grid { gap: 6px; }
+.sidebar-form .crowd-number-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }
+.sidebar-form .pref-grid { gap: 8px; }
 .sidebar-form .crowd-number-btn,
 .sidebar-form .pref-card {
-  min-height: 34px;
+  min-height: 42px;
   min-width: 0;
   padding: 6px 4px;
   border: 1px solid var(--trip-rule);
-  border-radius: 5px;
+  border-radius: 8px;
   background: #fffdfa;
   color: var(--trip-ink);
   box-shadow: none;
@@ -2848,7 +2856,7 @@ function mockPlan() {
 .sidebar-form .crowd-number-btn.selected,
 .sidebar-form .pref-card.on { border-color: var(--trip-accent); background: #e6eee3; color: #194b3e; }
 .sidebar-form .crowd-number-btn:hover,
-.sidebar-form .pref-card:hover { border-color: var(--trip-accent); }
+.sidebar-form .pref-card:hover { border-color: var(--trip-accent); transform: translateY(-1px); }
 .map-sidebar button:focus-visible { outline: 2px solid #257461; outline-offset: 2px; }
 .sidebar-header button:focus-visible { outline-color: #f4deb1; }
 .sidebar-submit { flex-shrink: 0; border-top: 1px solid var(--trip-rule); padding-top: 12px; }
@@ -3009,10 +3017,55 @@ function mockPlan() {
   border: 1px solid var(--trip-rule);
   border-radius: 8px;
 }
+.sidebar-result :deep(.trip-card__content) { display: flex; flex-direction: column; }
+.sidebar-result :deep(.trip-plan__summary) { order: -2; }
+.sidebar-result :deep(.trip-day-section) { order: -1; }
 .sidebar-result :deep(.trip-card__icon) { display: none; }
 .sidebar-result :deep(.trip-card__title) { color: var(--trip-ink); }
 .sidebar-result :deep(.trip-tabs .el-tabs__item.is-active) { color: var(--trip-accent); }
 .sidebar-result :deep(.trip-tabs .el-tabs__active-bar) { background: var(--trip-accent); }
+.sidebar-result :deep(.trip-day-nav) {
+  display: flex; gap: 6px; padding: 3px 2px 8px; overflow-x: auto;
+  scrollbar-width: thin;
+}
+.sidebar-result :deep(.trip-day-nav button) {
+  flex: 0 0 auto; min-width: 74px; padding: 6px 9px; min-height: 36px;
+  font: inherit; font-size: .82rem; color: var(--trip-ink); background: #f7f6ed;
+  border: 1px solid var(--trip-rule); border-radius: 6px; cursor: pointer;
+  transition: background-color .17s, color .17s, border-color .17s;
+}
+.sidebar-result :deep(.trip-day-nav button:hover) { border-color: var(--trip-accent); }
+.sidebar-result :deep(.trip-day-nav button[aria-pressed='true']) {
+  color: white; background: var(--trip-accent); border-color: var(--trip-accent);
+}
+.sidebar-result :deep(.trip-day-accordion) { border: 0; }
+.sidebar-result :deep(.trip-day-accordion .el-collapse-item__header) { display: none; }
+.sidebar-result :deep(.trip-day-accordion .el-collapse-item__wrap) { background: transparent; border: 0; }
+.sidebar-result :deep(.trip-day-accordion .el-collapse-item__content) { padding-bottom: 0; }
+.sidebar-result :deep(.trip-day-accordion .el-collapse-item.is-active .el-collapse-item__content) {
+  animation: trip-arrive 190ms ease-out both;
+}
+.sidebar-result :deep(.trip-day-intro) { padding: 5px 1px 10px; color: var(--trip-ink); }
+.sidebar-result :deep(.trip-day-free) {
+  margin: 6px 0 0; padding: 4px 9px; width: fit-content;
+  border-radius: 4px; background: #f3ead7; color: #604720; font-size: .78rem;
+}
+.sidebar-result :deep(.trip-day-accordion .activity-item) {
+  padding: 8px 4px; border-radius: 0; border-bottom: 1px solid var(--trip-rule);
+}
+.sidebar-result :deep(.trip-day-accordion .activity-time) { color: var(--trip-accent); font-variant-numeric: tabular-nums; }
+.sidebar-result :deep(.trip-day-notes) { margin-top: 3px; }
+.sidebar-result :deep(.trip-day-notes summary) {
+  width: fit-content; color: var(--trip-muted); cursor: pointer; font-size: .75rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-header, .sidebar-result :deep(.trip-day-accordion .el-collapse-item.is-active .el-collapse-item__content) {
+    animation: none;
+  }
+  .map-sidebar, .generate-btn, .sidebar-form .crowd-number-btn, .sidebar-form .pref-card,
+  .sidebar-result :deep(.trip-day-nav button) { transition: none; }
+  .generate-btn:hover, .sidebar-form .crowd-number-btn:hover, .sidebar-form .pref-card:hover { transform: none; }
+}
 
 .result-header {
   display: flex;

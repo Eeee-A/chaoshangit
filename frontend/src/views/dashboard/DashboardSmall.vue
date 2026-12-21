@@ -4,14 +4,11 @@
       <div class="page-header__body">
         <h1>潮汕文化数据大屏</h1>
         <nav class="dashboard-nav" aria-label="跳转到数据分区">
+          <a href="#dashboard-map">地区地图 <span aria-hidden="true">↘</span></a>
           <a href="#dashboard-resources">资源分布 <span aria-hidden="true">↘</span></a>
           <a href="#dashboard-rankings">人气榜单 <span aria-hidden="true">↘</span></a>
         </nav>
       </div>
-      <figure class="dashboard-photo">
-        <img src="/images/homehero2.png" alt="汕头骑楼街景" width="1024" height="823" />
-        <figcaption>汕头骑楼</figcaption>
-      </figure>
     </header>
 
     <section aria-label="平台概览" class="dashboard-overview" :aria-busy="loading.overview">
@@ -30,8 +27,48 @@
       </dl>
     </section>
 
+    <section id="dashboard-map" class="dashboard-section map-section" aria-labelledby="dashboard-map-title">
+      <div class="map-heading">
+        <h2 id="dashboard-map-title">潮汕文化地图</h2>
+        <p>点选地图地区，查看当地的美食、非遗与民俗。</p>
+      </div>
+      <div class="atlas-grid">
+        <LYH_ChaoshanMap v-model="LYH_city" />
+        <aside class="atlas-panel" :aria-busy="LYH_regLoading">
+          <h3 class="atlas-city" aria-live="polite">{{ LYH_city || '潮汕全域' }}</h3>
+          <p v-if="LYH_regLoading" role="status">正在读取地区统计</p>
+          <div v-else-if="LYH_regError" class="atlas-error">
+            <p role="status">地区统计加载失败</p>
+            <button type="button" @click="LYH_loadRegions">重新加载</button>
+          </div>
+          <template v-else>
+            <div :key="LYH_city" class="atlas-resources">
+              <article v-for="LYH_card in LYH_regionCards" :key="LYH_card.kind"
+                :class="['atlas-card', 'atlas-card--' + LYH_card.kind]">
+                <div class="atlas-card-heading">
+                  <h4>{{ LYH_card.title }}</h4>
+                  <span class="atlas-count">{{ LYH_card.count }} <small>{{ LYH_card.unit }}</small></span>
+                </div>
+                <p v-if="LYH_card.scope" class="atlas-note">{{ LYH_card.scope }}</p>
+                <ul v-if="LYH_card.items.length">
+                  <li v-for="(LYH_item, LYH_index) in LYH_card.items" :key="LYH_index">
+                    <span>{{ LYH_item.name }}</span><small v-if="LYH_item.label">{{ LYH_item.label }}</small>
+                  </li>
+                </ul>
+                <p v-else class="atlas-note">暂无明确归属本地区的条目</p>
+              </article>
+            </div>
+            <p class="atlas-foot">
+              跨市民俗 {{ LYH_regions.sharedFolk?.count ?? 0 }} 项，单独统计。
+              未定位的菜品计入上方平台概览。
+            </p>
+          </template>
+        </aside>
+      </div>
+    </section>
+
     <section id="dashboard-resources" class="dashboard-section" aria-labelledby="dashboard-resources-title">
-      <h2 id="dashboard-resources-title">资源分布</h2>
+      <h2 id="dashboard-resources-title">全域资源分布</h2>
       <div class="chart-grid">
         <article class="chart-card chart-card--food">
           <div class="chart-heading">
@@ -109,8 +146,9 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { dashboardApi } from '@/api/dashboard'
+import LYH_ChaoshanMap from './LYH_ChaoshanMap.vue'
 
 // ── 品牌色板 ──
 const C = {
@@ -150,6 +188,47 @@ const overview = ref({
 const weatherData = ref([])
 const loading = ref({ overview: true, weather: true })
 const error = ref({ overview: false, weather: false })
+const LYH_city = ref('')
+const LYH_regions = ref({ cities: {}, sharedFolk: null, catalogueVersion: null })
+const LYH_regLoading = ref(true)
+const LYH_regError = ref(false)
+let LYH_regionRequest
+
+const LYH_regionCards = computed(() => {
+  const LYH_selected = LYH_city.value
+    ? [LYH_regions.value.cities[LYH_city.value]].filter(Boolean)
+    : Object.values(LYH_regions.value.cities)
+  const LYH_summary = (LYH_type) => ({
+    count: LYH_selected.reduce((LYH_total, LYH_stats) => LYH_total + (LYH_stats[LYH_type]?.count || 0), 0),
+    items: LYH_city.value
+      ? LYH_selected[0]?.[LYH_type]?.items || []
+      : LYH_selected.flatMap(LYH_stats => LYH_stats[LYH_type]?.items.slice(0, 1) || []),
+  })
+  const LYH_platformFood = LYH_summary('food')
+  const LYH_useCatalogue = Boolean(LYH_regions.value.catalogueVersion)
+  return [
+    { kind: 'food', title: '美食', unit: '条', ...LYH_summary(LYH_useCatalogue ? 'catalogueFood' : 'food'),
+      scope: LYH_useCatalogue ? '路线目录餐饮 · 平台已定位 ' + LYH_platformFood.count + ' 条' : '平台已定位美食' },
+    { kind: 'heritage', title: '非遗', unit: '项', ...LYH_summary('heritage') },
+    { kind: 'folk', title: '民俗', unit: '项', ...LYH_summary('folk') },
+  ]
+})
+
+async function LYH_loadRegions() {
+  LYH_regionRequest?.abort()
+  const LYH_request = new AbortController()
+  LYH_regionRequest = LYH_request
+  LYH_regLoading.value = true
+  LYH_regError.value = false
+  try {
+    const LYH_data = await dashboardApi.regions(LYH_request.signal)
+    if (!LYH_request.signal.aborted) LYH_regions.value = LYH_data
+  } catch {
+    if (!LYH_request.signal.aborted) LYH_regError.value = true
+  } finally {
+    if (!LYH_request.signal.aborted) LYH_regLoading.value = false
+  }
+}
 
 // ── 数据加载 ──
 async function loadOverview() {
@@ -190,7 +269,9 @@ async function loadWeather() {
 onMounted(() => {
   loadOverview()
   loadWeather()
+  LYH_loadRegions()
 })
+onBeforeUnmount(() => LYH_regionRequest?.abort())
 
 // ── 图表 Options ──
 
@@ -452,45 +533,25 @@ function hexToRgb(hex) {
 }
 
 .page-header {
-  display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
-  min-height: 235px;
   background: #173b32;
   color: #fff7e6;
   border-radius: 12px;
   overflow: hidden;
 }
 .page-header__body {
-  padding: clamp(24px, 4vw, 58px);
-  display: grid;
-  align-content: center;
-  justify-items: start;
-  gap: 27px;
+  padding: clamp(17px, 3.4vw, 34px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 13px 22px;
   background: repeating-radial-gradient(ellipse at 119% 135%, transparent 0 13px, #c8d8b52d 14px 15px, transparent 16px 27px);
 }
 .page-header h1 {
   margin: 0;
-  font: 700 clamp(1.9rem, 3.8vw, 3.45rem)/1.14 var(--font-display, 'Noto Serif SC', serif);
+  font: 700 clamp(1.68rem, 3.2vw, 2.85rem)/1.14 var(--font-display, 'Noto Serif SC', serif);
   letter-spacing: 0.035em;
   text-wrap: balance;
-}
-.dashboard-photo { position: relative; min-height: 160px; margin: 0; }
-.dashboard-photo img {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 61%;
-}
-.dashboard-photo figcaption {
-  position: absolute;
-  bottom: 13px;
-  right: 16px;
-  padding: 3px 8px;
-  border-radius: 4px;
-  color: #fff;
-  background: #24241cdd;
-  font-size: 0.72rem;
 }
 .dashboard-nav, .chart-switch { display: flex; flex-wrap: wrap; gap: 7px; }
 .dashboard-nav a {
@@ -503,7 +564,7 @@ function hexToRgb(hex) {
 }
 .dashboard-nav a:hover, .dashboard-nav a:focus-visible { background: #d8ebbd30; }
 
-.dashboard-overview { margin: 13px 0 36px; }
+.dashboard-overview { margin: 13px 0 24px; }
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -535,6 +596,54 @@ function hexToRgb(hex) {
   border-left: 3px solid #a95f3f;
   font: 700 1.38rem/1.2 var(--font-display, 'Noto Serif SC', serif);
 }
+.map-section { margin-top: 23px; }
+.map-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 11px;
+}
+.map-heading h2, .map-heading p { margin: 0; }
+.map-heading p { color: var(--dash-muted); font-size: .84rem; }
+.atlas-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(280px, 1fr);
+  background: #fffdf7;
+  border: 1px solid var(--dash-edge);
+  border-radius: 11px;
+  overflow: hidden;
+}
+.atlas-panel { padding: 15px 17px 13px; min-width: 0; }
+.atlas-city {
+  margin: 0 0 10px;
+  font: 700 1.31rem/1.3 var(--font-display, 'Noto Serif SC', serif);
+  color: var(--dash-ink);
+}
+.atlas-resources { display: grid; gap: 8px; animation: atlas-enter 210ms ease-out both; }
+.atlas-card {
+  background: #f8f5eb;
+  border: 1px solid var(--dash-edge);
+  border-left: 3px solid #a46040;
+  border-radius: 5px;
+  padding: 7px 9px;
+}
+.atlas-card--heritage { border-left-color: #307963; }
+.atlas-card--folk { border-left-color: #88783b; }
+.atlas-card-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.atlas-card h4 { margin: 0; font-size: .91rem; }
+.atlas-count { font-size: 1.21rem; font-weight: 730; font-variant-numeric: tabular-nums; line-height: 1; }
+.atlas-count small { font-size: .67rem; font-weight: 500; }
+.atlas-card ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.atlas-card li { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: .78rem; }
+.atlas-card li span { min-width: 0; overflow-wrap: anywhere; }
+.atlas-card li small { flex: 0 0 auto; max-width: 37%; color: var(--dash-muted); font-size: .69rem; }
+.atlas-note, .atlas-foot { margin: 4px 0 0; color: var(--dash-muted); font-size: .73rem; }
+.atlas-foot { margin-top: 9px; }
+.atlas-error button { border: 1px solid var(--dash-edge); color: var(--dash-ink); background: #fffefa; cursor: pointer; }
+@keyframes atlas-enter { from { opacity: .66; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .atlas-resources { animation: none; } }
 .chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
 .chart-grid--trends { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); }
 .chart-card {
@@ -587,9 +696,9 @@ function hexToRgb(hex) {
 
 @media (max-width: 740px) {
   .dashboard-page { padding-top: 16px; }
-  .page-header { grid-template-columns: 1fr; }
-  .page-header__body { gap: 19px; }
-  .dashboard-photo { min-height: 138px; }
+  .page-header__body { gap: 11px; }
+  .atlas-grid { grid-template-columns: minmax(0, 1fr); }
+  .atlas-panel { padding: 13px 11px; }
   .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .stat-card { border-block-end: 1px solid var(--dash-edge); }
   .stat-card:nth-child(3n + 1) { border-inline-start: 0; }

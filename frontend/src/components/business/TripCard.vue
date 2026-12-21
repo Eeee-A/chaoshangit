@@ -80,15 +80,25 @@
       </div>
 
       <!-- 每日行程 -->
-      <div class="trip-plan__section" v-if="currentPlan.days?.length">
-        <h4>📅 每日行程</h4>
-        <el-collapse v-model="activeDays" accordion>
+      <div class="trip-plan__section" :class="{ 'trip-day-section': LYH_dayLayout }" v-if="currentPlan.days?.length">
+        <h4>{{ LYH_dayLayout ? '每日行程' : '📅 每日行程' }}</h4>
+        <nav v-if="LYH_dayLayout" class="trip-day-nav" aria-label="按天查看行程">
+          <button v-for="LYH_day in currentPlan.days" :key="LYH_day.day" type="button"
+            :aria-pressed="activeDays === LYH_day.day" @click="activeDays = LYH_day.day">
+            第 {{ LYH_day.day }} 天
+          </button>
+        </nav>
+        <el-collapse v-model="activeDays" accordion :class="{ 'trip-day-accordion': LYH_dayLayout }">
           <el-collapse-item
             v-for="day in currentPlan.days"
             :key="day.day"
             :title="`Day ${day.day} · ${day.title}`"
             :name="day.day"
           >
+            <div v-if="LYH_dayLayout" class="trip-day-intro" :key="day.day">
+              <strong>{{ day.title || '第 ' + day.day + ' 天' }}</strong>
+              <p v-if="LYH_freePeriods(day.day)" class="trip-day-free">{{ LYH_freePeriods(day.day) }}留白</p>
+            </div>
             <div
               v-for="act in sortedActivities(day.activities)"
               :key="act.time + act.name"
@@ -99,11 +109,21 @@
               <div class="activity-detail">
                 <strong>{{ act.name }}</strong>
                 <span v-if="act.cost" class="activity-cost">{{ act.cost }}</span>
-                <p class="activity-desc">{{ act.description }}</p>
-                <p v-if="act.LYH_place_info" class="activity-desc">
-                  {{ act.LYH_place_info.source }} · {{ act.LYH_place_info.hours || '营业时段待核' }}
-                  <span v-if="act.LYH_place_info.reservation"> · {{ act.LYH_place_info.reservation }}</span>
-                </p>
+                <details v-if="LYH_dayLayout && (act.description || act.LYH_place_info)" class="trip-day-notes">
+                  <summary>地点说明</summary>
+                  <p v-if="act.description" class="activity-desc">{{ act.description }}</p>
+                  <p v-if="act.LYH_place_info" class="activity-desc">
+                    {{ act.LYH_place_info.source }} · {{ act.LYH_place_info.hours || '营业时段待核' }}
+                    <span v-if="act.LYH_place_info.reservation"> · {{ act.LYH_place_info.reservation }}</span>
+                  </p>
+                </details>
+                <template v-else-if="!LYH_dayLayout">
+                  <p class="activity-desc">{{ act.description }}</p>
+                  <p v-if="act.LYH_place_info" class="activity-desc">
+                    {{ act.LYH_place_info.source }} · {{ act.LYH_place_info.hours || '营业时段待核' }}
+                    <span v-if="act.LYH_place_info.reservation"> · {{ act.LYH_place_info.reservation }}</span>
+                  </p>
+                </template>
                 <el-button v-if="act.LYH_place_id" link size="small" @click="LYH_skipPlace(act)">不感兴趣</el-button>
               </div>
               <button
@@ -296,6 +316,7 @@ function LYH_skipPlace(LYH_activity) {
 
 const props = defineProps({
   plans: { type: Array, default: () => [] },
+  LYH_dayLayout: { type: Boolean, default: false },
   savingEnabled: { type: Boolean, default: true },
   /** 外部控制选中的方案 ID（地图图例 ↔ Tab 双向联动） */
   activePlanId: { type: String, default: null },
@@ -352,6 +373,19 @@ const LYH_currentSlot = computed(() =>
 )
 
 const currentPlan = computed(() => LYH_currentSlot.value?.plan || null)
+
+watch(currentPlan, (LYH_plan) => {
+  if (props.LYH_dayLayout && LYH_plan?.days?.length
+      && !LYH_plan.days.some(LYH_day => LYH_day.day === activeDays.value)) {
+    activeDays.value = LYH_plan.days[0].day
+  }
+})
+
+function LYH_freePeriods(LYH_day) {
+  return [...new Set((currentPlan.value?.LYH_requirements?.LYH_free_periods || [])
+    .filter(LYH_item => LYH_item.day === LYH_day)
+    .map(LYH_item => LYH_item.period).filter(Boolean))].join('、')
+}
 
 /** 当前 Tab 的方案是否正在重新生成 */
 const isRegenerating = computed(() =>
