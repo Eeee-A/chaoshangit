@@ -6,8 +6,8 @@
     <!-- ===== 悬浮侧边栏 ===== -->
     <aside
       class="map-sidebar"
+      aria-label="行程规划"
       :class="{
-        'sidebar--locked': sidebarLocked,
         'sidebar--expanded': sidebarHovered || sidebarLocked,
         'sidebar--wide': hasResult,
         'sidebar--mobile-open': mobilePanelOpen,
@@ -19,17 +19,13 @@
       @focusin="onSidebarFocusIn"
       @focusout="onSidebarFocusOut"
     >
-      <!-- 收起态：图标列（移动端点击底栏展开面板；桌面端 mobile-open 类无样式，点击无副作用） -->
-      <div class="sidebar-collapsed" @click="mobilePanelOpen = !mobilePanelOpen">
-        <button class="pin-btn" :title="sidebarLocked ? '解锁侧边栏' : '锁定侧边栏'" @click="sidebarLocked = !sidebarLocked">
-          {{ sidebarLocked ? '📌' : '📍' }}
+      <div class="sidebar-collapsed">
+        <button type="button" class="pin-btn sidebar-open" aria-label="展开行程面板"
+          @click="sidebarLocked = true; mobilePanelOpen = true">
+          <el-icon aria-hidden="true"><Guide /></el-icon>
+          <span>行程</span>
+          <el-icon class="sidebar-open__arrow" aria-hidden="true"><ArrowRight /></el-icon>
         </button>
-        <div class="collapsed-icons">
-          <span class="ci-icon" title="出发地">🚗</span>
-          <span class="ci-icon" title="人群">👥</span>
-          <span class="ci-icon" title="偏好">🍲</span>
-          <span class="ci-icon" title="生成">✨</span>
-        </div>
       </div>
 
       <!-- 展开态：表单 + 结果 -->
@@ -46,93 +42,98 @@
         </button>
         <template v-if="!hasResult">
           <div class="sidebar-header">
-            <button class="pin-btn" :title="sidebarLocked ? '解锁' : '锁定'" @click="sidebarLocked = !sidebarLocked">
-              {{ sidebarLocked ? '📌' : '📍' }}
+            <div class="sidebar-heading">
+              <h2>潮汕行程</h2>
+            </div>
+            <button type="button" class="pin-btn sidebar-lock" :aria-pressed="sidebarLocked"
+              aria-label="固定行程面板" @click="sidebarLocked = !sidebarLocked">
+              <el-icon aria-hidden="true"><component :is="sidebarLocked ? Lock : Unlock" /></el-icon>
             </button>
-            <h2>AI 智能行程规划</h2>
-            <p>探索潮汕，定制你的专属旅程</p>
           </div>
 
           <!-- 单页滚动表单 -->
           <div class="sidebar-form">
-            <div class="form-group">
-              <label>📍 出发城市</label>
-              <el-input v-model="form.origin" placeholder="如：深圳、广州" maxlength="20" size="large" />
+            <div class="sidebar-fields">
+              <div class="form-group">
+                <label for="trip-origin">出发城市</label>
+                <el-input id="trip-origin" v-model="form.origin" placeholder="如：深圳、广州" maxlength="20" size="large" />
+              </div>
+              <div class="form-group">
+                <label for="trip-day-count">行程天数</label>
+                <el-input-number id="trip-day-count" v-model="form.days" :min="1" :max="14" size="large" controls-position="right" />
+              </div>
             </div>
 
             <div class="form-group">
-              <label>📅 行程天数</label>
-              <el-input-number v-model="form.days" :min="1" :max="14" size="large" controls-position="right" />
-              <span class="field-hint">建议 3-5 天可覆盖核心景点</span>
-            </div>
-
-            <div class="form-group">
-              <label>💰 预算档位</label>
+              <div class="sidebar-field-heading">
+                <label>人均预算</label>
+                <span class="sidebar-budget-label">{{ budgetTypeLabel }}</span>
+              </div>
               <div class="budget-slider-wrap">
                 <el-slider
                   v-model="form.budgetAmount"
                   :min="500"
                   :max="6000"
                   :step="100"
-                  :marks="budgetMarks"
                   show-input
+                  aria-label="人均全程预算"
                   :format-tooltip="formatBudgetTooltip"
                   size="large"
                 />
-                <div class="budget-type-badge" :class="'budget-' + form.budget">
-                  {{ budgetTypeLabel }}
-                </div>
               </div>
-              <span class="field-hint">每人全程预算。路线会分列参考价、估算价及待核费用。</span>
+              <span class="field-hint">¥500–6,000 · 按每人全程估算</span>
             </div>
 
             <div class="form-group">
-              <label>👥 出行人数</label>
-              <div class="crowd-number-grid">
+              <label>出行人数</label>
+              <div class="crowd-number-grid" role="group" aria-label="出行人数">
                 <button
                   v-for="n in crowdNumberOptions" :key="n.value"
+                  type="button"
+                  :aria-label="n.label"
+                  :aria-pressed="form.crowd_type === n.value"
                   :class="['crowd-number-btn', { selected: form.crowd_type === n.value }]"
                   @click="form.crowd_type = n.value"
                 >
-                  {{ n.label }}
+                  {{ n.value === '7+' ? '7+' : n.label }}
                 </button>
               </div>
             </div>
 
             <div class="form-group">
-              <label>🏷️ 兴趣偏好（多选）</label>
-              <div class="pref-grid">
-                <div
+              <label>兴趣偏好 <small>可多选</small></label>
+              <div class="pref-grid" role="group" aria-label="兴趣偏好">
+                <button
                   v-for="p in prefOptions" :key="p.value"
+                  type="button"
+                  :aria-pressed="form.preferences.includes(p.value)"
                   :class="['pref-card', { on: form.preferences.includes(p.value) }]"
                   @click="togglePref(p.value)"
                 >
                   <span class="pref-label">{{ p.label }}</span>
-                </div>
+                </button>
               </div>
               <div v-if="form.preferences.length === 0" class="pref-warning">
-                ⚠️ 请至少选择一项偏好
+                请至少选择一项偏好
               </div>
             </div>
 
             <div class="form-group">
-              <label>📝 行程名称</label>
-              <el-input v-model="form.title" placeholder="如：潮汕三日美食之旅" maxlength="100" size="large" />
+              <label for="trip-title">行程名称</label>
+              <el-input id="trip-title" v-model="form.title" placeholder="如：潮汕三日美食之旅" maxlength="100" size="large" />
             </div>
             <div class="form-group">
-              <label>本次行程要求</label>
-              <el-input v-model="form.LYH_brief" type="textarea" :rows="2" maxlength="1200"
+              <label for="trip-brief">必去地点与其他要求</label>
+              <el-input id="trip-brief" v-model="form.LYH_brief" type="textarea" :rows="2" maxlength="1200"
                 placeholder="例如：一定去广济桥，想吃卤鹅，第二天下午留空" />
             </div>
 
-            <button
-              class="generate-btn"
-              :disabled="!canGenerate || generating"
-              @click="generatePlan"
-            >
-              <el-icon v-if="generating" class="is-loading"><Loading /></el-icon>
-              <span v-if="generating">AI 正在规划中...</span>
-              <span v-else>✨ AI 智能规划</span>
+          </div>
+          <div class="sidebar-submit">
+            <button type="button" class="generate-btn" :disabled="!canGenerate || generating" @click="generatePlan">
+              <span>{{ generating ? '正在生成行程' : '生成行程' }}</span>
+              <el-icon v-if="generating" class="is-loading" aria-hidden="true"><Loading /></el-icon>
+              <el-icon v-else aria-hidden="true"><ArrowRight /></el-icon>
             </button>
           </div>
         </template>
@@ -571,7 +572,7 @@
 import { ref, reactive, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Loading } from '@element-plus/icons-vue'
+import { ArrowRight, Guide, Loading, Lock, Unlock } from '@element-plus/icons-vue'
 import { foodApi } from '@/api/food'
 import { heritageApi } from '@/api/heritage'
 import { eventApi } from '@/api/event'
@@ -2679,17 +2680,20 @@ function mockPlan() {
    侧边栏 — 3 态宽度过渡
    ========================================== */
 .map-sidebar {
+  --trip-paper: #faf7ef;
+  --trip-ink: #1c3430;
+  --trip-muted: #52665d;
+  --trip-rule: #d9ded1;
+  --trip-accent: #22594b;
   position: absolute;
   left: 0;
   top: 0;
   bottom: 0;
   z-index: 1000;
   width: 60px;
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border-right: 1px solid oklch(0 0 0 / 0.08);
-  box-shadow: 4px 0 24px oklch(0.15 0.02 25 / 0.10);
+  background: var(--trip-paper);
+  border-right: 1px solid var(--trip-rule);
+  box-shadow: 4px 0 24px #17382b1a;
   transition: width 0.3s cubic-bezier(0.25, 0.1, 0.25, 1);
   display: flex;
   overflow: hidden;
@@ -2733,28 +2737,25 @@ function mockPlan() {
   flex-shrink: 0;
 }
 
-.sidebar--locked .pin-btn {
-  background: oklch(0.53 0.22 25 / 0.1);
-  border-color: var(--brand-red, oklch(0.53 0.22 25));
-}
-
-.collapsed-icons {
-  display: flex;
+.pin-btn.sidebar-open {
+  width: 44px;
+  height: auto;
+  padding: 12px 6px;
   flex-direction: column;
-  align-items: center;
-  gap: 18px;
-  flex: 1;
+  gap: 7px;
+  background: var(--trip-accent);
+  color: #fff;
+  border-color: transparent;
+  font-size: 12px;
+  font-weight: 700;
 }
 
-.ci-icon {
-  font-size: 20px;
-  cursor: default;
-  opacity: 0.6;
-  transition: opacity 0.2s;
-}
-
-.ci-icon:hover {
-  opacity: 1;
+.sidebar-open .el-icon { font-size: 18px; }
+.sidebar-open .sidebar-open__arrow { font-size: 12px; }
+.pin-btn.sidebar-lock {
+  background: #ffffff10;
+  color: #fff;
+  border-color: #ffffff65;
 }
 
 /* ── 展开态内容区 ── */
@@ -2778,31 +2779,79 @@ function mockPlan() {
 }
 
 .sidebar-header {
-  margin-bottom: 20px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid oklch(0 0 0 / 0.06);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-shrink: 0;
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 19px;
+  border-radius: 9px;
+  color: #fff9e7;
+  background:
+    repeating-radial-gradient(ellipse at 120% 160%, transparent 0 11px, #c6d1ad3d 12px 13px, transparent 14px 22px),
+    #193e36;
 }
 
 .sidebar-header h2 {
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: var(--ink, #1a1a1a);
-  margin: 10px 0 4px;
-  font-family: var(--font-display, 'Noto Serif SC', serif);
-}
-
-.sidebar-header p {
-  font-size: 0.82rem;
-  color: var(--muted, #999);
+  font-size: clamp(1.55rem, 2.2vw, 2rem);
+  line-height: 1.23;
   margin: 0;
+  font-family: var(--font-display, 'Noto Serif SC', serif);
 }
 
 /* ── 单页表单 ── */
 .sidebar-form {
   flex: 1;
   overflow-y: auto;
-  padding-right: 4px;
+  padding: 1px 6px 2px 1px;
+  scrollbar-color: #a4b4a5 transparent;
+  scrollbar-width: thin;
+  --el-color-primary: var(--trip-accent);
 }
+
+.sidebar-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(100px, 0.64fr); gap: 12px; }
+.sidebar-fields :deep(.el-input-number) { width: 100%; }
+.sidebar-field-heading { display: flex; align-items: start; justify-content: space-between; gap: 10px; }
+.sidebar-form .form-group { margin-bottom: 15px; }
+.sidebar-form .form-group label { color: var(--trip-ink); }
+.sidebar-form .form-group small { margin-left: 6px; color: var(--trip-muted); font-weight: 400; }
+.sidebar-form .field-hint { margin: 2px 0 0; color: var(--trip-muted); }
+.sidebar-form :deep(.el-input__wrapper),
+.sidebar-form :deep(.el-textarea__inner) { background: #fffdfa; box-shadow: 0 0 0 1px var(--trip-rule) inset; }
+.sidebar-form :deep(.el-input__wrapper.is-focus),
+.sidebar-form :deep(.el-textarea__inner:focus) { box-shadow: 0 0 0 2px var(--trip-accent) inset; }
+.sidebar-form .budget-slider-wrap { padding: 3px 0 0; margin: 0; }
+.sidebar-budget-label {
+  background: #e6eee3;
+  color: #285547;
+  border-radius: 4px;
+  margin: 0;
+  padding: 3px 7px;
+  font-size: 0.72rem;
+}
+.sidebar-form .crowd-number-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.sidebar-form .pref-grid { gap: 6px; }
+.sidebar-form .crowd-number-btn,
+.sidebar-form .pref-card {
+  min-height: 34px;
+  min-width: 0;
+  padding: 6px 4px;
+  border: 1px solid var(--trip-rule);
+  border-radius: 5px;
+  background: #fffdfa;
+  color: var(--trip-ink);
+  box-shadow: none;
+  font-size: 0.8rem;
+}
+.sidebar-form .pref-label { font-size: 0.82rem; color: inherit; }
+.sidebar-form .crowd-number-btn.selected,
+.sidebar-form .pref-card.on { border-color: var(--trip-accent); background: #e6eee3; color: #194b3e; }
+.sidebar-form .crowd-number-btn:hover,
+.sidebar-form .pref-card:hover { border-color: var(--trip-accent); }
+.map-sidebar button:focus-visible { outline: 2px solid #257461; outline-offset: 2px; }
+.sidebar-header button:focus-visible { outline-color: #f4deb1; }
+.sidebar-submit { flex-shrink: 0; border-top: 1px solid var(--trip-rule); padding-top: 12px; }
 
 .form-group {
   margin-bottom: 18px;
@@ -2920,25 +2969,25 @@ function mockPlan() {
 .generate-btn {
   width: 100%;
   padding: 12px 20px;
-  margin-top: 12px;
+  margin-top: 0;
   border: none;
-  border-radius: 12px;
-  background: var(--gradient-porcelain, linear-gradient(135deg, oklch(0.53 0.22 25), oklch(0.63 0.18 35)));
+  border-radius: 6px;
+  background: var(--trip-accent);
   color: #fff;
   font-size: 1rem;
   font-weight: 700;
   cursor: pointer;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 6px;
   transition: opacity 0.2s, transform 0.2s, box-shadow 0.2s;
-  box-shadow: 0 4px 16px oklch(0.53 0.22 25 / 0.3);
+  box-shadow: 0 2px 6px #22594b29;
 }
 
 .generate-btn:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 6px 24px oklch(0.53 0.22 25 / 0.4);
+  box-shadow: 0 4px 10px #22594b40;
 }
 
 .generate-btn:disabled {
@@ -2954,6 +3003,16 @@ function mockPlan() {
   overflow-y: auto;
   min-width: 0;
 }
+
+.sidebar-result :deep(.trip-card) {
+  background: #fffdfa;
+  border: 1px solid var(--trip-rule);
+  border-radius: 8px;
+}
+.sidebar-result :deep(.trip-card__icon) { display: none; }
+.sidebar-result :deep(.trip-card__title) { color: var(--trip-ink); }
+.sidebar-result :deep(.trip-tabs .el-tabs__item.is-active) { color: var(--trip-accent); }
+.sidebar-result :deep(.trip-tabs .el-tabs__active-bar) { background: var(--trip-accent); }
 
 .result-header {
   display: flex;
@@ -3791,17 +3850,21 @@ function mockPlan() {
   .sidebar-collapsed {
     width: 100%;
     flex-direction: row;
-    justify-content: space-around;
+    justify-content: center;
     align-items: center;
     padding: 0 16px;
     gap: 0;
   }
 
-  .collapsed-icons {
+  .pin-btn.sidebar-open {
+    width: 100%;
     flex-direction: row;
-    gap: 24px;
+    justify-content: center;
+    gap: 8px;
   }
 
+  .sidebar-header { margin-bottom: 12px; padding: 13px; }
+  .sidebar-lock { display: none; }
   .sidebar--expanded .sidebar-collapsed {
     display: flex;
   }

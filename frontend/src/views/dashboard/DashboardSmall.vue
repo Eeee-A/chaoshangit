@@ -1,126 +1,110 @@
 <template>
   <div class="dashboard-page">
-    <!-- 页面标题 -->
-    <div class="page-header">
-      <h1 class="display-text--section">📊 数据大屏</h1>
-      <p>潮汕文化平台实时数据概览</p>
-      <div class="section-divider section-divider--left"></div>
-    </div>
-
-    <!-- 概览卡片 -->
-    <div v-if="loading.overview" class="stat-grid">
-      <div v-for="n in 5" :key="n" class="stat-card stat-card--skeleton">
-        <span class="skeleton-line skeleton-line--lg"></span>
-        <span class="skeleton-line skeleton-line--sm"></span>
+    <header class="page-header">
+      <div class="page-header__body">
+        <h1>潮汕文化数据大屏</h1>
+        <nav class="dashboard-nav" aria-label="跳转到数据分区">
+          <a href="#dashboard-resources">资源分布 <span aria-hidden="true">↘</span></a>
+          <a href="#dashboard-rankings">人气榜单 <span aria-hidden="true">↘</span></a>
+        </nav>
       </div>
-    </div>
-    <div v-else-if="error.overview" class="dash-error">
-      <el-alert type="error" title="概览数据加载失败" :closable="false" show-icon />
-      <el-button size="small" @click="loadOverview" class="retry-btn">重新加载</el-button>
-    </div>
-    <div v-else class="stat-grid">
-      <div class="stat-card stat-card--food">
-        <span class="stat-icon">🍲</span>
-        <div class="stat-info">
-          <strong>{{ overview.total_foods }}</strong>
-          <span>美食条目</span>
+      <figure class="dashboard-photo">
+        <img src="/images/homehero2.png" alt="汕头骑楼街景" width="1024" height="823" />
+        <figcaption>汕头骑楼</figcaption>
+      </figure>
+    </header>
+
+    <section aria-label="平台概览" class="dashboard-overview" :aria-busy="loading.overview">
+      <div v-if="loading.overview" class="stat-grid" aria-hidden="true">
+        <div v-for="n in 5" :key="n" class="stat-card stat-card--skeleton"></div>
+      </div>
+      <div v-else-if="error.overview" class="dash-error">
+        <el-alert type="error" title="概览数据加载失败" :closable="false" show-icon />
+        <el-button size="small" @click="loadOverview">重新加载</el-button>
+      </div>
+      <dl v-else class="stat-grid">
+        <div v-for="LYH_item in LYH_metrics" :key="LYH_item.key" :class="['stat-card', LYH_item.style]">
+          <dt>{{ LYH_item.label }}</dt>
+          <dd>{{ overview[LYH_item.key] ?? '—' }}</dd>
         </div>
-      </div>
-      <div class="stat-card stat-card--heritage">
-        <span class="stat-icon">🎭</span>
-        <div class="stat-info">
-          <strong>{{ overview.total_heritages }}</strong>
-          <span>非遗项目</span>
-        </div>
-      </div>
-      <div class="stat-card stat-card--event">
-        <span class="stat-icon">🎪</span>
-        <div class="stat-info">
-          <strong>{{ overview.total_events }}</strong>
-          <span>民俗活动</span>
-        </div>
-      </div>
-      <div class="stat-card stat-card--post">
-        <span class="stat-icon">💬</span>
-        <div class="stat-info">
-          <strong>{{ overview.total_posts }}</strong>
-          <span>社区动态</span>
-        </div>
-      </div>
-      <div class="stat-card stat-card--chat">
-        <span class="stat-icon">🤖</span>
-        <div class="stat-info">
-          <strong>{{ overview.today_chats }}</strong>
-          <span>今日 AI 咨询</span>
-        </div>
-      </div>
-    </div>
+      </dl>
+    </section>
 
-    <!-- 图表区域 -->
-    <div class="chart-grid">
-      <!-- 美食类型分布 → 环形图 -->
-      <div class="chart-card">
-        <h3>🥧 美食类型分布</h3>
-        <div v-if="loading.overview" class="chart-skeleton"></div>
-        <div v-else-if="!foodTypeOption" class="chart-empty">暂无数据</div>
-        <v-chart v-else :option="foodTypeOption" autoresize class="chart-body" />
-      </div>
+    <section id="dashboard-resources" class="dashboard-section" aria-labelledby="dashboard-resources-title">
+      <h2 id="dashboard-resources-title">资源分布</h2>
+      <div class="chart-grid">
+        <article class="chart-card chart-card--food">
+          <div class="chart-heading">
+            <h3>潮汕美食</h3>
+            <div class="chart-switch" role="group" aria-label="美食统计维度">
+              <button type="button" :aria-pressed="LYH_foodView === 'type'" @click="LYH_foodView = 'type'">菜品与店铺</button>
+              <button type="button" :aria-pressed="LYH_foodView === 'category'" @click="LYH_foodView = 'category'">美食分类</button>
+            </div>
+          </div>
+          <div v-if="loading.overview" class="chart-skeleton"></div>
+          <div v-else-if="!foodTypeOption" class="chart-empty">暂无美食统计</div>
+          <div v-else class="food-chart">
+            <v-chart :option="foodTypeOption" :update-options="{ notMerge: true }" autoresize class="chart-body" />
+            <span v-if="LYH_foodView === 'type'" aria-hidden="true" class="food-chart__total">{{ overview.total_foods }}</span>
+          </div>
+        </article>
 
-      <!-- 非遗地域分布 → 横向柱状图 -->
-      <div class="chart-card">
-        <h3>🏛️ 非遗地域分布</h3>
-        <div v-if="loading.overview" class="chart-skeleton"></div>
-        <div v-else-if="!heritageRegionOption" class="chart-empty">暂无数据</div>
-        <v-chart v-else :option="heritageRegionOption" autoresize class="chart-body" />
+        <article class="chart-card">
+          <div class="chart-heading">
+            <h3>非遗分布</h3>
+            <div class="chart-switch" role="group" aria-label="非遗统计维度">
+              <button v-for="LYH_view in LYH_heritageViews" :key="LYH_view.value" type="button"
+                :aria-pressed="LYH_heritageView === LYH_view.value" @click="LYH_heritageView = LYH_view.value">
+                {{ LYH_view.label }}
+              </button>
+            </div>
+          </div>
+          <div v-if="loading.overview" class="chart-skeleton"></div>
+          <div v-else-if="!LYH_heritageOption" class="chart-empty">暂无非遗统计</div>
+          <v-chart v-else :option="LYH_heritageOption" :update-options="{ notMerge: true }" autoresize class="chart-body" />
+        </article>
       </div>
+    </section>
 
-      <!-- 非遗类型分布 → 饼图 -->
-      <div class="chart-card">
-        <h3>🎭 非遗类型分布</h3>
-        <div v-if="loading.overview" class="chart-skeleton"></div>
-        <div v-else-if="!heritageTypeOption" class="chart-empty">暂无数据</div>
-        <v-chart v-else :option="heritageTypeOption" autoresize class="chart-body" />
+    <section class="dashboard-section" aria-labelledby="dashboard-trends-title">
+      <h2 id="dashboard-trends-title">近期趋势</h2>
+      <div class="chart-grid chart-grid--trends">
+        <article class="chart-card">
+          <div class="chart-heading"><h3>近 7 天平台活跃</h3></div>
+          <div v-if="loading.overview" class="chart-skeleton"></div>
+          <div v-else-if="!activityOption" class="chart-empty">暂无活跃数据</div>
+          <v-chart v-else :option="activityOption" autoresize class="chart-body" />
+        </article>
+        <article class="chart-card">
+          <div class="chart-heading"><h3>各地气温 · 24 小时</h3></div>
+          <div v-if="loading.weather" class="chart-skeleton"></div>
+          <div v-else-if="error.weather" class="dash-error">
+            <el-alert type="warning" title="天气数据加载失败" :closable="false" show-icon />
+            <el-button size="small" @click="loadWeather">重试</el-button>
+          </div>
+          <div v-else-if="!weatherOption" class="chart-empty">暂无天气数据</div>
+          <v-chart v-else :option="weatherOption" autoresize class="chart-body" />
+        </article>
       </div>
+    </section>
 
-      <!-- 近7天活跃趋势 → 折线图 -->
-      <div class="chart-card">
-        <h3>📈 近 7 天活跃趋势</h3>
-        <div v-if="loading.overview" class="chart-skeleton"></div>
-        <div v-else-if="!activityOption" class="chart-empty">暂无数据</div>
-        <v-chart v-else :option="activityOption" autoresize class="chart-body" />
+    <section id="dashboard-rankings" class="dashboard-section" aria-labelledby="dashboard-rankings-title">
+      <h2 id="dashboard-rankings-title">人气榜单</h2>
+      <div class="chart-grid">
+        <article class="chart-card">
+          <div class="chart-heading"><h3>美食浏览量前 8</h3></div>
+          <div v-if="loading.overview" class="chart-skeleton"></div>
+          <div v-else-if="!topFoodsOption" class="chart-empty">暂无美食榜单</div>
+          <v-chart v-else :option="topFoodsOption" autoresize class="chart-body" />
+        </article>
+        <article class="chart-card">
+          <div class="chart-heading"><h3>非遗浏览量前 8</h3></div>
+          <div v-if="loading.overview" class="chart-skeleton"></div>
+          <div v-else-if="!topHeritagesOption" class="chart-empty">暂无非遗榜单</div>
+          <v-chart v-else :option="topHeritagesOption" autoresize class="chart-body" />
+        </article>
       </div>
-
-      <!-- 天气趋势 → 全宽双轴折线 -->
-      <div class="chart-card chart-card--full">
-        <h3>🌤️ 潮汕各地气温趋势（24h）</h3>
-        <div v-if="loading.weather" class="chart-skeleton"></div>
-        <div v-else-if="error.weather" class="dash-error">
-          <el-alert type="warning" title="天气数据加载失败" :closable="false" show-icon />
-          <el-button size="small" @click="loadWeather" class="retry-btn">重试</el-button>
-        </div>
-        <div v-else-if="!weatherOption" class="chart-empty">暂无天气数据</div>
-        <v-chart v-else :option="weatherOption" autoresize class="chart-body chart-body--tall" />
-      </div>
-
-      <!-- 热门美食 Top 8 → 横向柱状图 -->
-      <div class="chart-card">
-        <h3>🔥 热门美食 Top 8</h3>
-        <div v-if="loading.overview" class="chart-skeleton"></div>
-        <div v-else-if="!topFoodsOption" class="chart-empty">暂无数据</div>
-        <v-chart v-else :option="topFoodsOption" autoresize class="chart-body" />
-      </div>
-
-      <!-- 热门非遗 Top 8 → 横向柱状图 -->
-      <div class="chart-card">
-        <h3>🏛️ 热门非遗 Top 8</h3>
-        <div v-if="loading.overview" class="chart-skeleton"></div>
-        <div v-else-if="!topHeritagesOption" class="chart-empty">暂无数据</div>
-        <v-chart v-else :option="topHeritagesOption" autoresize class="chart-body" />
-      </div>
-    </div>
-
-    <!-- 底部说明 -->
-    <p class="dash-footer">数据实时更新 · 由潮汕文化平台提供</p>
+    </section>
   </div>
 </template>
 
@@ -130,15 +114,30 @@ import { dashboardApi } from '@/api/dashboard'
 
 // ── 品牌色板 ──
 const C = {
-  red: '#C0392B',
-  orange: '#E67E22',
-  gold: '#D4A017',
-  teal: '#16A085',
-  navy: '#2C3E50',
-  blue: '#3498DB',
-  green: '#27AE60',
-  purple: '#8E44AD',
+  red: '#a64b38',
+  orange: '#b26b44',
+  gold: '#b98a44',
+  teal: '#2b7161',
+  navy: '#29453b',
+  blue: '#426f87',
+  green: '#4d7951',
+  purple: '#825578',
 }
+
+const LYH_metrics = [
+  { key: 'total_foods', label: '美食条目', style: 'stat-card--food' },
+  { key: 'total_heritages', label: '非遗项目', style: 'stat-card--heritage' },
+  { key: 'total_events', label: '民俗活动', style: 'stat-card--event' },
+  { key: 'total_posts', label: '社区动态', style: 'stat-card--post' },
+  { key: 'today_chats', label: '今日 AI 咨询', style: 'stat-card--chat' },
+]
+const LYH_heritageViews = [
+  { value: 'region', label: '地域' },
+  { value: 'level', label: '等级' },
+  { value: 'type', label: '类型' },
+]
+const LYH_foodView = ref('type')
+const LYH_heritageView = ref('region')
 
 // ── 状态 ──
 const overview = ref({
@@ -195,12 +194,16 @@ onMounted(() => {
 
 // ── 图表 Options ──
 
-/** 环形图 — 美食类型 dish vs shop */
+/** 美食类型与已有分类统计。 */
 const foodTypeOption = computed(() => {
+  if (LYH_foodView.value === 'category') {
+    return LYH_countBar(overview.value.foods_by_category, C.orange)
+  }
   const items = overview.value.foods_by_type || []
   if (!items.length) return null
   const typeLabels = { dish: '菜品', shop: '店铺' }
   return {
+    animationDuration: 320,
     tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
     legend: { bottom: 0, textStyle: { fontSize: 12 } },
     series: [{
@@ -215,34 +218,6 @@ const foodTypeOption = computed(() => {
         value: d.count,
         itemStyle: { color: [C.orange, C.gold, C.teal, C.red, C.blue][i % 5] },
       })),
-    }],
-  }
-})
-
-/** 横向柱状图 — 非遗地域分布 */
-const heritageRegionOption = computed(() => {
-  const items = overview.value.heritages_by_region || []
-  if (!items.length) return null
-  return {
-    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-    grid: { left: '3%', right: '8%', bottom: '2%', top: '4%', containLabel: true },
-    xAxis: { type: 'value', axisLabel: { fontSize: 11 } },
-    yAxis: {
-      type: 'category',
-      data: items.map(d => d.name),
-      axisLabel: { fontSize: 12 },
-      inverse: true,
-    },
-    series: [{
-      type: 'bar',
-      data: items.map((d, i) => ({
-        value: d.count,
-        itemStyle: {
-          color: [C.red, C.orange, C.gold, C.teal][i % 4],
-          borderRadius: [0, 4, 4, 0],
-        },
-      })),
-      barMaxWidth: 28,
     }],
   }
 })
@@ -272,6 +247,23 @@ const heritageTypeOption = computed(() => {
     }],
   }
 })
+
+const LYH_heritageOption = computed(() => {
+  if (LYH_heritageView.value === 'type') return heritageTypeOption.value
+  const LYH_rows = LYH_heritageView.value === 'region'
+    ? overview.value.heritages_by_region
+    : overview.value.heritages_by_level
+  return LYH_countBar(LYH_rows, C.teal)
+})
+
+function LYH_countBar(LYH_rows, LYH_colour) {
+  if (!LYH_rows?.length) return null
+  const LYH_order = [...LYH_rows].sort((LYH_left, LYH_right) => LYH_right.count - LYH_left.count)
+  return topBarOption(LYH_order.map(LYH_row => ({
+    name: LYH_row.name || '未归类',
+    view_count: LYH_row.count,
+  })), LYH_colour)
+}
 
 /** 折线图 — 近 7 天活跃趋势 */
 const activityOption = computed(() => {
@@ -404,8 +396,8 @@ function topBarOption(items, color) {
     },
     yAxis: {
       type: 'category',
-      data: items.map(d => d.name.length > 8 ? d.name.slice(0, 8) + '…' : d.name),
-      axisLabel: { fontSize: 11 },
+      data: items.map(d => d.name),
+      axisLabel: { fontSize: 11, width: 112, overflow: 'truncate' },
       inverse: true,
     },
     series: [{
@@ -419,7 +411,7 @@ function topBarOption(items, color) {
         show: true,
         position: 'right',
         fontSize: 10,
-        color: '#999',
+        color: C.navy,
         formatter: p => p.value >= 10000 ? (p.value / 10000).toFixed(1) + 'w' : p.value,
       },
     }],
@@ -449,180 +441,163 @@ function hexToRgb(hex) {
 
 <style scoped>
 .dashboard-page {
-  max-width: 1200px;
+  --dash-paper: #fbf8ef;
+  --dash-ink: #193a33;
+  --dash-muted: #52635a;
+  --dash-edge: #dedfd1;
+  max-width: 1440px;
   margin: 0 auto;
-  padding: var(--space-2xl) var(--space-md);
+  padding: 30px clamp(15px, 4vw, 60px) 58px;
+  color: var(--dash-ink);
 }
 
-/* ── 页面标题 ── */
-.page-header { margin-bottom: var(--space-2xl); }
-.page-header h1 { font-size: var(--fs-2xl); color: var(--ink); margin: 0 0 var(--space-xs); }
-.page-header p { color: var(--muted); margin: 0 0 var(--space-md); }
+.page-header {
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  min-height: 235px;
+  background: #173b32;
+  color: #fff7e6;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.page-header__body {
+  padding: clamp(24px, 4vw, 58px);
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 27px;
+  background: repeating-radial-gradient(ellipse at 119% 135%, transparent 0 13px, #c8d8b52d 14px 15px, transparent 16px 27px);
+}
+.page-header h1 {
+  margin: 0;
+  font: 700 clamp(1.9rem, 3.8vw, 3.45rem)/1.14 var(--font-display, 'Noto Serif SC', serif);
+  letter-spacing: 0.035em;
+  text-wrap: balance;
+}
+.dashboard-photo { position: relative; min-height: 160px; margin: 0; }
+.dashboard-photo img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 61%;
+}
+.dashboard-photo figcaption {
+  position: absolute;
+  bottom: 13px;
+  right: 16px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  color: #fff;
+  background: #24241cdd;
+  font-size: 0.72rem;
+}
+.dashboard-nav, .chart-switch { display: flex; flex-wrap: wrap; gap: 7px; }
+.dashboard-nav a {
+  padding: 6px 10px;
+  border: 1px solid #b6c6a9a0;
+  border-radius: 4px;
+  color: #fff7e6;
+  font-size: 0.82rem;
+  text-decoration: none;
+}
+.dashboard-nav a:hover, .dashboard-nav a:focus-visible { background: #d8ebbd30; }
 
-/* ── 概览卡片 ── */
+.dashboard-overview { margin: 13px 0 36px; }
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: var(--space-lg);
-  margin-bottom: var(--space-2xl);
-}
-
-.stat-card {
-  background: var(--surface);
-  border-radius: 16px;
-  padding: var(--space-lg) var(--space-xl);
-  display: flex;
-  align-items: center;
-  gap: var(--space-md);
-  box-shadow: 0 2px 8px oklch(0 0 0 / 0.03);
-  transition: transform 0.2s, box-shadow 0.2s;
-  border-left: 4px solid transparent;
-}
-.stat-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 20px oklch(0 0 0 / 0.08);
-}
-.stat-card--food { border-left-color: #E67E22; }
-.stat-card--heritage { border-left-color: #C0392B; }
-.stat-card--event { border-left-color: #D4A017; }
-.stat-card--post { border-left-color: #2C3E50; }
-.stat-card--chat { border-left-color: #3498DB; }
-
-.stat-icon { font-size: 36px; flex-shrink: 0; }
-.stat-info strong {
-  display: block;
-  font-size: 1.8rem;
-  color: var(--ink);
-  line-height: 1.2;
-}
-.stat-info span {
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-
-/* 骨架屏卡片 */
-.stat-card--skeleton {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-sm);
-  padding: var(--space-xl);
-}
-.skeleton-line {
-  display: block;
-  background: linear-gradient(90deg, oklch(0 0 0 / 0.06), oklch(0 0 0 / 0.1), oklch(0 0 0 / 0.06));
-  background-size: 200% 100%;
-  animation: shimmer 1.5s ease-in-out infinite;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0;
+  background: var(--dash-paper);
+  border: 1px solid var(--dash-edge);
   border-radius: 8px;
+  overflow: hidden;
 }
-.skeleton-line--lg { width: 60px; height: 28px; }
-.skeleton-line--sm { width: 80px; height: 14px; }
-
-@keyframes shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
-}
-
-/* ── 图表网格 ── */
-.chart-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-xl);
-}
-
-.chart-card {
-  background: var(--surface);
-  border-radius: 16px;
-  padding: var(--space-lg) var(--space-xl);
-  box-shadow: 0 2px 8px oklch(0 0 0 / 0.03);
-  transition: transform 0.2s, box-shadow 0.2s;
-}
-.chart-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 24px oklch(0 0 0 / 0.08);
-}
-.chart-card h3 {
-  font-size: var(--fs-base);
-  color: var(--ink);
-  margin: 0 0 var(--space-md);
-  font-weight: 600;
-}
-
-.chart-card--full {
-  grid-column: 1 / -1;
-}
-
-.chart-body { height: 300px; width: 100%; }
-.chart-body--tall { height: 380px; }
-
-/* 图表骨架屏 */
-.chart-skeleton {
-  height: 300px;
-  background: linear-gradient(90deg, oklch(0 0 0 / 0.03), oklch(0 0 0 / 0.06), oklch(0 0 0 / 0.03));
-  background-size: 200% 100%;
-  animation: shimmer 1.5s ease-in-out infinite;
-  border-radius: 12px;
-}
-
-.chart-empty {
-  height: 300px;
+.stat-card {
   display: flex;
-  align-items: center;
+  flex-direction: column-reverse;
   justify-content: center;
-  color: var(--muted);
-  font-size: var(--fs-sm);
+  gap: 5px;
+  padding: 16px clamp(12px, 2vw, 24px);
+  border-inline-start: 1px solid var(--dash-edge);
 }
+.stat-card:first-child { border-inline-start: 0; }
+.stat-card dt { color: var(--dash-muted); font-size: 0.82rem; }
+.stat-card dd { margin: 0; font-size: clamp(1.55rem, 2.4vw, 2.35rem); line-height: 1; font-weight: 750; font-variant-numeric: tabular-nums; }
+.stat-card--food dd { color: #9b4c30; }
+.stat-card--heritage dd { color: #1d6956; }
+.stat-card--skeleton { min-height: 89px; background: #eceee1; }
 
-/* ── 错误 / 重试 ── */
-.dash-error {
+.dashboard-section { margin-top: 32px; scroll-margin-top: 78px; }
+.dashboard-section h2 {
+  margin: 0 0 11px;
+  padding-left: 12px;
+  border-left: 3px solid #a95f3f;
+  font: 700 1.38rem/1.2 var(--font-display, 'Noto Serif SC', serif);
+}
+.chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.chart-grid--trends { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); }
+.chart-card {
+  min-width: 0;
+  padding: 13px 16px;
+  border: 1px solid var(--dash-edge);
+  border-radius: 8px;
+  background: #fffdf7;
+}
+.chart-card--food { border-top: 3px solid #ad6747; }
+.chart-heading {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-md);
-  padding: var(--space-xl);
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 37px;
+  margin-bottom: 4px;
 }
-.retry-btn { margin-top: var(--space-sm); }
-
-/* ── 底部 ── */
-.dash-footer {
-  text-align: center;
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  margin-top: var(--space-2xl);
-  padding-top: var(--space-lg);
-  border-top: 1px solid oklch(0 0 0 / 0.06);
+.chart-heading h3 { margin: 0; font-size: 1rem; }
+.chart-switch { padding: 3px; background: #eaede4; border-radius: 5px; gap: 2px; }
+.chart-switch button {
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 5px 7px;
+  background: transparent;
+  color: var(--dash-ink);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
 }
-
-/* ── 移动端 ── */
-@media (max-width: 768px) {
-  .dashboard-page { padding: var(--space-lg) var(--space-sm); }
-
-  .stat-grid {
-    grid-template-columns: repeat(2, 1fr);
-    gap: var(--space-sm);
-  }
-  .stat-card {
-    padding: var(--space-md);
-    flex-direction: column;
-    text-align: center;
-    gap: var(--space-xs);
-  }
-  .stat-icon { font-size: 28px; }
-  .stat-info strong { font-size: 1.4rem; }
-
-  .chart-grid {
-    grid-template-columns: 1fr;
-    gap: var(--space-md);
-  }
-  .chart-card--full { grid-column: 1; }
-
-  .chart-body { height: 260px; }
-  .chart-body--tall { height: 300px; }
-  .chart-skeleton, .chart-empty { height: 260px; }
+.chart-switch button:hover { border-color: #8da296; }
+.chart-switch button[aria-pressed='true'] { background: #245d4c; color: #fff; }
+.chart-switch button:focus-visible { outline: 2px solid #3a816b; outline-offset: 2px; }
+.chart-body, .chart-skeleton, .chart-empty { height: 272px; width: 100%; }
+.food-chart { position: relative; }
+.food-chart__total {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--dash-ink);
+  font-weight: 750;
+  font-size: 1.55rem;
+  pointer-events: none;
 }
+.chart-skeleton { background: #edf0e7; border-radius: 4px; }
+.chart-empty { display: grid; place-items: center; color: var(--dash-muted); font-size: 0.86rem; }
+.dash-error { display: flex; flex-direction: column; align-items: start; gap: 8px; padding: 14px; }
 
-@media (max-width: 480px) {
-  .stat-grid { grid-template-columns: repeat(2, 1fr); }
+@media (max-width: 740px) {
+  .dashboard-page { padding-top: 16px; }
+  .page-header { grid-template-columns: 1fr; }
+  .page-header__body { gap: 19px; }
+  .dashboard-photo { min-height: 138px; }
+  .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stat-card { border-block-end: 1px solid var(--dash-edge); }
+  .stat-card:nth-child(3n + 1) { border-inline-start: 0; }
+  .stat-card:nth-child(n + 4) { border-block-end: 0; }
+  .dashboard-overview { margin-bottom: 25px; }
+  .dashboard-section { margin-top: 24px; }
+  .chart-grid, .chart-grid--trends { grid-template-columns: minmax(0, 1fr); }
+  .chart-body, .chart-skeleton, .chart-empty { height: 260px; }
+  .chart-card { padding-inline: 11px; }
 }
 </style>
