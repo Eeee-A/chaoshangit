@@ -4,7 +4,7 @@
       <AppHeader v-if="!isAdminRoute" @toggle-search="searchVisible = true" />
       <main class="main-content">
         <router-view v-slot="{ Component }">
-          <transition name="page-fade" mode="out-in">
+          <transition :name="isAdminRoute ? 'page-fade' : 'journey-page'" :mode="isAdminRoute ? 'out-in' : undefined">
             <component :is="Component" />
           </transition>
         </router-view>

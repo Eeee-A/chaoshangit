@@ -3045,7 +3045,7 @@ function mockPlan() {
 .sidebar-result :deep(.trip-day-accordion .el-collapse-item__wrap) { background: transparent; border: 0; }
 .sidebar-result :deep(.trip-day-accordion .el-collapse-item__content) { padding-bottom: 0; }
 .sidebar-result :deep(.trip-day-accordion .el-collapse-item.is-active .el-collapse-item__content) {
-  animation: trip-arrive 190ms ease-out both;
+  animation: trip-arrive 180ms ease-out both;
 }
 .sidebar-result :deep(.trip-day-intro) { padding: 5px 1px 10px; color: var(--trip-ink); }
 .sidebar-result :deep(.trip-day-free) {

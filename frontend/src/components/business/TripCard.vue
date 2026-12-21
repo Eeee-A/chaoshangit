@@ -25,7 +25,7 @@
         </div>
 
         <!-- 概览 -->
-        <div class="trip-plan__summary">{{ currentPlan.summary }}</div>
+        <div :key="activePlan" class="trip-plan__summary">{{ currentPlan.summary }}</div>
         <p v-if="currentPlan.LYH_previous_version" class="activity-desc">{{ LYH_previousNote }}</p>
         <p v-if="currentPlan.LYH_previous_version && currentPlan.LYH_error_message" class="trip-slot-reason">
           本轮失败原因：{{ currentPlan.LYH_error_message }}

@@ -621,7 +621,7 @@ function hexToRgb(hex) {
   font: 700 1.31rem/1.3 var(--font-display, 'Noto Serif SC', serif);
   color: var(--dash-ink);
 }
-.atlas-resources { display: grid; gap: 8px; animation: atlas-enter 210ms ease-out both; }
+.atlas-resources { display: grid; gap: 8px; animation: atlas-enter 180ms ease-out both; }
 .atlas-card {
   background: #f8f5eb;
   border: 1px solid var(--dash-edge);
@@ -642,7 +642,7 @@ function hexToRgb(hex) {
 .atlas-note, .atlas-foot { margin: 4px 0 0; color: var(--dash-muted); font-size: .73rem; }
 .atlas-foot { margin-top: 9px; }
 .atlas-error button { border: 1px solid var(--dash-edge); color: var(--dash-ink); background: #fffefa; cursor: pointer; }
-@keyframes atlas-enter { from { opacity: .66; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@keyframes atlas-enter { from { opacity: .86; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .atlas-resources { animation: none; } }
 .chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
 .chart-grid--trends { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); }
