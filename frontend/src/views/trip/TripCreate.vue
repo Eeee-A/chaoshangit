@@ -1,5 +1,5 @@
 <template>
-  <div class="trip-full-page">
+  <div class="trip-full-page trip-atlas-page">
     <BackButton />
     <!-- 常驻播报区：不能放进条件渲染分支（卡片到达 / 进度 / 重连不抢焦点） -->
     <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ LYH_announcement }}</div>
@@ -145,7 +145,15 @@
             <button class="back-btn" @click="resetForm">
               ← 返回编辑
             </button>
-            <span class="result-header__status">{{ LYH_statusText }}</span>
+            <div class="atlas-result-actions">
+              <button v-if="LYH_hasSlotInfo" class="atlas-redo" :disabled="LYH_groupControlsLocked"
+                @click="regeneratePlan">整组重做</button>
+              <span class="result-header__status">{{ LYH_statusText }}</span>
+            </div>
+          </div>
+
+          <div class="atlas-book-title">
+            <h1>{{ form.title?.trim() || `潮汕${form.days}日行` }}</h1>
           </div>
 
           <!-- 步骤指示器 -->
@@ -197,12 +205,12 @@
           </div>
 
           <template v-if="LYH_hasSlotInfo">
-            <div class="form-group">
-              <label>三套路线的共同要求</label>
+            <details class="atlas-brief">
+              <summary>共同要求</summary>
               <el-input v-model="form.LYH_brief" type="textarea" :rows="2" maxlength="1200"
-                :disabled="LYH_groupControlsLocked" placeholder="例如：保留广济桥，18:00 前回酒店" />
-              <el-button :disabled="LYH_groupControlsLocked" @click="regeneratePlan">整组重做</el-button>
-            </div>
+                :disabled="LYH_groupControlsLocked" aria-label="三套路线的共同要求"
+                placeholder="例如：保留广济桥，18:00 前回酒店" />
+            </details>
             <TripCard
               :plans="planResult.plans"
               :LYH_dayLayout="true"
@@ -468,7 +476,7 @@
     </aside>
 
     <!-- ===== 全屏地图 ===== -->
-    <div class="map-main">
+    <div class="map-main" :class="{ 'atlas-map--itinerary': hasResult }">
       <!-- 左上角搜索 — 跟随侧边栏宽度动态偏移 -->
       <div class="map-search-wrapper" :style="{ left: searchLeft + 'px' }">
         <MapSearch :map-instance="discoveryMapInst" @select="onLocationSelect" />
@@ -492,7 +500,8 @@
         height="100%"
         :center="discoveryMapData.center"
         :zoom="11"
-        :markers="discoveryMapData.markers"
+        :markers="hasResult && !LYH_atlasShowPlaces ? LYH_emptyAtlasMarkers : discoveryMapData.markers"
+        :LYH_illustratedMap="true"
         :heatmapData="discoveryMapData.heatmapData"
         :enableZoomFilter="true"
         :enableHoverInfo="true"
@@ -501,6 +510,13 @@
         :showCongestionLegend="discoveryDriving.hasCongestion.value"
         @ready="onDiscoveryMapReady"
       />
+
+      <button v-if="hasResult" type="button" class="atlas-discovery-toggle" :aria-pressed="LYH_atlasShowPlaces"
+        @click="LYH_atlasShowPlaces = !LYH_atlasShowPlaces">周边地点</button>
+      <div v-if="hasResult" class="atlas-map-key" aria-hidden="true">
+        <span><i class="atlas-key-line"></i> 行程路线</span>
+        <span><i class="atlas-key-point"></i> 游览点</span>
+      </div>
 
       <!-- 方案路线切换条 -->
       <div v-if="hasResult" class="route-switcher">
@@ -595,7 +611,7 @@ import BackButton from '@/components/common/BackButton.vue'
 import MapSearch from '@/components/business/MapSearch.vue'
 import SearchLocationList from '@/components/business/SearchLocationList.vue'
 import { planToMapData, platformDataToMapData, extractPlanWaypoints, extractPlanMicroStops, extractPlanServicePoints, extractDailyActivityNodes, extractHotelsForMap, extractPlanDaySegments } from '@/utils/mapAdapter'
-import { useRouteDriving, PLAN_COLORS, LYH_setRouteRound } from '@/composables/useRouteDriving'
+import { useRouteDriving, LYH_ATLAS_PLAN_COLORS, LYH_setRouteRound } from '@/composables/useRouteDriving'
 import {
   LYH_SLOT_IDS,
   LYH_isCompleteCard,
@@ -1115,7 +1131,9 @@ watch(activeResultPlanId, (val) => { tripStore.activeResultPlanId = val })
 // 不再监听 streamPlans 长度重复调用 addPlanRoute（RP-003 D-01：与 nextTick 绘制并发导致图层重复）。
 
 // 路线驾驶实例（全屏地图 + 侧边栏小地图）
-const discoveryDriving = useRouteDriving(discoveryMapInst)
+const discoveryDriving = useRouteDriving(discoveryMapInst, { LYH_atlas: true })
+const LYH_atlasShowPlaces = ref(false)
+const LYH_emptyAtlasMarkers = []
 const resultDriving = useRouteDriving(resultMapInst)
 
 const planResult = computed(() => {
@@ -1273,7 +1291,7 @@ const routeLegend = computed(() =>
     .filter(LYH_planId => streamPlans.value.some(LYH_plan => LYH_plan?.plan_id === LYH_planId && !LYH_plan.error))
     .map(LYH_planId => ({
       planId: LYH_planId,
-      color: PLAN_COLORS[LYH_planId] || '#3366FF',
+      color: LYH_ATLAS_PLAN_COLORS[LYH_planId] || '#3366FF',
       label: `方案${LYH_planId}`,
     }))
 )
@@ -4058,3 +4076,5 @@ function mockPlan() {
   }
 }
 </style>
+
+<style src="../../assets/styles/route-atlas.css"></style>

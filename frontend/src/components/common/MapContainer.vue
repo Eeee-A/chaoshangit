@@ -101,6 +101,7 @@ const props = defineProps({
   /** 是否显示拥堵图例 */
   showCongestionLegend: { type: Boolean, default: false },
   LYH_paperMap: { type: Boolean, default: false },
+  LYH_illustratedMap: { type: Boolean, default: false },
 })
 
 // ── Emits ──
@@ -131,10 +132,14 @@ function LYH_mountLandmarkArt(LYH_map, LYH_AMap) {
     { name: '开元寺', kind: 'temple', position: [116.648963, 23.663056] },
     { name: '广济桥', kind: 'bridge', position: [116.652732, 23.662858] },
   ]
+  if (props.LYH_illustratedMap) {
+    LYH_places.push({ name: '广济门城楼', kind: 'gate', position: [116.652241, 23.662959] })
+  }
   for (const LYH_place of LYH_places) {
     const LYH_art = document.createElement('span')
     LYH_art.className = 'journey-landmark journey-landmark--' + LYH_place.kind
     LYH_art.setAttribute('aria-hidden', 'true')
+    if (props.LYH_illustratedMap) LYH_art.classList.add('atlas-landmark')
     const LYH_ink = document.createElement('i')
     const LYH_title = document.createElement('span')
     LYH_title.textContent = LYH_place.name
@@ -142,7 +147,7 @@ function LYH_mountLandmarkArt(LYH_map, LYH_AMap) {
     LYH_map.add(new LYH_AMap.Marker({
       position: LYH_place.position,
       anchor: 'bottom-center',
-      offset: new LYH_AMap.Pixel(0, -20),
+      offset: new LYH_AMap.Pixel(LYH_place.kind === 'gate' ? -38 : LYH_place.kind === 'bridge' && props.LYH_illustratedMap ? 39 : 0, -20),
       content: LYH_art,
       zooms: [15, 20],
       clickable: false,
@@ -206,6 +211,7 @@ async function initMap() {
       center: [lng, lat],
       zoom: props.zoom,
       ...(props.LYH_paperMap ? { mapStyle: LYH_atlasStyle } : {}),
+      ...(props.LYH_illustratedMap ? { mapStyle: 'amap://styles/fresh', features: ['bg', 'road', 'building'] } : {}),
       resizeEnable: true,
       dragEnable: props.interactive,
       zoomEnable: props.interactive,

@@ -64,6 +64,8 @@ export const PLAN_COLORS = {
   C: '#0091FF', // 科技蓝 — 综合
 }
 
+export const LYH_ATLAS_PLAN_COLORS = { A: '#145772', B: '#9a572e', C: '#626c94' }
+
 // ── 双层样式预设（高德原生路线风格）──
 const DEFAULT_STYLE = {
   outline: { strokeWeight: 8, strokeOpacity: 0.35, lineJoin: 'round', lineCap: 'round' },
@@ -222,7 +224,16 @@ function _pointToSegmentKm(p, a, b) {
   }
 }
 
-export function useRouteDriving(mapRef) {
+export function useRouteDriving(mapRef, { LYH_atlas = false } = {}) {
+  const LYH_routeColors = LYH_atlas ? LYH_ATLAS_PLAN_COLORS : PLAN_COLORS
+  const LYH_defaultStyle = LYH_atlas ? {
+    outline: { ...DEFAULT_STYLE.outline, strokeColor: '#fff9e9', strokeOpacity: .94 },
+    core: { ...DEFAULT_STYLE.core, showDir: false },
+  } : DEFAULT_STYLE
+  const LYH_highlightStyle = LYH_atlas ? {
+    outline: { ...HIGHLIGHTED_STYLE.outline, strokeColor: '#fff9e9', strokeOpacity: .98 },
+    core: { ...HIGHLIGHTED_STYLE.core, showDir: false },
+  } : HIGHLIGHTED_STYLE
   // ── 响应式状态 ──
   const planRoutes = ref({})
   const highlightedPlanId = ref(null)
@@ -340,7 +351,7 @@ export function useRouteDriving(mapRef) {
       return
     }
 
-    const color = PLAN_COLORS[planId] || '#3366FF'
+    const color = LYH_routeColors[planId] || '#3366FF'
     loading.value = true
 
     try {
@@ -439,11 +450,11 @@ export function useRouteDriving(mapRef) {
     // ── 1. 创建双层实线 ──
     const outline = new _AMapInstance.Polyline({
       path: coords, strokeColor: color,
-      ...DEFAULT_STYLE.outline, zIndex: 49,
+      ...LYH_defaultStyle.outline, zIndex: 49,
     })
     const core = new _AMapInstance.Polyline({
       path: coords, strokeColor: color,
-      ...DEFAULT_STYLE.core, zIndex: 50,
+      ...LYH_defaultStyle.core, zIndex: 50,
     })
     outline.setMap(map)
     core.setMap(map)
@@ -469,7 +480,7 @@ export function useRouteDriving(mapRef) {
       const startLabel = originCoord.name || '出发'
       const startMarker = new _AMapInstance.Marker({
         position: [originCoord.lng, originCoord.lat],
-        content: _createMarkerContent(startLabel, '#28C76F'),
+        content: _createMarkerContent(startLabel, LYH_atlas ? color : '#28C76F'),
         offset: new _AMapInstance.Pixel(0, -32),
         zIndex: 80,
       })
@@ -724,7 +735,7 @@ export function useRouteDriving(mapRef) {
         ? (hotel.name || '').slice(0, 10) + '...'
         : (hotel.name || '')
 
-      const content = `<div style="
+      const content = LYH_atlas ? '<span class="atlas-hotel-marker" aria-hidden="true"></span>' : `<div style="
         background:${bgColor};padding:4px 10px;border-radius:6px;
         border-left:3px solid ${borderColor};
         box-shadow:0 1px 6px rgba(0,0,0,0.2);font-size:11px;
@@ -855,10 +866,15 @@ export function useRouteDriving(mapRef) {
   }
 
   /** 活动标记（按 type 区分图标：📸景点 🍲美食 🏛️文化 🏨住宿 🚗交通） */
-  function _createDayMarkerContent(name, type) {
+  function _createDayMarkerContent(name, type, LYH_color) {
     const icons = {
       scenery: '📸', food: '🍲', culture: '🏛️',
       hotel: '🏨', transport: '🚗', shopping: '🛍️', rest: '😴',
+    }
+    if (LYH_atlas) {
+      const LYH_safeName = String(name || '').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+      return `<div class="atlas-route-stop" title="${LYH_safeName}" style="--atlas-stop-color:${LYH_color};opacity:1.0">${LYH_safeName}</div>`
     }
     const icon = icons[type] || '📍'
     const nameShort = (name || '').length > 8 ? (name || '').slice(0, 8) + '...' : (name || '')
@@ -872,13 +888,13 @@ export function useRouteDriving(mapRef) {
     ">${icon} ${nameShort}</div>`
   }
 
-  function _drawDayActivityMarkers(waypoints, map, LYH_ctx) {
+  function _drawDayActivityMarkers(waypoints, map, LYH_ctx, LYH_color) {
     const AMap = _AMapInstance
     return waypoints.map((wp, i) => {
       const isLast = i === waypoints.length - 1
       const marker = new AMap.Marker({
         position: [wp.lng, wp.lat],
-        content: _createDayMarkerContent(wp.name, wp.type),
+        content: _createDayMarkerContent(wp.name, wp.type, LYH_color),
         offset: new AMap.Pixel(0, isLast ? -28 : -24),
         zIndex: isLast ? 80 : 75,
       })
@@ -923,7 +939,7 @@ export function useRouteDriving(mapRef) {
     if (originCoord) {
       const startMarker = new AMap.Marker({
         position: [originCoord.lng, originCoord.lat],
-        content: _createMarkerContent(originCoord.name || '出发', '#28C76F'),
+        content: _createMarkerContent(originCoord.name || '出发', LYH_atlas ? color : '#28C76F'),
         offset: new AMap.Pixel(0, -32),
         zIndex: 80,
       })
@@ -969,11 +985,11 @@ export function useRouteDriving(mapRef) {
       if (fullPath && fullPath.length >= 2) {
         const outline = new AMap.Polyline({
           path: fullPath, strokeColor: color,
-          ...DEFAULT_STYLE.outline, zIndex: 49,
+          ...LYH_defaultStyle.outline, zIndex: 49,
         })
         const core = new AMap.Polyline({
           path: fullPath, strokeColor: color,
-          ...DEFAULT_STYLE.core, zIndex: 50,
+          ...LYH_defaultStyle.core, zIndex: 50,
         })
         outline.setMap(map)
         core.setMap(map)
@@ -983,7 +999,7 @@ export function useRouteDriving(mapRef) {
       }
 
       // 活动标记
-      const dayMarkers = _drawDayActivityMarkers(waypoints, map, LYH_ctx)
+      const dayMarkers = _drawDayActivityMarkers(waypoints, map, LYH_ctx, color)
       allMarkers.push(...dayMarkers)
 
       daySegments.push({
@@ -1072,11 +1088,11 @@ export function useRouteDriving(mapRef) {
 
               const outline = new AMap.Polyline({
                 path: drivingPath, strokeColor: color,
-                ...DEFAULT_STYLE.outline, zIndex: 49,
+                ...LYH_defaultStyle.outline, zIndex: 49,
               })
               const core = new AMap.Polyline({
                 path: drivingPath, strokeColor: color,
-                ...DEFAULT_STYLE.core, zIndex: 50,
+                ...LYH_defaultStyle.core, zIndex: 50,
               })
               outline.setMap(map)
               core.setMap(map)
@@ -1221,7 +1237,7 @@ export function useRouteDriving(mapRef) {
     highlightedPlanId.value = planId
 
     for (const [pid, route] of Object.entries(planRoutes.value)) {
-      const style = pid === planId ? HIGHLIGHTED_STYLE : DIMMED_STYLE
+      const style = pid === planId ? LYH_highlightStyle : DIMMED_STYLE
       route.polylines.forEach(pair => _applyPairStyle(pair, style))
 
       // 同步 Marker 透明度
@@ -1252,7 +1268,7 @@ export function useRouteDriving(mapRef) {
   function resetHighlight() {
     highlightedPlanId.value = null
     for (const route of Object.values(planRoutes.value)) {
-      route.polylines.forEach(pair => _applyPairStyle(pair, DEFAULT_STYLE))
+      route.polylines.forEach(pair => _applyPairStyle(pair, LYH_defaultStyle))
 
       if (route.markers) {
         route.markers.forEach(m => {
