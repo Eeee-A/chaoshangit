@@ -5,7 +5,7 @@
       <!-- 侧边栏：会话列表 -->
       <aside class="chat-sidebar">
         <div class="sidebar-header">
-          <h2>💬 智能客服</h2>
+          <h2>智能客服</h2>
           <el-button :icon="Plus" circle size="small" @click="newChat" />
         </div>
 
@@ -35,7 +35,7 @@
         class="session-drawer"
       >
         <div class="sidebar-header">
-          <h2>💬 历史会话</h2>
+          <h2>历史会话</h2>
           <el-button :icon="Plus" circle size="small" @click="newChat(); sessionDrawerOpen = false" />
         </div>
         <div class="session-list">
@@ -113,11 +113,11 @@
                 v-if="msg._retryContent && !isStreaming"
                 class="tea-pill retry-pill"
                 @click="retryMessage(msg)"
-              >🔄 重试</button>
+              >重试</button>
 
               <!-- 参考来源 -->
               <div v-if="msg.sources?.length" class="msg-sources">
-                <span class="source-label">📚 参考：</span>
+                <span class="source-label">参考：</span>
                 <el-tag
                   v-for="(s, si) in msg.sources"
                   :key="si"
@@ -135,13 +135,13 @@
                 >
                   <div class="trip-card-header">
                     <span :class="['plan-badge', 'plan-' + (plan.plan_id || 'A')]">
-                      {{ plan.plan_id === 'A' ? '🍲' : plan.plan_id === 'B' ? '🏛️' : '🗺️' }}
+                      <JourneyMark :name="plan.plan_id === 'A' ? 'bowl' : plan.plan_id === 'B' ? 'roof' : 'route'" />
                       方案{{ plan.plan_id }}
                     </span>
                     <strong>{{ plan.title || plan.theme }}</strong>
                   </div>
                   <div class="trip-card-summary">
-                    {{ plan.error ? '⚠️ ' + plan.summary : plan.summary }}
+                    {{ plan.summary }}
                   </div>
                   <div v-if="!plan.error && plan.days" class="trip-card-days">
                     <div class="trip-day-chip" v-for="d in plan.days.slice(0, 3)" :key="d.day">
@@ -149,14 +149,14 @@
                     </div>
                   </div>
                   <div v-if="!plan.error && plan.estimated_cost" class="trip-card-cost">
-                    💰 预估人均：¥{{ plan.estimated_cost.total || '—' }}
+                    预估人均：¥{{ plan.estimated_cost.total || '—' }}
                   </div>
                   <!-- Phase 2: Enrichment 摘要 -->
                   <div v-if="plan.enrichment" class="trip-card-enrich">
-                    <span v-if="plan.enrichment.weather?.length" class="enrich-badge weather">🌤️ {{ plan.enrichment.weather.length }}处天气</span>
-                    <span v-if="plan.enrichment.foods?.length" class="enrich-badge food">🍲 {{ plan.enrichment.foods.length }}家美食</span>
-                    <span v-if="plan.enrichment.heritages?.length" class="enrich-badge heritage">🏛️ {{ plan.enrichment.heritages.length }}项非遗</span>
-                    <span v-if="plan.enrichment.hotels?.length" class="enrich-badge hotel">🏨 {{ plan.enrichment.hotels.length }}家酒店</span>
+                    <span v-if="plan.enrichment.weather?.length" class="enrich-badge weather">{{ plan.enrichment.weather.length }}处天气</span>
+                    <span v-if="plan.enrichment.foods?.length" class="enrich-badge food">{{ plan.enrichment.foods.length }}家美食</span>
+                    <span v-if="plan.enrichment.heritages?.length" class="enrich-badge heritage">{{ plan.enrichment.heritages.length }}项非遗</span>
+                    <span v-if="plan.enrichment.hotels?.length" class="enrich-badge hotel">{{ plan.enrichment.hotels.length }}家酒店</span>
                   </div>
                 </div>
               </div>
@@ -319,7 +319,7 @@ const showThinking = computed(() => {
   return !m || (!m.content && !m.tripPlans?.length && !m.foodItems?.length)
 })
 
-const welcomeText = '您好！我是潮小文，你的潮汕文化AI茶伴 🍵 可以问我关于潮汕美食、非遗、旅游、民俗等任何问题～'
+const welcomeText = '您好！我是潮小文，你的潮汕文化AI茶伴。你可以问我关于潮汕美食、非遗、旅游、民俗等任何问题～'
 const suggestions = [
   '潮汕有什么必吃的美食？',
   '工夫茶有什么讲究？',
@@ -549,8 +549,8 @@ async function sendToAI(userContent) {
       const name = item.name || ''
       const desc = item.description || ''
       assistantMsg.content = assistantMsg.content
-        ? assistantMsg.content + `\n\n🎭 【${name}】\n${desc}`
-        : `🎭 【${name}】\n${desc}`
+        ? assistantMsg.content + `\n\n【${name}】\n${desc}`
+        : `【${name}】\n${desc}`
       chatStore.updateMessage(msgId, { content: assistantMsg.content })
     },
     onAsk(question, options, intent, intents) {
@@ -594,7 +594,7 @@ async function sendToAI(userContent) {
       ensureAssistantMsg()
       assistantMsg.content = (assistantMsg.content || '')
         + (assistantMsg.content ? '\n\n' : '')
-        + `❌ ${message || '连接出了点问题，请稍后重试'}`
+        + `${message || '连接出了点问题，请稍后重试'}`
       chatStore.updateMessage(msgId, {
         content: assistantMsg.content,
         _retryContent: userContent,

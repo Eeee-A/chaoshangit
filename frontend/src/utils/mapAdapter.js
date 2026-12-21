@@ -158,12 +158,12 @@ export function enrichmentToMarkers(enrichment, maxPerType = 10) {
   getEnrichmentArray(enrichment, 'hotels').slice(0, maxPerType).forEach(h => {
     markers.push(mk(h.lat, h.lng, T.HOTEL, {
       title: h.name,
-      subtitle: `${'⭐'.repeat(h.stars || 0)} ¥${h.price_min ?? '—'}/晚`,
+      subtitle: `${'★'.repeat(h.stars || 0)} ¥${h.price_min ?? '—'}/晚`,
       detail: {
         label: '酒店',
         fields: [
           { key: '名称', val: h.name },
-          { key: '星级', val: '⭐'.repeat(h.stars || 0) || '—' },
+          { key: '星级', val: '★'.repeat(h.stars || 0) || '—' },
           { key: '价格', val: h.price_min != null ? `¥${h.price_min}~${h.price_max || '—'}/晚` : '—' },
           { key: '距离', val: h.distance_km != null ? `${h.distance_km.toFixed(1)}km` : '—' },
         ],
@@ -489,7 +489,7 @@ export function eventsToMarkers(events, maxCount = 60) {
       minZoom: DISCOVERY_ZOOM.heritage,
       title: e.name,
       subtitle: [e.region, dateStr].filter(Boolean).join(' · '),
-      icon: '🎭',
+      icon: 'lantern',
       detail: {
         label: '民俗',
         fields: [
@@ -515,12 +515,12 @@ export function hotelsToMarkers(hotels, maxCount = 60) {
     return mk(lat, lng, T.HOTEL, {
       minZoom: DISCOVERY_ZOOM.hotel,
       title: h.name,
-      subtitle: [`${'⭐'.repeat(h.stars || 0)}`, priceStr].filter(Boolean).join(' '),
+      subtitle: [`${'★'.repeat(h.stars || 0)}`, priceStr].filter(Boolean).join(' '),
       detail: {
         label: '酒店',
         fields: [
           { key: '名称', val: h.name },
-          { key: '星级', val: '⭐'.repeat(h.stars || 0) || '—' },
+          { key: '星级', val: '★'.repeat(h.stars || 0) || '—' },
           { key: '价格', val: priceStr || '—' },
           { key: '区域', val: h.region || '—' },
           { key: '地址', val: h.address || '—' },

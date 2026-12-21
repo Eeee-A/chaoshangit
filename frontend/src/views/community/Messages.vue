@@ -4,7 +4,7 @@
       <!-- 会话列表 -->
       <aside class="conv-sidebar">
         <div class="sidebar-header">
-          <h2>💬 私信</h2>
+          <h2>私信</h2>
         </div>
         <div class="conv-list">
           <div

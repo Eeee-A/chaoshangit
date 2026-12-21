@@ -81,7 +81,7 @@ export function planToText(plan) {
   // 交通
   if (plan.transport) {
     const t = plan.transport
-    lines.push('\n🚗 交通方案：')
+    lines.push('\n交通方案：')
     if (t.to) lines.push(`  去程：${t.to.route} · ${t.to.duration} · ${plan.LYH_budget_check ? '票价待核' : '¥' + t.to.cost + '/人'}`)
     if (t.return) lines.push(`  返程：${t.return.route} · ${t.return.duration} · ${plan.LYH_budget_check ? '票价待核' : '¥' + t.return.cost + '/人'}`)
   }
@@ -89,7 +89,7 @@ export function planToText(plan) {
   // 每日行程
   if (plan.days?.length) {
     for (const day of plan.days) {
-      lines.push(`\n📅 Day ${day.day} · ${day.title}`)
+      lines.push(`\nDay ${day.day} · ${day.title}`)
       for (const act of (day.activities || [])) {
         lines.push(`  ${act.time} ${act.name} [${act.type}] ${act.cost || ''}`)
         if (act.description) lines.push(`    ${act.description}`)
@@ -107,7 +107,7 @@ export function planToText(plan) {
   }
   if (plan.estimated_cost) {
     const c = plan.estimated_cost
-    lines.push('\n💰 预估费用（每人）：')
+    lines.push('\n预估费用（每人）：')
     if (c.transport) lines.push(`  交通：¥${c.transport}`)
     if (c.hotel) lines.push(`  住宿：¥${c.hotel}`)
     if (c.food) lines.push(`  餐饮：¥${c.food}`)
@@ -117,7 +117,7 @@ export function planToText(plan) {
 
   // 贴士
   if (plan.tips?.length) {
-    lines.push('\n📝 出行贴士：')
+    lines.push('\n出行贴士：')
     plan.tips.forEach(t => lines.push(`  • ${t}`))
   }
 

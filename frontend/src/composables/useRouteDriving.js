@@ -13,6 +13,7 @@
  */
 
 import { ref, computed } from 'vue'
+import { LYH_activityMarks, LYH_journeyMarkHtml } from '../utils/journeyMarks.js'
 import { loadAMap } from '@/utils/loadAmap'
 
 // ── 模块级单例（AMap 实例共享）──
@@ -683,7 +684,7 @@ export function useRouteDriving(mapRef, { LYH_atlas = false } = {}) {
         marker.on('mouseover', () => {
           try {
             const infoWin = new _AMapInstance.InfoWindow({
-              content: `<div style="padding:4px 8px;font-size:12px;white-space:nowrap;">📍 必去：${safeName}<br/><span style="color:#999;">需绕行约 ${minDist.toFixed(1)}km</span></div>`,
+              content: `<div style="padding:4px 8px;font-size:12px;white-space:nowrap;">必去：${safeName}<br/><span style="color:#999;">需绕行约 ${minDist.toFixed(1)}km</span></div>`,
               offset: [0, -20],
             })
             infoWin.open(map, [node.lng, node.lat])
@@ -729,7 +730,7 @@ export function useRouteDriving(mapRef, { LYH_atlas = false } = {}) {
 
       const borderColor = levelColors[hotel.level] || '#999'
       const bgColor = levelBg[hotel.level] || '#FAFAFA'
-      const starsStr = '⭐'.repeat(Math.min(hotel.stars || 0, 5))
+      const starsStr = '★'.repeat(Math.min(hotel.stars || 0, 5))
       const priceStr = hotel.price != null ? `¥${hotel.price}/晚` : ''
       const nameShort = (hotel.name || '').length > 10
         ? (hotel.name || '').slice(0, 10) + '...'
@@ -741,7 +742,7 @@ export function useRouteDriving(mapRef, { LYH_atlas = false } = {}) {
         box-shadow:0 1px 6px rgba(0,0,0,0.2);font-size:11px;
         white-space:nowrap;line-height:1.5;opacity:1.0;
       ">
-        <div>🏨 <b>${nameShort}</b></div>
+        <div><b>${nameShort}</b></div>
         <div style="color:#e67e22;font-size:10px;">${starsStr} ${priceStr}</div>
       </div>`
 
@@ -759,7 +760,7 @@ export function useRouteDriving(mapRef, { LYH_atlas = false } = {}) {
         try {
           const infoWin = new AMap.InfoWindow({
             content: `<div style="padding:6px 10px;font-size:12px;max-width:200px;">
-              <b>🏨 ${hotel.name || ''}</b><br/>
+              <b>${hotel.name || ''}</b><br/>
               <span>${starsStr} · ¥${hotel.price || '—'}/晚 · ${hotel.level || ''}</span><br/>
               <span style="color:#666;font-size:11px;">${hotel.reason || ''}</span>
             </div>`,
@@ -867,17 +868,13 @@ export function useRouteDriving(mapRef, { LYH_atlas = false } = {}) {
 
   /** 活动标记（按 type 区分图标：📸景点 🍲美食 🏛️文化 🏨住宿 🚗交通） */
   function _createDayMarkerContent(name, type, LYH_color) {
-    const icons = {
-      scenery: '📸', food: '🍲', culture: '🏛️',
-      hotel: '🏨', transport: '🚗', shopping: '🛍️', rest: '😴',
-    }
     if (LYH_atlas) {
       const LYH_safeName = String(name || '').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
         .replaceAll('>', '&gt;').replaceAll('"', '&quot;')
       const LYH_landmark = name === '开元寺' || name === '广济桥' ? ' atlas-route-stop--illustrated' : ''
       return `<div class="atlas-route-stop${LYH_landmark}" title="${LYH_safeName}" style="--atlas-stop-color:${LYH_color};opacity:1.0"><span>${LYH_safeName}</span></div>`
     }
-    const icon = icons[type] || '📍'
+    const LYH_icon = LYH_journeyMarkHtml(LYH_activityMarks[type] || 'pin')
     const nameShort = (name || '').length > 8 ? (name || '').slice(0, 8) + '...' : (name || '')
     return `<div style="
       display:flex;align-items:center;gap:3px;
@@ -886,7 +883,7 @@ export function useRouteDriving(mapRef, { LYH_atlas = false } = {}) {
       font-size:11px;font-weight:500;white-space:nowrap;
       box-shadow:0 2px 6px rgba(0,0,0,0.25);
       opacity:1.0;
-    ">${icon} ${nameShort}</div>`
+    ">${LYH_icon} ${nameShort}</div>`
   }
 
   function _drawDayActivityMarkers(waypoints, map, LYH_ctx, LYH_color) {

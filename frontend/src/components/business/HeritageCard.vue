@@ -17,7 +17,7 @@
           loading="lazy"
           @error="(e) => { e.target.style.display = 'none' }"
         />
-        <span v-else class="heritage-card__placeholder">🎭</span>
+        <span v-else class="heritage-card__placeholder"><JourneyMark name="roof" /></span>
       </div>
 
       <div class="heritage-card__content">
@@ -28,13 +28,13 @@
             {{ item.category || '非遗' }}
           </span>
           <span class="heritage-card__type">{{ item.type || '未知类型' }}</span>
-          <span class="heritage-card__region">{{ item.region ? '📍 ' + item.region : '未知地区' }}</span>
+          <span class="heritage-card__region">{{ item.region || '未知地区' }}</span>
         </div>
 
         <p class="heritage-card__desc">{{ item.description?.slice(0, 150) || '暂无描述' }}</p>
 
         <div v-if="item.inheritor" class="heritage-card__inheritor">
-          <span class="heritage-card__inheritor-icon">👤</span>
+          <span class="heritage-card__inheritor-icon"><JourneyMark name="person" /></span>
           <span>传承人：{{ item.inheritor }}</span>
         </div>
       </div>
@@ -49,7 +49,7 @@
         :class="{ 'heritage-card__btn--favorited': isFavorited }"
         @click.stop="$emit('favorite', item)"
       >
-        {{ isFavorited ? '♥ 已收藏' : '♡ 收藏' }}
+        <JourneyMark name="bookmark" /> {{ isFavorited ? '已收藏' : '收藏' }}
       </button>
     </div>
   </article>

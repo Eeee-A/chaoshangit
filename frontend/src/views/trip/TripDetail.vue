@@ -27,7 +27,7 @@
       <!-- 发送邮件按钮 -->
       <div class="trip-email-action">
         <el-button type="primary" size="large" :loading="sendingEmail" :disabled="!currentPlan" @click="sendTripEmail">
-          📧 发送行程到邮箱
+          <JourneyMark name="mail" /> 发送行程到邮箱
         </el-button>
       </div>
 
@@ -81,14 +81,14 @@
                     <el-tag size="small">{{ spot.type }}</el-tag>
                   </div>
                   <p>{{ spot.tip }}</p>
-                  <span class="spot-duration">⏱ {{ spot.duration }}</span>
+                  <span class="spot-duration">{{ spot.duration }}</span>
                 </div>
               </div>
             </div>
           </div>
 
           <div v-if="trip.plan_content.tips" class="trip-tips">
-            <h3>💡 出行贴士</h3>
+            <h3>出行贴士</h3>
             <ul>
               <li v-for="tip in trip.plan_content.tips" :key="tip">{{ tip }}</li>
             </ul>

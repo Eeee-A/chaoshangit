@@ -26,7 +26,7 @@
         :class="['tea-pill', { active: activeCategory === cat.id }]"
         @click="activeCategory = cat.id; applyFilters()"
       >
-        {{ cat.icon }} {{ cat.name }}
+        {{ cat.name }}
       </button>
     </div>
 
@@ -112,9 +112,9 @@ const pageSize = 15
 const total = ref(0)
 
 const sortOptions = [
-  { label: '🔥 最热门', value: 'view_count' },
-  { label: '🕐 最新', value: 'created_at' },
-  { label: '💰 价格', value: 'price_range' },
+  { label: '最热门', value: 'view_count' },
+  { label: '最新', value: 'created_at' },
+  { label: '价格', value: 'price_range' },
 ]
 
 function applyFilters() {

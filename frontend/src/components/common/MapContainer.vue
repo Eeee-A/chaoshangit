@@ -68,6 +68,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { WarningFilled, Loading, MapLocation } from '@element-plus/icons-vue'
 import { loadAMap, isAMapConfigured } from '@/utils/loadAmap'
+import { LYH_journeyMarkHtml } from '@/utils/journeyMarks'
 import { ZOOM_THRESHOLDS } from '@/utils/mapAdapter'
 
 // ── Props ──
@@ -313,27 +314,16 @@ function renderMarkers(markers) {
 }
 
 function createMarkerContent(marker) {
-  const colors = {
-    food: '#E6A23C', heritage: '#F56C6C', hotel: '#409EFF',
-    weather: '#67C23A', interest: '#909399', transport: '#36CFC9',
-    default: '#A0A0A0',
+  const LYH_poiMarks = {
+    food: 'bowl', heritage: 'roof', hotel: 'inn', weather: 'sun', interest: 'pin', transport: 'route',
   }
-  const icons = {
-    food: '🍲', heritage: '🏛️', hotel: '🏨',
-    weather: '🌤️', interest: '📍', transport: '🚗',
-    default: '📌',
-  }
-  const color = colors[marker.type] || colors.default
-  const icon = marker.icon || icons[marker.type] || icons.default
-
-  return `<div style="text-align:center">
-    <div style="
-      background:${color}; color:#fff; width:32px; height:32px;
-      border-radius:50%; display:flex; align-items:center; justify-content:center;
-      font-size:16px; box-shadow:0 2px 6px rgba(0,0,0,.3); border:2px solid #fff;
-    ">${icon}</div>
-    ${marker.temp ? `<div style="font-size:10px;color:#333;white-space:nowrap;margin-top:2px;background:rgba(255,255,255,.85);border-radius:4px;padding:1px 4px;">${marker.temp}</div>` : ''}
-  </div>`
+  const LYH_mark = marker.icon === 'lantern' ? 'lantern' : LYH_poiMarks[marker.type] || 'pin'
+  const LYH_place = LYH_mark === 'lantern' ? 'festival' : (Object.hasOwn(LYH_poiMarks, marker.type) ? marker.type : 'interest')
+  const LYH_temp = marker.temp && /^[−+–-]?\d+(?:\.\d+)?℃$/.test(marker.temp) ? marker.temp : ''
+  return `<span class="journey-poi journey-poi--${LYH_place}">
+    ${LYH_journeyMarkHtml(LYH_mark)}
+    ${LYH_temp ? '<span class="journey-poi__temp">' + LYH_temp + '</span>' : ''}
+  </span>`
 }
 
 function clearMarkers() {

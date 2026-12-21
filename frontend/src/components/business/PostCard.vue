@@ -11,7 +11,7 @@
         loading="lazy"
       />
       <div v-else class="post-card__img-placeholder">
-        <span>📮</span>
+        <span><JourneyMark name="book" /></span>
       </div>
 
       <!-- 邮戳标签 — 左下角叠印 -->
@@ -35,7 +35,7 @@
             {{ post.like_count || 0 }}
           </span>
           <span class="post-card__stat">
-            <span class="post-card__stat-icon">💬</span>
+            <span class="post-card__stat-icon"><JourneyMark name="chat" /></span>
             {{ post.comment_count || 0 }}
           </span>
         </div>

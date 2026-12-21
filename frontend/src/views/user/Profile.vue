@@ -118,7 +118,7 @@
                 <div class="post-meta">
                   <el-tag size="small" :type="postTypeTag(post.post_type)">{{ postTypeLabel(post.post_type) }}</el-tag>
                   <span class="post-time">{{ formatTime(post.created_at) }}</span>
-                  <span class="post-stats">👍 {{ post.like_count || 0 }} · 💬 {{ post.comment_count || 0 }}</span>
+                  <span class="post-stats">{{ post.like_count || 0 }} 赞 · {{ post.comment_count || 0 }} 评论</span>
                 </div>
               </div>
               <div class="post-actions">
@@ -178,10 +178,10 @@
       <el-form :model="editForm" label-width="60px">
         <el-form-item label="类型">
           <el-radio-group v-model="editForm.post_type">
-            <el-radio-button value="recommend">👍 推荐</el-radio-button>
-            <el-radio-button value="challenge">🎯 挑战</el-radio-button>
-            <el-radio-button value="social">👋 社交</el-radio-button>
-            <el-radio-button value="study">📚 文化</el-radio-button>
+            <el-radio-button value="recommend">推荐</el-radio-button>
+            <el-radio-button value="challenge">挑战</el-radio-button>
+            <el-radio-button value="social">社交</el-radio-button>
+            <el-radio-button value="study">文化</el-radio-button>
           </el-radio-group>
         </el-form-item>
         <el-form-item label="标题">

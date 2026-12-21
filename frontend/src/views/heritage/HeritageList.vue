@@ -145,9 +145,9 @@ const levels = ['国家级', '省级']
 const types = ['传统戏剧', '传统舞蹈', '传统美术', '传统技艺', '民俗', '传统音乐']
 
 const sortOptions = [
-  { label: '🕐 最新', value: 'created_at' },
-  { label: '📛 名称', value: 'name' },
-  { label: '🏛 级别', value: 'category' },
+  { label: '最新', value: 'created_at' },
+  { label: '名称', value: 'name' },
+  { label: '级别', value: 'category' },
 ]
 
 function applyFilters() {

@@ -59,7 +59,7 @@
       <!-- 美食 -->
       <template v-if="activeFilter === 'all' || activeFilter === 'food'">
         <div v-if="foodResults.length" class="result-section">
-          <h3>🍲 美食</h3>
+          <h3>美食</h3>
           <div class="masonry-container">
             <div
               v-for="item in foodResults"
@@ -68,7 +68,7 @@
               @click="$router.push(`/foods/${item.id}`)"
             >
               <el-image :src="item.image_url" fit="cover" class="result-img">
-                <template #error><div class="img-placeholder">🍲</div></template>
+                <template #error><div class="img-placeholder"><JourneyMark name="bowl" /></div></template>
               </el-image>
               <div class="result-body">
                 <h4>{{ item.name }}</h4>
@@ -86,7 +86,7 @@
       <!-- 非遗 -->
       <template v-if="activeFilter === 'all' || activeFilter === 'heritage'">
         <div v-if="heritageResults.length" class="result-section">
-          <h3>🎭 非遗</h3>
+          <h3>非遗</h3>
           <div class="masonry-container">
             <div
               v-for="item in heritageResults"
@@ -95,7 +95,7 @@
               @click="$router.push(`/heritages/${item.id}`)"
             >
               <el-image :src="item.image_url" fit="cover" class="result-img">
-                <template #error><div class="img-placeholder">🎭</div></template>
+                <template #error><div class="img-placeholder"><JourneyMark name="roof" /></div></template>
               </el-image>
               <div class="result-body">
                 <h4>{{ item.name }}</h4>
@@ -113,7 +113,7 @@
       <!-- 活动 -->
       <template v-if="activeFilter === 'all' || activeFilter === 'event'">
         <div v-if="eventResults.length" class="result-section">
-          <h3>🎊 民俗活动</h3>
+          <h3>民俗活动</h3>
           <div class="masonry-container">
             <div
               v-for="item in eventResults"
@@ -122,7 +122,7 @@
               @click="$router.push('/festival')"
             >
               <el-image :src="item.image_url" fit="cover" class="result-img">
-                <template #error><div class="img-placeholder">🎊</div></template>
+                <template #error><div class="img-placeholder"><JourneyMark name="lantern" /></div></template>
               </el-image>
               <div class="result-body">
                 <h4>{{ item.name }}</h4>

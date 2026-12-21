@@ -757,3 +757,58 @@ body.journey-user .image-viewer-overlay :is(button,[role="button"]):focus-visibl
     border-top: 1px solid var(--journey-rule);
   }
 }
+
+/* Small visitor controls share one ink weight across navigation, map and content. */
+body.journey-user .journey-mark {
+  width: 1.12em;
+  height: 1.12em;
+  display: inline-block;
+  vertical-align: -.19em;
+  flex-shrink: 0;
+  overflow: visible;
+}
+body.journey-user :is(.food-card__placeholder,.spot-card__placeholder,.heritage-card__placeholder,
+  .img-placeholder,.cover-placeholder,.chat-welcome__icon) .journey-mark {
+  color: var(--journey-blue);
+}
+body.journey-user :is(.food-card__fav--active,.heritage-card__btn--favorited) .journey-mark {
+  color: var(--journey-rust);
+  fill: currentColor;
+}
+body.journey-user :is(.food-card__fav-icon,.post-card__stat-icon,.loc-warning) .journey-mark {
+  vertical-align: -.16em;
+}
+body.journey-user .loc-warning .journey-mark { color: var(--journey-rust); }
+body.journey-user .journey-poi {
+  --poi-ink: #286477;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--poi-size, 26px);
+  height: var(--poi-size, 26px);
+  border: 1px solid var(--poi-ink);
+  border-radius: 45% 45% 48% 48%;
+  color: var(--poi-ink);
+  background: #fbf5e9;
+  box-shadow: 0 1px 2px #614c312e;
+}
+body.journey-user .journey-poi .journey-mark { width: 68%; height: 68%; }
+body.journey-user .journey-poi--food { --poi-ink: #8b5036; }
+body.journey-user .journey-poi--festival { --poi-ink: #994535; }
+body.journey-user .journey-poi--heritage { --poi-ink: #435b76; }
+body.journey-user .journey-poi--saved { --poi-ink: #7a542b; }
+body.journey-user .journey-poi--selected { --poi-ink: #9a4b32; }
+body.journey-user .journey-poi--selected.is-active { --poi-ink: #145772; background: #e5eef0; }
+body.journey-user .journey-poi__temp {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 50%;
+  translate: -50% 0;
+  padding: 1px 4px;
+  border: 1px solid var(--journey-rule);
+  border-radius: 4px;
+  background: #fff8e9;
+  color: var(--journey-ink);
+  font: 600 10px/1.25 var(--font-body, sans-serif);
+  white-space: nowrap;
+}

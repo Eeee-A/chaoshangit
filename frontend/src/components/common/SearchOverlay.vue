@@ -43,7 +43,7 @@
 
             <template v-else>
               <div v-if="results.foods?.length > 0" class="search-overlay__group">
-                <p class="search-overlay__group-title">🍜 美食 ({{ results.foods.length }})</p>
+                <p class="search-overlay__group-title">美食 ({{ results.foods.length }})</p>
                 <div
                   v-for="item in results.foods.slice(0, 3)"
                   :key="item.id"
@@ -56,7 +56,7 @@
               </div>
 
               <div v-if="results.heritages?.length > 0" class="search-overlay__group">
-                <p class="search-overlay__group-title">🎭 非遗 ({{ results.heritages.length }})</p>
+                <p class="search-overlay__group-title">非遗 ({{ results.heritages.length }})</p>
                 <div
                   v-for="item in results.heritages.slice(0, 3)"
                   :key="item.id"
@@ -69,7 +69,7 @@
               </div>
 
               <div v-if="results.events?.length > 0" class="search-overlay__group">
-                <p class="search-overlay__group-title">📅 民俗活动 ({{ results.events.length }})</p>
+                <p class="search-overlay__group-title">民俗活动 ({{ results.events.length }})</p>
                 <div
                   v-for="item in results.events.slice(0, 3)"
                   :key="item.id"

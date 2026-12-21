@@ -148,7 +148,12 @@
             <div class="atlas-result-actions">
               <button v-if="LYH_hasSlotInfo" class="atlas-redo" :disabled="LYH_groupControlsLocked"
                 @click="regeneratePlan">整组重做</button>
-              <span class="result-header__status">{{ LYH_statusText }}</span>
+              <div class="atlas-run-status">
+                <span class="atlas-run-meter" aria-hidden="true">
+                  <i v-for="LYH_slot in 3" :key="LYH_slot" :class="{ 'is-ready': LYH_slot <= LYH_completeCount }"></i>
+                </span>
+                <span class="result-header__status">{{ LYH_statusText }}</span>
+              </div>
             </div>
           </div>
 
@@ -167,7 +172,7 @@
               >
                 <span class="step-dot">
                   <template v-if="currentStep > step.key">✓</template>
-                  <template v-else>{{ step.icon }}</template>
+                  <JourneyMark v-else :name="step.icon" />
                 </span>
                 <span class="step-label">{{ step.label }}</span>
               </div>
@@ -201,7 +206,7 @@
 
           <!-- 离线方案警告 -->
           <div v-if="planResult?._offline" class="offline-banner">
-            ⚠️ AI 暂不可用，当前为离线演示方案，部分信息可能不准确
+            AI 暂不可用，当前为离线演示方案，部分信息可能不准确
           </div>
 
           <template v-if="LYH_hasSlotInfo">
@@ -235,7 +240,7 @@
             <!-- Refinement 调整面板（内嵌于结果区，避免破坏 v-if 链） -->
             <div v-if="showRefinePanel && activeResultPlanId === refiningPlanId" ref="refinePanelEl" class="refine-panel">
               <div class="refine-panel__header">
-                <span>✏️ 调整方案</span>
+                <span>调整方案</span>
                 <button class="refine-close-btn" @click="closeRefinePanel">✕</button>
               </div>
 
@@ -267,10 +272,10 @@
 
               <!-- 参数微调（折叠区，默认收起） -->
               <el-collapse v-model="refineCollapse" class="refine-params-collapse">
-                <el-collapse-item title="🔧 参数微调（天数 / 预算 / 人数 / 偏好）" name="params">
+                <el-collapse-item title="参数微调（天数 / 预算 / 人数 / 偏好）" name="params">
                   <div class="refine-param-row">
                     <label>
-                      📅 天数
+                      天数
                       <span v-if="refineScope.type !== 'plan'" class="refine-param-hint">（仅整套调整可修改）</span>
                     </label>
                     <el-input-number
@@ -283,7 +288,7 @@
                     />
                   </div>
                   <div class="refine-param-row refine-param-row--slider">
-                    <label>💰 预算</label>
+                    <label>预算</label>
                     <el-slider
                       v-model="refineParams.budgetAmount"
                       :min="500"
@@ -295,7 +300,7 @@
                     />
                   </div>
                   <div class="refine-param-row">
-                    <label>👥 人数</label>
+                    <label>人数</label>
                     <div class="crowd-number-grid crowd-number-grid--compact">
                       <button
                         v-for="n in crowdNumberOptions" :key="n.value"
@@ -308,7 +313,7 @@
                     </div>
                   </div>
                   <div class="refine-param-row">
-                    <label>🏷️ 偏好</label>
+                    <label>偏好</label>
                     <div class="pref-grid pref-grid--compact">
                       <div
                         v-for="p in prefOptions" :key="p.value"
@@ -330,7 +335,7 @@
                   class="refine-quick-btn"
                   :disabled="refining"
                   @click="fillRefineInput(q.text)"
-                >{{ q.icon }} {{ q.label }}</button>
+                ><JourneyMark :name="q.icon" /> {{ q.label }}</button>
               </div>
 
               <!-- 自由文本输入 -->
@@ -425,13 +430,13 @@
                 </div>
 
                 <div class="refine-result__actions">
-                  <el-button size="small" @click="undoRefine">↩ 撤销</el-button>
+                  <el-button size="small" @click="undoRefine">撤销</el-button>
                   <el-button
                     size="small"
                     type="primary"
                     :disabled="!LYH_refineConfirmable"
                     @click="confirmRefine"
-                  >✅ 确认替换</el-button>
+                  >确认替换</el-button>
                 </div>
               </div>
             </div>
@@ -454,8 +459,8 @@
               </div>
             </div>
             <div class="result-actions">
-              <el-button type="primary" @click="savePlan()">💾 保存行程</el-button>
-              <el-button @click="regeneratePlan">🔄 重新生成</el-button>
+              <el-button type="primary" @click="savePlan()">保存行程</el-button>
+              <el-button @click="regeneratePlan">重新生成</el-button>
             </div>
           </div>
 
@@ -469,7 +474,7 @@
           </div>
           <!-- 真正失败：生成已完成但无结果 -->
           <div v-else class="plan-empty">
-            <p>😕 AI 未能成功生成方案，请重试</p>
+            <p>AI 未能成功生成方案，请重试</p>
             <el-button type="primary" @click="regeneratePlan">重新生成</el-button>
           </div>
         </div>
@@ -524,7 +529,7 @@
         <button
           :class="['rs-btn', { 'rs-btn--active': showAllRoutes }]"
           @click="showAllPlans()"
-        >🌐 全部</button>
+        >全部方案</button>
         <button
           v-for="item in routeLegend"
           :key="item.planId"
@@ -536,29 +541,26 @@
         </button>
       </div>
       <!-- 底部统计栏 -->
-      <div class="map-stats-bar">
-        <span>🍲 {{ discoveryStats.foodCount }}家美食</span>
-        <span class="stat-sep">·</span>
-        <span>🏛️ {{ discoveryStats.heritageCount }}项非遗</span>
-        <span class="stat-sep">·</span>
-        <span>🎭 {{ discoveryStats.eventCount }}场民俗</span>
-        <span class="stat-sep">·</span>
-        <span>🏨 {{ discoveryStats.hotelCount }}家酒店</span>
-      </div>
+      <dl class="map-stats-bar" aria-label="地图资源概览">
+        <div><dt><JourneyMark name="bowl" /> 美食</dt><dd>{{ discoveryStats.foodCount }}<span>家</span></dd></div>
+        <div><dt><JourneyMark name="roof" /> 非遗</dt><dd>{{ discoveryStats.heritageCount }}<span>项</span></dd></div>
+        <div><dt><JourneyMark name="lantern" /> 民俗</dt><dd>{{ discoveryStats.eventCount }}<span>场</span></dd></div>
+        <div><dt><JourneyMark name="inn" /> 酒店</dt><dd>{{ discoveryStats.hotelCount }}<span>家</span></dd></div>
+      </dl>
     </div>
 
     <!-- ===== 移动端底部标签栏 ===== -->
     <div class="mobile-tab-bar" @click="mobilePanelOpen = !mobilePanelOpen">
-      <span>🚗 出发</span>
-      <span>👥 人群</span>
-      <span>🍲 偏好</span>
-      <span :class="{ 'tab-generate': canGenerate }">✨ {{ generating ? '规划中' : '生成' }}</span>
+      <span><JourneyMark name="route" /> 出发</span>
+      <span><JourneyMark name="person" /> 人群</span>
+      <span><JourneyMark name="bowl" /> 偏好</span>
+      <span :class="{ 'tab-generate': canGenerate }"><JourneyMark name="book" /> {{ generating ? '规划中' : '生成' }}</span>
     </div>
 
     <!-- ===== 跨区域确认弹窗 ===== -->
     <el-dialog
       v-model="regionConfirmVisible"
-      title="⚠️ 该地点超出潮汕区域"
+      title="该地点超出潮汕区域"
       width="420px"
       :close-on-click-modal="false"
       center
@@ -624,6 +626,7 @@ import {
   LYH_createRoundTracker,
 } from '@/utils/LYH_planRound'
 import { useIsMobile } from '@/composables/useMediaQuery'
+import { LYH_journeyMarkHtml } from '@/utils/journeyMarks'
 import { useTripStore } from '@/stores/trip'
 import { isInChaoshanRegion } from '@/utils/geo'
 import { loadAMap } from '@/utils/loadAmap'
@@ -839,20 +842,11 @@ const pendingRegionLoc = ref(null)
 const pendingRegionIndex = ref(-1)
 const regionReason = ref('')
 
-/** 构建位置标记 HTML（彩色圆形图标）— 手机端适当缩小 */
+/** 手选地点的状态通过图标和边框一起区分。 */
 function _buildLocationMarkerHTML(activated) {
-  const color = activated ? '#28C76F' : '#F56C6C'
-  const symbol = activated ? '✓' : '·'
-  const size = isMobile.value ? 24 : 32
-  const fontSize = isMobile.value ? 14 : 18
-  return `<div style="
-    width:${size}px;height:${size}px;border-radius:50%;
-    background:${color};color:#fff;
-    display:flex;align-items:center;justify-content:center;
-    font-size:${fontSize}px;font-weight:700;
-    box-shadow:0 2px 8px rgba(0,0,0,0.25);
-    border:2px solid #fff;
-  ">${symbol}</div>`
+  const LYH_size = isMobile.value ? 24 : 32
+  const LYH_state = activated ? ' is-active' : ''
+  return `<span class="journey-poi journey-poi--selected${LYH_state}" style="--poi-size:${LYH_size}px">${LYH_journeyMarkHtml('pin')}</span>`
 }
 
 /** 创建/获取地点在地图上的 AMap.Marker */
@@ -918,16 +912,13 @@ function _removeLocationMarker(id) {
 
 // ── 用户兴趣标记（收藏+民俗）──
 
-/** 构建兴趣标记 HTML：⭐ 金色=收藏, 🔵 蓝色=民俗 — 与地点标记同步在手机端缩小 */
+/** 收藏和民俗沿用地图的单色印记。 */
 function _buildInterestMarkerHTML(type) {
-  const size = isMobile.value ? 24 : 32
-  if (type === 'favorite') {
-    const fontSize = isMobile.value ? 14 : 18
-    return `<div style="width:${size}px;height:${size}px;border-radius:50%;background:#FFB800;display:flex;align-items:center;justify-content:center;font-size:${fontSize}px;color:#fff;box-shadow:0 2px 8px rgba(255,184,0,0.4);cursor:pointer;">★</div>`
-  }
-  // folk_event
-  const fontSize = isMobile.value ? 12 : 16
-  return `<div style="width:${size}px;height:${size}px;border-radius:50%;background:#409EFF;display:flex;align-items:center;justify-content:center;font-size:${fontSize}px;color:#fff;box-shadow:0 2px 8px rgba(64,158,255,0.4);cursor:pointer;">🏮</div>`
+  const LYH_size = isMobile.value ? 24 : 32
+  const LYH_favorite = type === 'favorite'
+  const LYH_kind = LYH_favorite ? 'saved' : 'festival'
+  const LYH_mark = LYH_favorite ? 'bookmark' : 'lantern'
+  return `<span class="journey-poi journey-poi--${LYH_kind}" style="--poi-size:${LYH_size}px">${LYH_journeyMarkHtml(LYH_mark)}</span>`
 }
 
 /** 清除所有兴趣标记 */
@@ -964,7 +955,7 @@ async function fetchUserInterests() {
         // 点击弹窗
         marker.on('click', () => {
           const info = new discoveryMapInst.value.AMap.InfoWindow({
-            content: `<div style="padding:4px 8px;font-size:13px;"><strong>⭐ ${_escapeHtml(f.name)}</strong><br/><span style="color:#999;">已收藏的美食${f.address ? ' · ' + _escapeHtml(f.address) : ''}</span></div>`,
+            content: `<div style="padding:4px 8px;font-size:13px;"><strong>${_escapeHtml(f.name)}</strong><br/><span style="color:#999;">已收藏的美食${f.address ? ' · ' + _escapeHtml(f.address) : ''}</span></div>`,
             offset: new discoveryMapInst.value.AMap.Pixel(0, -36),
           })
           info.open(discoveryMapInst.value, marker.getPosition())
@@ -986,7 +977,7 @@ async function fetchUserInterests() {
         interestMarkers.push({ marker, type: 'favorite' })
         marker.on('click', () => {
           const info = new discoveryMapInst.value.AMap.InfoWindow({
-            content: `<div style="padding:4px 8px;font-size:13px;"><strong>⭐ ${_escapeHtml(h.name)}</strong><br/><span style="color:#999;">已收藏的非遗${h.address ? ' · ' + _escapeHtml(h.address) : ''}</span></div>`,
+            content: `<div style="padding:4px 8px;font-size:13px;"><strong>${_escapeHtml(h.name)}</strong><br/><span style="color:#999;">已收藏的非遗${h.address ? ' · ' + _escapeHtml(h.address) : ''}</span></div>`,
             offset: new discoveryMapInst.value.AMap.Pixel(0, -36),
           })
           info.open(discoveryMapInst.value, marker.getPosition())
@@ -1008,7 +999,7 @@ async function fetchUserInterests() {
         interestMarkers.push({ marker, type: 'folk_event' })
         marker.on('click', () => {
           const info = new discoveryMapInst.value.AMap.InfoWindow({
-            content: `<div style="padding:4px 8px;font-size:13px;"><strong>🏮 ${_escapeHtml(ev.name)}</strong><br/><span style="color:#999;">感兴趣的民俗活动 · 浏览${ev.click_count || 1}次</span></div>`,
+            content: `<div style="padding:4px 8px;font-size:13px;"><strong>${_escapeHtml(ev.name)}</strong><br/><span style="color:#999;">感兴趣的民俗活动 · 浏览${ev.click_count || 1}次</span></div>`,
             offset: new discoveryMapInst.value.AMap.Pixel(0, -36),
           })
           info.open(discoveryMapInst.value, marker.getPosition())
@@ -1158,35 +1149,35 @@ const LYH_completeCount = computed(() =>
     .length
 )
 
-/** 整组状态行文案（保留「🤖」「📋」前缀） */
+/** 根据本轮实际完成的方案数显示进度。 */
 const LYH_statusText = computed(() => {
   if (LYH_groupActive.value) {
     if (LYH_reconnect.value) {
-      return `🤖 连接中断，正在重连... (${LYH_reconnect.value.attempt}/${LYH_reconnect.value.max})`
+      return `连接中断，正在重连... (${LYH_reconnect.value.attempt}/${LYH_reconnect.value.max})`
     }
     const LYH_count = LYH_completeCount.value
-    if (LYH_count === 0) return '🤖 AI 正在生成...'
-    if (LYH_count >= 3) return '🤖 已就绪 3/3，正在收尾...'
-    return `🤖 已就绪 ${LYH_count}/3...`
+    if (LYH_count === 0) return 'AI 正在生成...'
+    if (LYH_count >= 3) return '已就绪 3/3，正在收尾...'
+    return `已就绪 ${LYH_count}/3...`
   }
-  if (!LYH_roundKnown.value) return '📋 生成结果'
+  if (!LYH_roundKnown.value) return '生成结果'
   const LYH_count = LYH_completeCount.value
-  if (LYH_count >= 3) return '📋 生成结果 · 3/3 套'
+  if (LYH_count >= 3) return '生成结果 · 3/3 套'
   if (LYH_count >= 1) {
     return LYH_endReason.value === 'exhausted'
-      ? `📋 生成结果 · 已完成 ${LYH_count}/3 套（连接中断）`
-      : `📋 生成结果 · 本轮完成 ${LYH_count}/3 套`
+      ? `生成结果 · 已完成 ${LYH_count}/3 套（连接中断）`
+      : `生成结果 · 本轮完成 ${LYH_count}/3 套`
   }
-  return '📋 生成结果 · 本轮未生成方案'
+  return '生成结果 · 本轮未生成方案'
 })
 
 // ── 步骤指示器：根据 streamNarration 推断 AI 流水线阶段 ──
 const STEPS = [
-  { key: 1, label: '潮汕介绍', icon: '🏮' },
-  { key: 2, label: '路线框架', icon: '🗺️' },
-  { key: 3, label: '具体路线', icon: '📍' },
-  { key: 4, label: '美食酒店', icon: '🍲' },
-  { key: 5, label: '方案整合', icon: '✨' },
+  { key: 1, label: '潮汕介绍', icon: 'lantern' },
+  { key: 2, label: '路线框架', icon: 'route' },
+  { key: 3, label: '具体路线', icon: 'pin' },
+  { key: 4, label: '美食酒店', icon: 'bowl' },
+  { key: 5, label: '方案整合', icon: 'book' },
 ]
 
 const currentStep = computed(() => {
@@ -2304,12 +2295,12 @@ function LYH_buildRefineDiff(LYH_oldPlan, LYH_newPlan) {
 const LYH_refineDiff = computed(() => LYH_buildRefineDiff(previousPlan.value, refineStreamPlan.value))
 
 const quickRefineOptions = [
-  { icon: '🏨', label: '换酒店', text: '把酒店换成更便宜的' },
-  { icon: '📍', label: '加景点', text: '在第二天多加一个景点' },
-  { icon: '💰', label: '调预算', text: '把预算降低一些' },
-  { icon: '⚡', label: '更轻松', text: '行程节奏太紧了，每天减少一些活动，安排得更轻松悠闲' },
-  { icon: '🏃', label: '更紧凑', text: '行程太松了，每天多安排1-2个景点' },
-  { icon: '🔄', label: '调顺序', text: '重新安排每天的游览顺序，让路线更合理' },
+  { icon: 'inn', label: '换酒店', text: '把酒店换成更便宜的' },
+  { icon: 'pin', label: '加景点', text: '在第二天多加一个景点' },
+  { icon: 'book', label: '调预算', text: '把预算降低一些' },
+  { icon: 'cup', label: '更轻松', text: '行程节奏太紧了，每天减少一些活动，安排得更轻松悠闲' },
+  { icon: 'route', label: '更紧凑', text: '行程太松了，每天多安排1-2个景点' },
+  { icon: 'exchange', label: '调顺序', text: '重新安排每天的游览顺序，让路线更合理' },
 ]
 
 function openRefinePanel(plan) {
@@ -3860,9 +3851,6 @@ function mockPlan() {
   color: var(--muted, #999);
 }
 
-.stat-sep {
-  color: oklch(0 0 0 / 0.15);
-}
 
 /* ==========================================
    移动端 (≤768px)

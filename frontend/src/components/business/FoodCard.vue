@@ -12,13 +12,13 @@
 
     <div class="food-card__image">
       <img v-if="food.image_url" :src="food.image_url" :alt="food.name" loading="lazy" />
-      <span v-else class="food-card__placeholder">🍲</span>
+      <span v-else class="food-card__placeholder"><JourneyMark name="bowl" /></span>
     </div>
 
     <div class="food-card__body">
       <h3 class="food-card__name">{{ food.name }}</h3>
       <div class="food-card__meta">
-        <span class="food-card__score">⭐ {{ (food.score ?? food.rating ?? 4.5).toFixed(1) }}</span>
+        <span class="food-card__score">评分 {{ (food.score ?? food.rating ?? 4.5).toFixed(1) }}</span>
         <span
           class="food-card__price"
           :class="{ 'food-card__price--muted': singlePrice.muted }"
@@ -35,14 +35,14 @@
       @click.stop="$emit('favorite', food)"
       :title="isFavorited ? '取消收藏' : '收藏'"
     >
-      <span class="food-card__fav-icon">{{ isFavorited ? '♥' : '♡' }}</span>
+      <span class="food-card__fav-icon"><JourneyMark name="bookmark" /></span>
     </button>
   </article>
 
   <!-- Collection mode (ChatWidget horizontal scroll) — 朱红匾额包裹 -->
   <div v-else-if="items.length" class="food-card food-card--collection">
     <div class="food-card__plaque food-card__plaque--collection">
-      <span>🍲 美食推荐</span>
+      <span>美食推荐</span>
     </div>
     <p v-if="summary" class="food-card__summary">{{ summary }}</p>
     <div class="food-card__scroll">
@@ -54,12 +54,12 @@
       >
         <div class="food-card__item-img">
           <img v-if="item.image_url" :src="item.image_url" :alt="item.name" loading="lazy" />
-          <span v-else class="food-card__placeholder">🍲</span>
+          <span v-else class="food-card__placeholder"><JourneyMark name="bowl" /></span>
         </div>
         <div class="food-card__item-info">
           <strong>{{ item.name }}</strong>
           <div class="food-card__meta">
-            <span class="food-card__score">⭐ {{ (item.score ?? item.rating ?? 4.5).toFixed(1) }}</span>
+            <span class="food-card__score">评分 {{ (item.score ?? item.rating ?? 4.5).toFixed(1) }}</span>
             <span
               class="food-card__price"
               :class="{ 'food-card__price--muted': formatPrice(item.price_range, item.type).muted }"
@@ -73,7 +73,7 @@
           @click.stop="$emit('favorite', item)"
           :title="isItemFavorited(item) ? '取消收藏' : '收藏'"
         >
-          <span class="food-card__fav-icon">{{ isItemFavorited(item) ? '♥' : '♡' }}</span>
+          <span class="food-card__fav-icon"><JourneyMark name="bookmark" /></span>
         </button>
       </div>
     </div>

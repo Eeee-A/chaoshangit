@@ -83,16 +83,16 @@ const total = ref(0)
 
 const postTypes = [
   { value: '', label: '全部' },
-  { value: 'recommend', label: '👍 推荐' },
-  { value: 'challenge', label: '🎯 挑战' },
-  { value: 'social', label: '👋 社交' },
-  { value: 'study', label: '📚 文化' },
+  { value: 'recommend', label: '推荐' },
+  { value: 'challenge', label: '挑战' },
+  { value: 'social', label: '社交' },
+  { value: 'study', label: '文化' },
 ]
 
 const sortOptions = [
-  { label: '🕐 最新', value: 'created_at' },
-  { label: '🔥 最热', value: 'like_count' },
-  { label: '💬 最多评论', value: 'comment_count' },
+  { label: '最新', value: 'created_at' },
+  { label: '最热', value: 'like_count' },
+  { label: '最多评论', value: 'comment_count' },
 ]
 
 function applyFilters() {

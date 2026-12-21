@@ -1,7 +1,7 @@
 <template>
   <div class="trip-card" ref="LYH_rootEl">
     <div class="trip-card__header">
-      <span class="trip-card__icon">🗺️</span>
+      <JourneyMark class="trip-card__icon" name="route" />
       <span class="trip-card__title">旅行方案</span>
     </div>
 
@@ -37,7 +37,7 @@
 
       <!-- 交通 -->
       <div class="trip-plan__section" v-if="currentPlan.transport">
-        <h4>🚗 交通方案</h4>
+        <h4>交通方案</h4>
         <div class="trip-transport">
           <div class="transport-item" v-if="currentPlan.transport.to">
             <span class="transport-label">去程</span>
@@ -54,7 +54,7 @@
 
       <!-- 酒店 -->
       <div class="trip-plan__section" v-if="currentPlan.hotels?.length">
-        <h4>🏨 推荐住宿</h4>
+        <h4>推荐住宿</h4>
         <div class="trip-hotels">
           <div
             v-for="hotel in currentPlan.hotels"
@@ -64,7 +64,7 @@
           >
             <div class="hotel-info">
               <span class="hotel-name">{{ hotel.name }}</span>
-              <span class="hotel-stars">{{ '⭐'.repeat(hotel.stars || 0) }}</span>
+              <span class="hotel-stars">{{ '★'.repeat(hotel.stars || 0) }}</span>
               <span class="hotel-price" v-if="hotel.LYH_place_info">
                 {{ hotel.price == null ? '房价待核' : (hotel.LYH_place_info.price == null ? '估算' : '参考') + ' ¥' + hotel.price + '/房晚' }}
               </span>
@@ -81,7 +81,7 @@
 
       <!-- 每日行程 -->
       <div class="trip-plan__section" :class="{ 'trip-day-section': LYH_dayLayout }" v-if="currentPlan.days?.length">
-        <h4>{{ LYH_dayLayout ? '每日行程' : '📅 每日行程' }}</h4>
+        <h4>每日行程</h4>
         <nav v-if="LYH_dayLayout" class="trip-day-nav" aria-label="按天查看行程">
           <button v-for="LYH_day in currentPlan.days" :key="LYH_day.day" type="button"
             :aria-pressed="activeDays === LYH_day.day" @click="activeDays = LYH_day.day">
@@ -108,7 +108,7 @@
               :style="LYH_atlasLayout ? { order: LYH_activityOrder(act.time) } : undefined"
             >
               <span class="activity-time">{{ act.time }}</span>
-              <span class="activity-icon">{{ typeIcon(act.type) }}</span>
+              <JourneyMark class="activity-icon" :name="LYH_activityMarks[act.type] || 'pin'" />
               <div class="activity-detail">
                 <div class="activity-heading">
                   <strong>{{ act.name }}</strong>
@@ -139,7 +139,7 @@
                 :title="LYH_slotActionsDisabled || operationLocked || isRegenerating ? 'AI 正在处理中，请稍候' : '不喜欢这个地点？换一个'"
                 @click="!LYH_slotActionsDisabled && !operationLocked && !isRegenerating && $emit('refineActivity', { plan: currentPlan, day: day.day, activity: act })"
               >
-                🔁 换掉
+                <JourneyMark name="exchange" /> 换掉
               </button>
               <!-- AI 正在调整此活动的遮罩 -->
               <div
@@ -185,7 +185,7 @@
         </p>
       </div>
       <div class="trip-plan__section" v-if="currentPlan.estimated_cost">
-        <h4>💰 预估费用（每人）</h4>
+        <h4>预估费用（每人）</h4>
         <div class="trip-cost">
           <div class="cost-row" v-if="currentPlan.estimated_cost.transport">
             <span>交通</span><span>¥{{ currentPlan.estimated_cost.transport }}</span>
@@ -207,7 +207,7 @@
 
       <!-- 贴士 -->
       <div class="trip-plan__section" v-if="currentPlan.tips?.length">
-        <h4>📝 出行贴士</h4>
+        <h4>出行贴士</h4>
         <ul class="trip-tips">
           <li v-for="(tip, i) in currentPlan.tips" :key="i">{{ tip }}</li>
         </ul>
@@ -217,7 +217,7 @@
       <div v-if="currentPlan?.enrichment" class="trip-enrichment">
         <!-- 天气 -->
         <div v-if="currentPlan.enrichment.weather?.length" class="trip-plan__section enrich-section">
-          <h4>🌤️ 沿途天气</h4>
+          <h4>沿途天气</h4>
           <div class="enrich-chips">
             <span v-for="(w, i) in currentPlan.enrichment.weather" :key="`${w.city}-${i}`" class="enrich-chip weather">
               {{ w.city }} {{ w.temperature }}℃ {{ w.weather_desc }}
@@ -226,31 +226,31 @@
         </div>
         <!-- 周边美食 -->
         <div v-if="currentPlan.enrichment.foods?.length" class="trip-plan__section enrich-section">
-          <h4>🍲 周边美食</h4>
+          <h4>周边美食</h4>
           <div class="enrich-chips">
             <span v-for="f in currentPlan.enrichment.foods.slice(0, 6)" :key="f.food_id || f.name" class="enrich-chip food">
-              🍲 {{ f.name }}
+              {{ f.name }}
               <small v-if="f.distance_km">{{ f.distance_km.toFixed(1) }}km</small>
             </span>
           </div>
         </div>
         <!-- 周边非遗 -->
         <div v-if="currentPlan.enrichment.heritages?.length" class="trip-plan__section enrich-section">
-          <h4>🏛️ 周边非遗</h4>
+          <h4>周边非遗</h4>
           <div class="enrich-chips">
             <span v-for="h in currentPlan.enrichment.heritages.slice(0, 6)" :key="h.id || h.name" class="enrich-chip heritage">
-              🏛️ {{ h.name }}
+              {{ h.name }}
               <small v-if="h.distance_km">{{ h.distance_km.toFixed(1) }}km</small>
             </span>
           </div>
         </div>
         <!-- 附近酒店 -->
         <div v-if="currentPlan.enrichment.hotels?.length" class="trip-plan__section enrich-section">
-          <h4>🏨 附近酒店</h4>
+          <h4>附近酒店</h4>
           <div class="enrich-chips">
             <span v-for="h in currentPlan.enrichment.hotels.slice(0, 4)" :key="h.id || h.name" class="enrich-chip hotel">
-              🏨 {{ h.name }}
-              <small>{{ '⭐'.repeat(h.stars || 0) }} ¥{{ h.price_min || '—' }}/晚</small>
+              {{ h.name }}
+              <small>{{ '★'.repeat(h.stars || 0) }} ¥{{ h.price_min || '—' }}/晚</small>
             </span>
           </div>
         </div>
@@ -278,7 +278,7 @@
         @click="handleSave"
         :disabled="LYH_slotActionsDisabled || !currentPlan || isRegenerating || operationLocked"
       >
-        💾 {{ localSaved || saved ? '已保存' : '保存到我的行程' }}
+        {{ localSaved || saved ? '已保存' : '保存到我的行程' }}
       </el-button>
       <el-button
         v-if="saved"
@@ -288,16 +288,16 @@
         :disabled="LYH_slotActionsDisabled || isRegenerating || operationLocked"
         @click="$emit('sendEmail', currentPlan)"
       >
-        📧 发送行程到邮箱
+        发送行程到邮箱
       </el-button>
       <el-button size="small" :disabled="LYH_slotActionsDisabled || isRegenerating || operationLocked" @click="copyPlan">
-        📋 复制
+        复制
       </el-button>
       <el-button size="small" :disabled="LYH_slotActionsDisabled || isRegenerating || operationLocked" @click="$emit('refine', currentPlan)">
-        ✏️ 调整
+        调整
       </el-button>
       <el-button size="small" :disabled="LYH_slotActionsDisabled || isRegenerating || operationLocked" @click="$emit('export', currentPlan)">
-        🖼️ 导出
+        导出
       </el-button>
       <el-button
         size="small"
@@ -305,7 +305,7 @@
         :disabled="LYH_slotActionsDisabled || (!!regeneratingPlanId && !isRegenerating) || operationLocked"
         @click="$emit('refresh', currentPlan)"
       >
-        🔄 换一换
+        换一换
       </el-button>
     </div>
   </div>
@@ -314,6 +314,7 @@
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
+import { LYH_activityMarks } from '@/utils/journeyMarks'
 import { LYH_recordSignal } from '@/utils/LYH_routePreferences'
 import {
   LYH_SLOT_IDS,
@@ -487,13 +488,6 @@ watch(() => props.plans, (LYH_newPlans, LYH_oldPlans) => {
   })
 })
 
-function typeIcon(type) {
-  const map = {
-    food: '🍲', scenery: '📸', culture: '🏛️',
-    shopping: '🛍️', transport: '🚗', rest: '😴',
-  }
-  return map[type] || '📍'
-}
 
 /** 按时间排序 activities，确保显示顺序从早到晚 */
 function sortedActivities(activities) {
@@ -526,20 +520,20 @@ function formatPlanAsText(plan) {
 
   // 标题
   const title = plan.title || plan.theme || 'AI 行程方案'
-  lines.push(`🌊 ${title}`)
+  lines.push(`${title}`)
   lines.push('━━━━━━━━━━━━━━━━━━━━')
 
   // 概述
   if (plan.summary) {
     lines.push('')
-    lines.push('📋 方案概述')
+    lines.push('方案概述')
     lines.push(plan.summary)
   }
 
   // 交通
   if (plan.transport) {
     lines.push('')
-    lines.push('🚗 交通方案')
+    lines.push('交通方案')
     if (plan.transport.to) {
       const t = plan.transport.to
       lines.push(`  去程：${t.route || ''} · ${t.duration || ''} · ${plan.LYH_budget_check ? '票价待核' : '¥' + (t.cost || 0) + '/人'}`)
@@ -553,9 +547,9 @@ function formatPlanAsText(plan) {
   // 酒店
   if (plan.hotels?.length) {
     lines.push('')
-    lines.push('🏨 推荐住宿')
+    lines.push('推荐住宿')
     plan.hotels.forEach((h, i) => {
-      const stars = '⭐'.repeat(h.stars || 0)
+      const stars = '★'.repeat(h.stars || 0)
       const LYH_hotelPrice = h.LYH_place_info && h.price == null ? '房价待核' : `¥${h.price ?? '—'}/房晚`
       lines.push(`  ${i + 1}. ${h.name} ${stars} ${LYH_hotelPrice}`)
       if (h.reason) lines.push(`     ${h.reason}`)
@@ -565,7 +559,7 @@ function formatPlanAsText(plan) {
   // 每日行程
   if (plan.days?.length) {
     lines.push('')
-    lines.push('📅 每日行程')
+    lines.push('每日行程')
     plan.days.forEach(day => {
       lines.push('')
       lines.push(`Day ${day.day} · ${day.title || ''}`)
@@ -573,9 +567,8 @@ function formatPlanAsText(plan) {
       if (day.activities?.length) {
         sortedActivities(day.activities).forEach(act => {
           const time = act.time || ''
-          const icon = typeIcon(act.type)
           const cost = act.cost ? ` ${act.LYH_place_info ? act.cost : '¥' + act.cost}` : ''
-          lines.push(`  ${time}  ${icon}  ${act.name}${cost}`)
+          lines.push(`  ${time}  ${act.name}${cost}`)
           if (act.description) lines.push(`       ${act.description}`)
         })
       }
@@ -594,7 +587,7 @@ function formatPlanAsText(plan) {
   if (plan.estimated_cost) {
     const c = plan.estimated_cost
     lines.push('')
-    lines.push('💰 预估费用（每人）')
+    lines.push('预估费用（每人）')
     const parts = []
     if (c.transport) parts.push(`交通 ¥${c.transport}`)
     if (c.hotel) parts.push(`住宿 ¥${c.hotel}`)
@@ -607,13 +600,13 @@ function formatPlanAsText(plan) {
   // 贴士
   if (plan.tips?.length) {
     lines.push('')
-    lines.push('📝 出行贴士')
+    lines.push('出行贴士')
     plan.tips.forEach(tip => lines.push(`  · ${tip}`))
   }
 
   lines.push('')
   lines.push('━━━━━━━━━━━━━━━━━━━━')
-  lines.push('✨ 由 AI 潮汕旅行助手生成')
+  lines.push('由 AI 潮汕旅行助手生成')
 
   return lines.join('\n')
 }
@@ -774,7 +767,8 @@ function copyPlan() {
   white-space: nowrap;
 }
 
-.activity-item:hover .activity-swap-btn { opacity: 1; }
+.activity-item:hover .activity-swap-btn,
+.activity-swap-btn:focus-visible { opacity: 1; }
 
 .activity-swap-btn:hover:not(:disabled) {
   color: var(--primary);

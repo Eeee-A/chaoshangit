@@ -27,7 +27,7 @@
           <div class="title-row">
             <h1 class="heritage-title">{{ heritage.name }}</h1>
             <div v-if="heritage.inheritor" class="inheritor-card">
-              <span class="inheritor-icon">🧑‍🎓</span>
+              <span class="inheritor-icon"><JourneyMark name="person" /></span>
               <div class="inheritor-info">
                 <span class="inheritor-name">{{ heritage.inheritor }}</span>
                 <span class="inheritor-label">代表性传承人</span>
@@ -37,8 +37,8 @@
           <div class="meta-line">
             <span class="level-tag" :class="levelClass">{{ heritage.category }}</span>
             <span class="type-tag">{{ heritage.type }}</span>
-            <span class="region">📍 {{ heritage.region }}</span>
-            <span class="views">👀 {{ heritage.view_count }} 次浏览</span>
+            <span class="region"><JourneyMark name="pin" /> {{ heritage.region }}</span>
+            <span class="views">{{ heritage.view_count }} 次浏览</span>
           </div>
         </div>
         <div class="header-right">
@@ -76,12 +76,12 @@
               v-if="allImages.length > 1"
               class="img-arrow img-arrow--left"
               @click.stop="prevMainImg"
-            >◀</button>
+            >‹</button>
             <button
               v-if="allImages.length > 1"
               class="img-arrow img-arrow--right"
               @click.stop="nextMainImg"
-            >▶</button>
+            >›</button>
             <!-- 图片计数器 -->
             <span v-if="allImages.length > 1" class="img-counter">{{ mainImgIndex + 1 }} / {{ allImages.length }}</span>
             <!-- 点击放大遮罩 -->
@@ -90,7 +90,7 @@
               <span>点击放大</span>
             </button>
           </div>
-          <div v-else class="img-placeholder">🎭</div>
+          <div v-else class="img-placeholder"><JourneyMark name="roof" /></div>
           <!-- 非遗印章 -->
           <div class="seal-badge" aria-hidden="true">
             <span>非遗<br>传承</span>
@@ -99,12 +99,12 @@
 
         <div class="content-right">
           <section class="desc-block">
-            <h2>📖 项目介绍</h2>
+            <h2>项目介绍</h2>
             <p>{{ heritage.description || '暂无详细介绍' }}</p>
           </section>
 
           <section class="detail-block">
-            <h2>📋 详细信息</h2>
+            <h2>详细信息</h2>
             <div class="detail-grid">
               <div class="detail-item">
                 <span class="detail-label">保护级别</span>
@@ -127,7 +127,7 @@
 
       <!-- Zone 3: 视频 -->
       <section v-if="heritage.video_url" class="zone-video">
-        <h2>🎬 视频资料</h2>
+        <h2>视频资料</h2>
         <div class="video-wrap">
           <video :src="heritage.video_url" controls class="heritage-video">
             您的浏览器不支持视频播放
@@ -137,10 +137,10 @@
 
       <!-- 图片轮播 -->
       <section v-if="galleryImages.length > 0" class="zone-gallery">
-        <h2>🖼️ 图片展示</h2>
+        <h2>图片展示</h2>
         <div class="gallery-container">
           <button class="gallery-arrow gallery-arrow--left" @click="prevSlide" :disabled="galleryImages.length <= 1">
-            ◀
+            ‹
           </button>
           <div class="gallery-viewport">
             <div
@@ -158,7 +158,7 @@
             </div>
           </div>
           <button class="gallery-arrow gallery-arrow--right" @click="nextSlide" :disabled="galleryImages.length <= 1">
-            ▶
+            ›
           </button>
         </div>
         <div class="gallery-dots">

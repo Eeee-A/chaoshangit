@@ -53,8 +53,8 @@
           >
             {{ post.like_count || 0 }}
           </el-button>
-          <span>👀 {{ post.view_count || 0 }} 浏览</span>
-          <span>💬 {{ post.comment_count || 0 }} 评论</span>
+          <span>浏览 {{ post.view_count || 0 }}</span>
+          <span>评论 {{ post.comment_count || 0 }}</span>
         </div>
       </article>
 

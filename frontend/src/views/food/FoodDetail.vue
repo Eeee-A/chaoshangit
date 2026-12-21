@@ -25,18 +25,18 @@
             v-if="allImages.length > 1"
             class="carousel-arrow carousel-arrow--left"
             @click.stop="prevImg"
-          >◀</button>
+          >‹</button>
           <button
             v-if="allImages.length > 1"
             class="carousel-arrow carousel-arrow--right"
             @click.stop="nextImg"
-          >▶</button>
+          >›</button>
           <!-- 计数器 -->
           <span v-if="allImages.length > 1" class="carousel-counter">{{ currentIdx + 1 }}/{{ allImages.length }}</span>
         </div>
-        <div v-else class="cover-placeholder">🍲</div>
+        <div v-else class="cover-placeholder"><JourneyMark name="bowl" /></div>
         <div class="hero-overlay">
-          <el-tag v-if="food.is_recommended" type="danger" effect="dark">🔥 推荐</el-tag>
+          <el-tag v-if="food.is_recommended" type="danger" effect="dark">推荐</el-tag>
           <span class="type-badge">{{ food.type === 'shop' ? '店铺' : '菜品' }}</span>
         </div>
       </div>
@@ -44,9 +44,9 @@
 
       <!-- 图片展示区 -->
       <div v-if="galleryImages.length > 1" class="zone-gallery">
-        <h3>🖼️ 图片展示</h3>
+        <h3>图片展示</h3>
         <div class="gallery-slider">
-          <button class="gallery-arrow" @click="prevGalleryImg" :disabled="galleryIdx === 0">◀</button>
+          <button class="gallery-arrow" @click="prevGalleryImg" :disabled="galleryIdx === 0">‹</button>
           <div class="gallery-viewport">
             <div
               class="gallery-track"
@@ -62,7 +62,7 @@
               </div>
             </div>
           </div>
-          <button class="gallery-arrow" @click="nextGalleryImg" :disabled="galleryIdx >= galleryImages.length - 1">▶</button>
+          <button class="gallery-arrow" @click="nextGalleryImg" :disabled="galleryIdx >= galleryImages.length - 1">›</button>
         </div>
         <div class="gallery-dots" v-if="galleryImages.length > 1">
           <span
@@ -87,8 +87,8 @@
                 class="price"
               >{{ food.type === 'shop' ? '人均: ' : '均价: ' }}{{ food.price_range }}</span>
               <span v-else class="price price--muted">暂无相关信息</span>
-              <span class="rating" v-if="food.rating">⭐ {{ food.rating.toFixed(1) }} 分</span>
-              <span class="views">👀 {{ food.view_count }} 次浏览</span>
+              <span class="rating" v-if="food.rating">{{ food.rating.toFixed(1) }} 分</span>
+              <span class="views">{{ food.view_count }} 次浏览</span>
             </div>
           </div>
           <el-button
@@ -103,13 +103,13 @@
 
         <!-- 描述 -->
         <div class="desc-block">
-          <h3>📝 介绍</h3>
+          <h3>介绍</h3>
           <p>{{ food.description || '暂无详细介绍' }}</p>
         </div>
 
         <!-- 标签 -->
         <div v-if="food.tags && food.tags.length" class="tags-block">
-          <h3>🏷️ 标签</h3>
+          <h3>标签</h3>
           <div class="tag-list">
             <el-tag v-for="tag in food.tags" :key="tag" round>{{ tag }}</el-tag>
           </div>
@@ -117,7 +117,7 @@
 
         <!-- 地址信息 -->
         <div v-if="food.address" class="address-block">
-          <h3>📍 地址</h3>
+          <h3>地址</h3>
           <p>{{ food.address }}</p>
         </div>
       </div>
@@ -125,7 +125,7 @@
       <!-- AI 推荐相关美食 -->
       <div class="recommend-section">
         <div class="section-divider section-divider--left"></div>
-        <h3>🤖 AI 相关推荐</h3>
+        <h3>你可能也喜欢</h3>
         <p class="section-desc">根据您的浏览，智能推荐以下美食</p>
         <div v-if="relatedFoods.length" class="related-grid">
           <FoodCard

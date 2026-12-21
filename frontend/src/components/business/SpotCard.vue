@@ -12,7 +12,7 @@
 
     <div class="spot-card__image">
       <img v-if="spot.image_url" :src="spot.image_url" :alt="spot.name" loading="lazy" />
-      <span v-else class="spot-card__placeholder">📍</span>
+      <span v-else class="spot-card__placeholder"><JourneyMark name="pin" /></span>
     </div>
 
     <div class="spot-card__body">

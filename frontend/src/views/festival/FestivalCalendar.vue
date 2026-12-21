@@ -72,8 +72,8 @@
             <h3>{{ event.name }}</h3>
             <p class="event-desc">{{ event.description?.slice(0, 120) || '暂无描述' }}</p>
             <div class="event-meta">
-              <span v-if="event.event_date">📅 {{ formatGregorian(event.event_date) }}</span>
-              <span>📍 {{ event.region }}</span>
+              <span v-if="event.event_date"><JourneyMark name="calendar" /> {{ formatGregorian(event.event_date) }}</span>
+              <span><JourneyMark name="pin" /> {{ event.region }}</span>
               <el-tag :type="eventTypeTag(event.event_type)" size="small">
                 {{ eventTypeLabel(event.event_type) }}
               </el-tag>
@@ -131,9 +131,9 @@ function startBgCarousel() {
 }
 
 const eventTypes = [
-  { value: 'festival', label: '🎉 节日' },
-  { value: 'event', label: '📅 活动' },
-  { value: 'custom', label: '🏮 民俗' },
+  { value: 'festival', label: '节日' },
+  { value: 'event', label: '活动' },
+  { value: 'custom', label: '民俗' },
 ]
 
 function formatLunarDay(lunarDate) {

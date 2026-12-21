@@ -20,8 +20,8 @@ defineProps({
   options: {
     type: Array,
     default: () => [
-      { label: '🔥 最热门', value: 'view_count' },
-      { label: '🕐 最新',   value: 'created_at' },
+      { label: '最热门', value: 'view_count' },
+      { label: '最新',   value: 'created_at' },
     ],
   },
   width: { type: String, default: '130px' },

@@ -1,7 +1,7 @@
 <template>
   <div class="post-create-page">
     <div class="page-header">
-      <h1>✍️ 发布动态</h1>
+      <h1>发布动态</h1>
       <p>分享你的潮汕探索故事、美食推荐或文化发现</p>
     </div>
 
@@ -9,10 +9,10 @@
       <el-form ref="formRef" :model="form" :rules="rules" label-width="80px">
         <el-form-item label="类型" prop="post_type">
           <el-radio-group v-model="form.post_type">
-            <el-radio-button value="recommend">👍 推荐</el-radio-button>
-            <el-radio-button value="challenge">🎯 挑战</el-radio-button>
-            <el-radio-button value="social">👋 社交</el-radio-button>
-            <el-radio-button value="study">📚 文化</el-radio-button>
+            <el-radio-button value="recommend">推荐</el-radio-button>
+            <el-radio-button value="challenge">挑战</el-radio-button>
+            <el-radio-button value="social">社交</el-radio-button>
+            <el-radio-button value="study">文化</el-radio-button>
           </el-radio-group>
         </el-form-item>
 

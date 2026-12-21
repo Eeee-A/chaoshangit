@@ -33,8 +33,8 @@
           <div class="meta-line">
             <span class="level-tag" :class="levelClass">{{ spot.category }}</span>
             <span class="type-tag">特色点位</span>
-            <span class="region">📍 {{ spot.address }}</span>
-            <span class="views">👀 {{ spot.view_count }} 次浏览</span>
+            <span class="region"><JourneyMark name="pin" /> {{ spot.address }}</span>
+            <span class="views">{{ spot.view_count }} 次浏览</span>
           </div>
         </div>
       </div>
@@ -58,12 +58,12 @@
               v-if="allImages.length > 1"
               class="img-arrow img-arrow--left"
               @click.stop="prevMainImg"
-            >◀</button>
+            >‹</button>
             <button
               v-if="allImages.length > 1"
               class="img-arrow img-arrow--right"
               @click.stop="nextMainImg"
-            >▶</button>
+            >›</button>
             <!-- 图片计数器 -->
             <span v-if="allImages.length > 1" class="img-counter">{{ mainImgIndex + 1 }} / {{ allImages.length }}</span>
             <!-- 点击放大遮罩 -->
@@ -72,7 +72,7 @@
               <span>点击放大</span>
             </div>
           </div>
-          <div v-else class="img-placeholder">📍</div>
+          <div v-else class="img-placeholder"><JourneyMark name="pin" /></div>
           <!-- 印章 — 新溪特色 -->
           <div class="seal-badge" aria-hidden="true">
             <span>新溪<br>特色</span>
@@ -81,12 +81,12 @@
 
         <div class="content-right">
           <section class="desc-block">
-            <h2>📖 项目介绍</h2>
+            <h2>项目介绍</h2>
             <p>{{ spot.description || '暂无详细介绍' }}</p>
           </section>
 
           <section class="detail-block">
-            <h2>📋 详细信息</h2>
+            <h2>详细信息</h2>
             <div class="detail-grid">
               <div class="detail-item">
                 <span class="detail-label">分类标签</span>
@@ -109,10 +109,10 @@
 
       <!-- 图片轮播 -->
       <section v-if="galleryImages.length > 0" class="zone-gallery">
-        <h2>🖼️ 图片展示</h2>
+        <h2>图片展示</h2>
         <div class="gallery-container">
           <button class="gallery-arrow gallery-arrow--left" @click="prevSlide" :disabled="galleryImages.length <= 1">
-            ◀
+            ‹
           </button>
           <div class="gallery-viewport">
             <div
@@ -130,7 +130,7 @@
             </div>
           </div>
           <button class="gallery-arrow gallery-arrow--right" @click="nextSlide" :disabled="galleryImages.length <= 1">
-            ▶
+            ›
           </button>
         </div>
         <div class="gallery-dots">

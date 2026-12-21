@@ -27,14 +27,14 @@
           :content="'用户原因：' + loc.reason"
           placement="top"
         >
-          <span class="loc-warning">⚠️</span>
+          <span class="loc-warning"><JourneyMark name="alert" /></span>
         </el-tooltip>
         <el-tooltip
           v-else-if="loc.outOfRegion && loc.activated"
           content="该地点超出潮汕区域"
           placement="top"
         >
-          <span class="loc-warning">⚠️</span>
+          <span class="loc-warning"><JourneyMark name="alert" /></span>
         </el-tooltip>
 
         <!-- 删除按钮 -->

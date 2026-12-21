@@ -18,7 +18,7 @@
         </div>
         <div class="chat-panel__header-row">
           <div class="chat-panel__title">
-            <span class="chat-panel__avatar">🍵</span>
+            <span class="chat-panel__avatar"><JourneyMark name="cup" /></span>
             <span>潮小文 · AI茶伴</span>
           </div>
           <div class="chat-panel__actions">
@@ -38,14 +38,14 @@
       <div class="chat-panel__body" ref="msgContainer">
         <!-- 欢迎语 — 茶叙语境 -->
         <div v-if="!hasMessages" class="chat-welcome">
-          <div class="chat-welcome__icon">🍵</div>
+          <div class="chat-welcome__icon"><JourneyMark name="cup" /></div>
           <div class="chat-welcome__text">
             <p class="chat-welcome__greeting">来食茶。</p>
             <p>我是<strong>潮小文</strong>，你的潮汕文化AI茶伴。</p>
             <p class="chat-welcome__services">
               可以帮你 —<br />
-              🍲 觅食寻味 &nbsp; 🎭 探访非遗<br />
-              🗺️ 定做行程 &nbsp; 💬 闲聊文化
+              觅食寻味 · 探访非遗<br />
+              定做行程 · 闲聊文化
             </p>
           </div>
           <div class="chat-welcome__suggestions">
@@ -91,13 +91,13 @@
             <div class="trip-text__content" v-html="msg.content"></div>
             <div class="trip-text__actions">
               <el-button size="small" text @click="handleSaveTripText(msg)">
-                💾 保存到我的行程
+                保存到我的行程
               </el-button>
               <el-button size="small" text @click="handleCopyTripText(msg)">
-                📋 复制
+                复制
               </el-button>
               <el-button size="small" text @click="handleRefreshTrip">
-                🔄 换一换
+                换一换
               </el-button>
             </div>
             <!-- 意图导航按钮（放在方案卡片内部底部） -->
@@ -582,7 +582,7 @@ function formatTripPlansAsText(plans) {
     if (idx > 0) html += '<hr class="trip-divider">'
 
     // 标题
-    html += `<h3 class="trip-h3">🗺️ 方案${plan.plan_id || idx + 1}：${plan.theme || plan.title || '旅行方案'}</h3>`
+    html += `<h3 class="trip-h3">方案${plan.plan_id || idx + 1}：${plan.theme || plan.title || '旅行方案'}</h3>`
 
     // 概要
     if (plan.summary) {
@@ -591,7 +591,7 @@ function formatTripPlansAsText(plans) {
 
     // 交通方案
     if (plan.transport) {
-      html += '<h4 class="trip-h4">🚗 交通方案</h4><ul class="trip-ul">'
+      html += '<h4 class="trip-h4">交通方案</h4><ul class="trip-ul">'
       if (plan.transport.to) {
         html += `<li><strong>去程：</strong>${escapeHtml(plan.transport.to.route)} · ${escapeHtml(plan.transport.to.duration)} · ¥${plan.transport.to.cost}/人</li>`
       }
@@ -603,9 +603,9 @@ function formatTripPlansAsText(plans) {
 
     // 酒店推荐
     if (plan.hotels?.length) {
-      html += '<h4 class="trip-h4">🏨 推荐住宿</h4><ul class="trip-ul">'
+      html += '<h4 class="trip-h4">推荐住宿</h4><ul class="trip-ul">'
       plan.hotels.forEach(h => {
-        const stars = '⭐'.repeat(h.stars || 0)
+        const stars = '★'.repeat(h.stars || 0)
         html += `<li><strong>${escapeHtml(h.name)}</strong> ${stars} · ¥${h.price}/晚 — ${escapeHtml(h.reason || '')}</li>`
       })
       html += '</ul>'
@@ -613,7 +613,7 @@ function formatTripPlansAsText(plans) {
 
     // 每日行程
     if (plan.days?.length) {
-      html += '<h4 class="trip-h4">📅 每日行程</h4>'
+      html += '<h4 class="trip-h4">每日行程</h4>'
       plan.days.forEach(day => {
         html += `<p class="trip-day-title"><strong>Day ${day.day} · ${escapeHtml(day.title || '')}</strong></p>`
         if (day.activities?.length) {
@@ -631,7 +631,7 @@ function formatTripPlansAsText(plans) {
     // 预估费用
     if (plan.estimated_cost) {
       const c = plan.estimated_cost
-      html += '<h4 class="trip-h4">💰 预估费用（每人）</h4>'
+      html += '<h4 class="trip-h4">预估费用（每人）</h4>'
       html += '<div class="trip-cost-table">'
       if (c.transport) html += `<div class="trip-cost-row"><span>交通</span><span>¥${c.transport}</span></div>`
       if (c.hotel) html += `<div class="trip-cost-row"><span>住宿</span><span>¥${c.hotel}</span></div>`
@@ -643,7 +643,7 @@ function formatTripPlansAsText(plans) {
 
     // 出行贴士
     if (plan.tips?.length) {
-      html += '<h4 class="trip-h4">📝 出行贴士</h4><ul class="trip-ul">'
+      html += '<h4 class="trip-h4">出行贴士</h4><ul class="trip-ul">'
       plan.tips.forEach(tip => {
         html += `<li>${escapeHtml(tip)}</li>`
       })
@@ -655,7 +655,7 @@ function formatTripPlansAsText(plans) {
     if (enrich) {
       // 天气
       if (enrich.weather?.length) {
-        html += '<h4 class="trip-h4">🌤️ 沿途天气</h4><div class="trip-enrich-weather">'
+        html += '<h4 class="trip-h4">沿途天气</h4><div class="trip-enrich-weather">'
         enrich.weather.forEach(w => {
           html += `<span class="enrich-weather-chip">${escapeHtml(w.city || '')} ${w.temperature || '—'}℃ ${escapeHtml(w.weather_desc || '')}</span>`
         })
@@ -663,26 +663,26 @@ function formatTripPlansAsText(plans) {
       }
       // 周边美食
       if (enrich.foods?.length) {
-        html += '<h4 class="trip-h4">🍲 周边美食</h4><div class="trip-enrich-grid">'
+        html += '<h4 class="trip-h4">周边美食</h4><div class="trip-enrich-grid">'
         enrich.foods.slice(0, 6).forEach(f => {
-          html += `<span class="enrich-chip food">🍲 ${escapeHtml(f.name)}<small>${f.distance_km != null ? f.distance_km.toFixed(1) + 'km' : ''}</small></span>`
+          html += `<span class="enrich-chip food">${escapeHtml(f.name)}<small>${f.distance_km != null ? f.distance_km.toFixed(1) + 'km' : ''}</small></span>`
         })
         html += '</div>'
       }
       // 周边非遗
       if (enrich.heritages?.length) {
-        html += '<h4 class="trip-h4">🏛️ 周边非遗</h4><div class="trip-enrich-grid">'
+        html += '<h4 class="trip-h4">周边非遗</h4><div class="trip-enrich-grid">'
         enrich.heritages.slice(0, 6).forEach(h => {
-          html += `<span class="enrich-chip heritage">🏛️ ${escapeHtml(h.name)}<small>${h.distance_km != null ? h.distance_km.toFixed(1) + 'km' : ''}</small></span>`
+          html += `<span class="enrich-chip heritage">${escapeHtml(h.name)}<small>${h.distance_km != null ? h.distance_km.toFixed(1) + 'km' : ''}</small></span>`
         })
         html += '</div>'
       }
       // 周边酒店
       if (enrich.hotels?.length) {
-        html += '<h4 class="trip-h4">🏨 附近酒店</h4><div class="trip-enrich-grid">'
+        html += '<h4 class="trip-h4">附近酒店</h4><div class="trip-enrich-grid">'
         enrich.hotels.slice(0, 4).forEach(h => {
-          const stars = '⭐'.repeat(h.stars || 0)
-          html += `<span class="enrich-chip hotel">🏨 ${escapeHtml(h.name)} ${stars}<small>¥${h.price_min || '—'}/晚 · ${h.distance_km != null ? h.distance_km.toFixed(1) + 'km' : ''}</small></span>`
+          const stars = '★'.repeat(h.stars || 0)
+          html += `<span class="enrich-chip hotel">${escapeHtml(h.name)} ${stars}<small>¥${h.price_min || '—'}/晚 · ${h.distance_km != null ? h.distance_km.toFixed(1) + 'km' : ''}</small></span>`
         })
         html += '</div>'
       }
@@ -762,7 +762,7 @@ function handleCopyTripText(msg) {
 
 async function handleRefreshTrip() {
   if (!lastTripParams.value) return
-  chatStore.addMessage('user', '🔄 换一换')
+  chatStore.addMessage('user', '换一换')
   await sendMessage(lastTripParams.value.question || '重新规划行程')
 }
 

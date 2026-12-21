@@ -307,3 +307,58 @@
   .trip-atlas-page .trip-day-accordion .activity-item::after { left: 48px; }
   .trip-atlas-page .atlas-landmark { --atlas-art-width: 62px; }
 }
+
+.trip-atlas-page .atlas-run-status {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--atlas-ink);
+}
+.trip-atlas-page .atlas-run-meter { display: flex; gap: 3px; flex-shrink: 0; }
+.trip-atlas-page .atlas-run-meter i {
+  width: 3px;
+  height: 9px;
+  border-radius: 1px;
+  background: var(--atlas-rule);
+}
+.trip-atlas-page .atlas-run-meter i.is-ready { background: var(--atlas-blue); }
+.trip-atlas-page .map-main .map-stats-bar {
+  gap: 0;
+  margin: 0;
+  padding: 4px 10px;
+  backdrop-filter: none;
+}
+.trip-atlas-page .map-stats-bar > div {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  align-items: baseline;
+  padding: 0 clamp(8px, 2vw, 23px);
+}
+.trip-atlas-page .map-stats-bar > div + div { border-inline-start: 1px solid var(--atlas-rule); }
+.trip-atlas-page .map-stats-bar dt { color: var(--atlas-ink); }
+.trip-atlas-page .map-stats-bar .journey-mark { color: var(--atlas-rust); }
+.trip-atlas-page .map-stats-bar dd {
+  margin: 0;
+  color: var(--atlas-blue);
+  font: 700 1.03rem/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.trip-atlas-page .map-stats-bar dd span {
+  margin-inline-start: 2px;
+  font: 400 .69rem/1 var(--font-body, sans-serif);
+  color: var(--trip-muted);
+}
+.trip-atlas-page .activity-swap-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 6px;
+  color: var(--atlas-blue);
+  background: transparent;
+  border-color: var(--atlas-rule);
+}
+@media (max-width: 768px) {
+  .trip-atlas-page .map-main .map-stats-bar { padding-inline: 3px; }
+  .trip-atlas-page .map-stats-bar > div { padding-inline: 7px; }
+}
