@@ -214,6 +214,7 @@
             <TripCard
               :plans="planResult.plans"
               :LYH_dayLayout="true"
+              :LYH_atlasLayout="true"
               :savingEnabled="savingEnabled"
               :activePlanId="activeResultPlanId"
               :saved="hasBeenSaved"

@@ -874,7 +874,8 @@ export function useRouteDriving(mapRef, { LYH_atlas = false } = {}) {
     if (LYH_atlas) {
       const LYH_safeName = String(name || '').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
         .replaceAll('>', '&gt;').replaceAll('"', '&quot;')
-      return `<div class="atlas-route-stop" title="${LYH_safeName}" style="--atlas-stop-color:${LYH_color};opacity:1.0">${LYH_safeName}</div>`
+      const LYH_landmark = name === '开元寺' || name === '广济桥' ? ' atlas-route-stop--illustrated' : ''
+      return `<div class="atlas-route-stop${LYH_landmark}" title="${LYH_safeName}" style="--atlas-stop-color:${LYH_color};opacity:1.0"><span>${LYH_safeName}</span></div>`
     }
     const icon = icons[type] || '📍'
     const nameShort = (name || '').length > 8 ? (name || '').slice(0, 8) + '...' : (name || '')
@@ -895,7 +896,8 @@ export function useRouteDriving(mapRef, { LYH_atlas = false } = {}) {
       const marker = new AMap.Marker({
         position: [wp.lng, wp.lat],
         content: _createDayMarkerContent(wp.name, wp.type, LYH_color),
-        offset: new AMap.Pixel(0, isLast ? -28 : -24),
+        ...(LYH_atlas ? { anchor: 'bottom-center' } : {}),
+        offset: new AMap.Pixel(0, LYH_atlas ? 0 : isLast ? -28 : -24),
         zIndex: isLast ? 80 : 75,
       })
       marker.setMap(map)

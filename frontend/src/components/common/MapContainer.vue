@@ -1,5 +1,5 @@
 <template>
-  <div class="map-wrapper" :style="{ height: height }">
+  <div class="map-wrapper" :class="{ 'atlas-show-landmarks': LYH_illustratedMap && currentZoom >= 15 }" :style="{ height: height }">
     <!-- Key 未配置占位 -->
     <div v-if="!configured" class="map-placeholder">
       <el-icon :size="48"><MapLocation /></el-icon>
@@ -129,11 +129,11 @@ const LYH_atlasStyle = /^[a-f0-9]{32}$/i.test(LYH_atlasStyleId || '')
 function LYH_mountLandmarkArt(LYH_map, LYH_AMap) {
   // Positions are the existing timetable catalogue points for 湘桥区.
   const LYH_places = [
-    { name: '开元寺', kind: 'temple', position: [116.648963, 23.663056] },
-    { name: '广济桥', kind: 'bridge', position: [116.652732, 23.662858] },
+    { name: '开元寺', kind: 'temple', position: [116.648963, 23.663056], inkOffset: [-8, -12], minZoom: 15 },
+    { name: '广济桥', kind: 'bridge', position: [116.652732, 23.662858], inkOffset: [32, 1], minZoom: 15 },
   ]
   if (props.LYH_illustratedMap) {
-    LYH_places.push({ name: '广济门城楼', kind: 'gate', position: [116.652241, 23.662959] })
+    LYH_places.push({ name: '广济门城楼', kind: 'gate', position: [116.652241, 23.662959], inkOffset: [-23, -21], minZoom: 15.5 })
   }
   for (const LYH_place of LYH_places) {
     const LYH_art = document.createElement('span')
@@ -147,9 +147,9 @@ function LYH_mountLandmarkArt(LYH_map, LYH_AMap) {
     LYH_map.add(new LYH_AMap.Marker({
       position: LYH_place.position,
       anchor: 'bottom-center',
-      offset: new LYH_AMap.Pixel(LYH_place.kind === 'gate' ? -38 : LYH_place.kind === 'bridge' && props.LYH_illustratedMap ? 39 : 0, -20),
+      offset: new LYH_AMap.Pixel(...(props.LYH_illustratedMap ? LYH_place.inkOffset : [0, -20])),
       content: LYH_art,
-      zooms: [15, 20],
+      zooms: [props.LYH_illustratedMap ? LYH_place.minZoom : 15, 20],
       clickable: false,
       zIndex: 15,
     }))
@@ -211,7 +211,7 @@ async function initMap() {
       center: [lng, lat],
       zoom: props.zoom,
       ...(props.LYH_paperMap ? { mapStyle: LYH_atlasStyle } : {}),
-      ...(props.LYH_illustratedMap ? { mapStyle: 'amap://styles/fresh', features: ['bg', 'road', 'building'] } : {}),
+      ...(props.LYH_illustratedMap ? { mapStyle: 'amap://styles/normal', features: ['bg', 'road', 'building'] } : {}),
       resizeEnable: true,
       dragEnable: props.interactive,
       zoomEnable: props.interactive,

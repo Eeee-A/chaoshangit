@@ -85,10 +85,11 @@
         <nav v-if="LYH_dayLayout" class="trip-day-nav" aria-label="按天查看行程">
           <button v-for="LYH_day in currentPlan.days" :key="LYH_day.day" type="button"
             :aria-pressed="activeDays === LYH_day.day" @click="activeDays = LYH_day.day">
-            第 {{ LYH_day.day }} 天
+            <span>第 {{ LYH_day.day }} 天</span>
+            <small v-if="LYH_atlasLayout && LYH_dayFreePeriods(LYH_day.day).length">有留白</small>
           </button>
         </nav>
-        <el-collapse v-model="activeDays" accordion :class="{ 'trip-day-accordion': LYH_dayLayout }">
+        <el-collapse v-model="activeDays" accordion :class="{ 'trip-day-accordion': LYH_dayLayout, 'atlas-day-accordion': LYH_atlasLayout }">
           <el-collapse-item
             v-for="day in currentPlan.days"
             :key="day.day"
@@ -97,18 +98,23 @@
           >
             <div v-if="LYH_dayLayout" class="trip-day-intro" :key="day.day">
               <strong>{{ day.title || '第 ' + day.day + ' 天' }}</strong>
-              <p v-if="LYH_freePeriods(day.day)" class="trip-day-free">{{ LYH_freePeriods(day.day) }}留白</p>
+              <span v-if="LYH_atlasLayout" class="atlas-day-count">{{ day.activities?.length || 0 }} 个安排</span>
+              <p v-else-if="LYH_dayFreePeriods(day.day).length" class="trip-day-free">{{ LYH_dayFreePeriods(day.day).join('、') }}留白</p>
             </div>
             <div
               v-for="act in sortedActivities(day.activities)"
               :key="act.time + act.name"
               class="activity-item"
+              :style="LYH_atlasLayout ? { order: LYH_activityOrder(act.time) } : undefined"
             >
               <span class="activity-time">{{ act.time }}</span>
               <span class="activity-icon">{{ typeIcon(act.type) }}</span>
               <div class="activity-detail">
-                <strong>{{ act.name }}</strong>
-                <span v-if="act.cost" class="activity-cost">{{ act.cost }}</span>
+                <div class="activity-heading">
+                  <strong>{{ act.name }}</strong>
+                  <span v-if="act.cost" class="activity-cost">{{ act.cost }}</span>
+                </div>
+                <p v-if="LYH_atlasLayout && act.description" class="atlas-activity-preview">{{ act.description }}</p>
                 <details v-if="LYH_dayLayout && (act.description || act.LYH_place_info)" class="trip-day-notes">
                   <summary>地点说明</summary>
                   <p v-if="act.description" class="activity-desc">{{ act.description }}</p>
@@ -147,6 +153,16 @@
                 <span>AI 正在调整中...</span>
               </div>
             </div>
+            <template v-if="LYH_atlasLayout">
+              <div v-for="LYH_period in LYH_dayFreePeriods(day.day)" :key="LYH_period"
+                class="activity-item atlas-free-slot" :style="{ order: LYH_activityOrder(LYH_period) }">
+                <span class="activity-time">{{ LYH_period }}</span>
+                <div class="activity-detail">
+                  <strong>自由安排</strong>
+                  <p class="atlas-activity-preview">这段时间按你的要求留白</p>
+                </div>
+              </div>
+            </template>
           </el-collapse-item>
         </el-collapse>
       </div>
@@ -317,6 +333,7 @@ function LYH_skipPlace(LYH_activity) {
 const props = defineProps({
   plans: { type: Array, default: () => [] },
   LYH_dayLayout: { type: Boolean, default: false },
+  LYH_atlasLayout: { type: Boolean, default: false },
   savingEnabled: { type: Boolean, default: true },
   /** 外部控制选中的方案 ID（地图图例 ↔ Tab 双向联动） */
   activePlanId: { type: String, default: null },
@@ -381,10 +398,17 @@ watch(currentPlan, (LYH_plan) => {
   }
 })
 
-function LYH_freePeriods(LYH_day) {
+function LYH_dayFreePeriods(LYH_day) {
   return [...new Set((currentPlan.value?.LYH_requirements?.LYH_free_periods || [])
     .filter(LYH_item => LYH_item.day === LYH_day)
-    .map(LYH_item => LYH_item.period).filter(Boolean))].join('、')
+    .map(LYH_item => LYH_item.period).filter(Boolean))]
+}
+
+const LYH_periodOrder = { 全天: 0, 早上: 360, 上午: 360, 中午: 660, 下午: 720, 傍晚: 1020, 晚上: 1080 }
+
+function LYH_activityOrder(LYH_time) {
+  const LYH_clock = /^(\d{1,2}):(\d{2})/.exec(LYH_time)
+  return LYH_clock ? Number(LYH_clock[1]) * 60 + Number(LYH_clock[2]) : (LYH_periodOrder[LYH_time] ?? 1440)
 }
 
 /** 当前 Tab 的方案是否正在重新生成 */
