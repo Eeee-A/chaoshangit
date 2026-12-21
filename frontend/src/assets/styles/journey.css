@@ -240,6 +240,7 @@ body.journey-user {
   border: 1px solid #35361533;
   box-shadow: none;
 }
+.journey-ui .home-page .cat-card[href="/trip/create"] { background-size: 112% auto; }
 .journey-ui .home-page .cat-overlay {
   background: linear-gradient(0deg, #172623bf, transparent 83%);
 }
@@ -345,9 +346,9 @@ body.journey-user {
   border-radius: 0 7px 7px 0;
   color: var(--journey-ink);
 }
-.journey-ui .sidebar-header h2 { color: var(--journey-ink); }
-.journey-ui .sidebar-header p { color: var(--journey-muted); }
-.journey-ui .sidebar-header .sidebar-lock { background: transparent; color: var(--journey-blue); border-color: var(--journey-rule); }
+.journey-ui .trip-full-page .sidebar-header h2 { color: var(--journey-ink); }
+.journey-ui .trip-full-page .sidebar-header p { color: var(--journey-muted); }
+.journey-ui .trip-full-page .sidebar-header .sidebar-lock { background: transparent; color: var(--journey-blue); border-color: var(--journey-rule); }
 .journey-ui .sidebar-result .trip-day-accordion .activity-item { padding-block: 10px; }
 .journey-ui .sidebar-result .trip-day-free { color: #773c25; background: #f1e2ce; }
 .journey-ui .sidebar-result .trip-day-nav button[aria-pressed='true'],
@@ -496,4 +497,78 @@ body.journey-user {
   .journey-ui .home-page .hero-slide,
   .journey-ui .sidebar-result .trip-tabs :is(.el-tabs__item,.el-tabs__active-bar) { transition: none; }
   .journey-ui .sidebar-result .trip-plan__summary { animation: none; }
+}
+
+/* High-frequency controls and teleported visitor components. */
+body.journey-user {
+  --journey-tap-duration: 110ms;
+  --journey-focus: #246878;
+}
+body.journey-user :is(a[href],button,[role="button"],[role="tab"],summary,input,select,textarea):focus-visible {
+  outline: 2px solid var(--journey-focus);
+  outline-offset: 3px;
+}
+body.journey-user .el-input__wrapper.is-focus,
+body.journey-user .el-select__wrapper.is-focused,
+body.journey-user .el-textarea__inner:focus {
+  box-shadow: 0 0 0 2px var(--journey-focus) inset;
+}
+.journey-ui :is(.journey-home-actions a,.nav-link,.search-toggle-btn,.hero-dot,
+  .el-button,.crowd-number-btn,.pref-card,.trip-day-nav button,.heritage-card__btn,.chat-fab),
+body.journey-user :is(.search-overlay__tag,.search-overlay__close,.viewer-close,.thumb-btn) {
+  transition: color var(--journey-tap-duration) ease, background-color var(--journey-tap-duration) ease,
+    border-color var(--journey-tap-duration) ease, scale var(--journey-tap-duration) ease;
+}
+.journey-ui :is(.journey-home-actions a,.nav-link,.search-toggle-btn,.hero-dot,
+  .el-button,.crowd-number-btn,.pref-card,.trip-day-nav button,.heritage-card__btn,.chat-fab):active:not(:disabled),
+body.journey-user :is(.search-overlay__tag,.search-overlay__close,.viewer-close,.thumb-btn):active {
+  scale: .98;
+}
+.journey-ui .heritage-card__btn--favorited { color: var(--journey-rust); }
+.journey-ui .heritage-detail-page .img-overlay {
+  border: 0;
+  width: 100%;
+  cursor: zoom-in;
+}
+.journey-ui .heritage-detail-page .image-card:focus-within :is(.img-overlay,.img-arrow,.img-counter) {
+  opacity: 1;
+}
+.journey-ui .heritage-detail-page .image-card .img-overlay:focus-visible { outline-offset: -4px; }
+.journey-ui .skeleton-wrapper .shimmer {
+  background-color: var(--journey-tide);
+  background-image: linear-gradient(90deg, #e4e6dc, #f0f1e8, #e4e6dc);
+}
+body.journey-user :is(.el-dialog,.el-notification,.el-message,.el-message-box,.search-overlay__panel) {
+  border: 1px solid var(--journey-rule);
+  border-radius: 8px;
+  background-color: var(--journey-white);
+}
+body.journey-user .search-overlay__tag {
+  border: 1px solid var(--journey-rule);
+  color: var(--journey-blue);
+  background: var(--journey-tide);
+}
+body.journey-user .thumb-btn.active { border-color: #84c9d7; }
+body.journey-user .image-viewer-overlay { background: rgb(16 35 42 / .94); }
+body.journey-user .image-viewer-overlay :is(button,[role="button"]):focus-visible { outline-color: #a4deea; }
+@media (hover: hover) and (pointer: fine) {
+  .journey-ui :is(.cat-card,.heritage-card,.food-card,.post-card) {
+    transition: translate 160ms var(--journey-flow), border-color 160ms var(--journey-flow);
+  }
+  .journey-ui :is(.cat-card,.heritage-card,.food-card,.post-card):hover {
+    translate: 0 -2px;
+    border-color: #93a5a5;
+  }
+}
+@media (hover: none) {
+  .journey-ui .heritage-detail-page .image-card :is(.img-overlay,.img-arrow,.img-counter) { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .journey-ui :is(.cat-card,.heritage-card,.food-card,.post-card),
+  .journey-ui :is(.journey-home-actions a,.nav-link,.hero-dot,.el-button,.crowd-number-btn,.pref-card,.chat-fab,.trip-day-nav button),
+  body.journey-user :is(.search-overlay__tag,.search-overlay__close,.viewer-close,.thumb-btn) {
+    scale: none;
+    translate: none;
+  }
+  .journey-ui .skeleton-wrapper .shimmer { animation: none; }
 }

@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="home-page">
     <!-- ===== Hero · 全屏轮播 · 品牌认知 ===== -->
     <section
@@ -335,7 +335,7 @@ const categories = [
   },
   {
     path: '/trip/create', label: '行程规划', desc: 'AI定制 · 三日经典路线',
-    image: '/images/潮汕三日游.png',
+    image: '/images/小公园.png',
   },
   {
     path: '/community', label: '社区动态', desc: '探店笔记 · 文化讨论',

@@ -85,10 +85,10 @@
             <!-- 图片计数器 -->
             <span v-if="allImages.length > 1" class="img-counter">{{ mainImgIndex + 1 }} / {{ allImages.length }}</span>
             <!-- 点击放大遮罩 -->
-            <div v-if="!LYH_failedImages.has(allImages[mainImgIndex])" class="img-overlay" @click="openViewer">
+            <button v-if="!LYH_failedImages.has(allImages[mainImgIndex])" type="button" class="img-overlay" @click="openViewer">
               <el-icon :size="24"><ZoomIn /></el-icon>
               <span>点击放大</span>
-            </div>
+            </button>
           </div>
           <div v-else class="img-placeholder">🎭</div>
           <!-- 非遗印章 -->
