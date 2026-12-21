@@ -1,6 +1,6 @@
 <template>
   <el-config-provider :locale="zhCn">
-    <div id="chaoshan-app" :class="{ 'no-header-footer': hideLayout }">
+    <div id="chaoshan-app" :class="{ 'no-header-footer': hideLayout, 'journey-ui': !isAdminRoute }">
       <AppHeader v-if="!isAdminRoute" @toggle-search="searchVisible = true" />
       <main class="main-content">
         <router-view v-slot="{ Component }">
@@ -18,7 +18,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import zhCn from 'element-plus/dist/locale/zh-cn.mjs'
 import AppHeader from '@/components/layout/AppHeader.vue'
@@ -39,7 +39,14 @@ const hideLayout = computed(() => {
 })
 
 const isAdminRoute = computed(() => route.path.startsWith('/admin'))
+watch(isAdminRoute, (LYH_admin) => document.body.classList.toggle('journey-user', !LYH_admin), {
+  immediate: true,
+  flush: 'sync',
+})
+onBeforeUnmount(() => document.body.classList.remove('journey-user'))
 </script>
+
+<style src="./assets/styles/journey.css"></style>
 
 <style>
 #chaoshan-app {

@@ -1,0 +1,460 @@
+/* Visitor theme. The V6 admin keeps its original root variables and styles. */
+body.journey-user {
+  --journey-paper: #f7f3e9;
+  --journey-white: #fffdf7;
+  --journey-tide: #e4eef0;
+  --journey-blue: #125567;
+  --journey-ink: #192f38;
+  --journey-muted: #4b5c61;
+  --journey-rust: #963f30;
+  --journey-rule: #d7d1c4;
+  --bg-page: var(--journey-paper);
+  --bg-surface: var(--journey-white);
+  --bg-surface-alt: var(--journey-tide);
+  --text-primary: var(--journey-ink);
+  --text-secondary: var(--journey-muted);
+  --text-link: var(--journey-blue);
+  --border-default: var(--journey-rule);
+  --border-light: #e7dfd1;
+  --brand-red: var(--journey-blue);
+  --brand-red-hover: #0b4050;
+  --brand-red-light: var(--journey-tide);
+  --brand-red-muted: #1255670e;
+  --brand-amber: var(--journey-rust);
+  --brand-amber-hover: #763026;
+  --brand-jade: #356e68;
+  --brand-ink: var(--journey-ink);
+  --ink: var(--journey-ink);
+  --muted: var(--journey-muted);
+  --primary: var(--journey-blue);
+  --primary-hover: #0b4050;
+  --primary-light: var(--journey-tide);
+  --gradient-porcelain: linear-gradient(105deg, #125567, #286777);
+  --el-color-primary: var(--journey-blue);
+  --el-color-primary-dark-2: #0b4050;
+  --el-color-primary-light-3: #548896;
+  --el-color-primary-light-5: #84aeb7;
+  --el-color-primary-light-7: #becfd0;
+  --el-color-primary-light-8: #d2e1e2;
+  --el-color-primary-light-9: var(--journey-tide);
+  --el-border-color: var(--journey-rule);
+  --el-text-color-primary: var(--journey-ink);
+  --el-text-color-regular: var(--journey-muted);
+  --el-bg-color: var(--journey-white);
+  --el-bg-color-overlay: var(--journey-white);
+  background: var(--journey-paper);
+}
+
+#chaoshan-app.journey-ui .main-content {
+  background: var(--journey-paper);
+}
+
+/* Navigation and the common visitor shell. */
+.journey-ui .app-header,
+.journey-ui .app-header.menu-open {
+  color: var(--journey-ink);
+  background: var(--journey-white);
+  border-bottom: 1px solid var(--journey-rule);
+  box-shadow: 0 1px 0 #5f40280a;
+  backdrop-filter: none;
+}
+.journey-ui .app-header .nav-desktop {
+  color: var(--journey-ink);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+}
+.journey-ui .app-header .logo-img {
+  filter: brightness(0) saturate(100%) invert(25%) sepia(31%) saturate(660%) hue-rotate(146deg);
+}
+.journey-ui .app-header .nav-link {
+  color: var(--journey-ink);
+  border-radius: 4px;
+}
+.journey-ui .app-header .nav-link:hover,
+.journey-ui .app-header .nav-link.active,
+.journey-ui .app-header .nav-link.router-link-exact-active {
+  color: var(--journey-blue);
+  background: var(--journey-tide);
+}
+.journey-ui .app-header .nav-link::before,
+.journey-ui .app-header .nav-link::after,
+.journey-ui .app-header .nav-desktop::before,
+.journey-ui .app-header .nav-desktop::after,
+.journey-ui .app-header .nav-mobile::before,
+.journey-ui .app-header .nav-mobile::after {
+  display: none;
+}
+.journey-ui .app-header :is(.search-toggle-btn, .music-toggle-btn, .user-avatar-btn, .mobile-menu-btn, .btn-text) {
+  color: var(--journey-ink);
+  border-color: var(--journey-rule);
+  background: var(--journey-paper);
+}
+.journey-ui .app-header .btn-primary-sm {
+  color: white;
+  background: var(--journey-blue);
+  border-color: var(--journey-blue);
+  box-shadow: none;
+}
+.journey-ui .app-header .nav-mobile {
+  background: var(--journey-white);
+  border-color: var(--journey-rule);
+  box-shadow: 0 8px 20px #1b3e4a16;
+}
+.journey-ui .app-footer {
+  background: #e7e1d3;
+  color: var(--journey-ink);
+  border-color: var(--journey-rule);
+}
+.journey-ui .app-footer :is(h2,h3,h4,a,p,span) { color: inherit; }
+
+/* Home is an editorial spread with a separate photograph and readable actions. */
+.journey-ui .home-page .hero-section {
+  display: grid;
+  grid-template-columns: minmax(330px, 43%) minmax(0, 1fr);
+  align-items: stretch;
+  position: relative;
+  width: min(1460px, 100%);
+  height: auto;
+  min-height: clamp(440px, 39vw, 600px);
+  margin: 0 auto;
+  background: var(--journey-paper);
+  border-bottom: 1px solid var(--journey-rule);
+}
+.journey-ui .home-page .hero-carousel {
+  grid-column: 2;
+  grid-row: 1;
+  position: relative;
+  inset: auto;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  overflow: hidden;
+}
+.journey-ui .home-page .hero-slide-img { transform: none; animation: none; }
+.journey-ui .home-page .hero-overlay {
+  background: linear-gradient(0deg, #1b21177a, transparent 36%);
+}
+.journey-ui .home-page .hero-slide-caption {
+  right: 24px;
+  left: auto;
+  bottom: 34px;
+  transform: none;
+  max-width: 48%;
+  text-align: right;
+  border: 0;
+  background: transparent;
+  backdrop-filter: none;
+  padding: 0;
+}
+.journey-ui .home-page .slide-caption-title { color: #fffdf1; font-size: 1.13rem; }
+.journey-ui .home-page .slide-caption-desc {
+  color: #fff9e9;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: .82rem;
+}
+.journey-ui .home-page .hero-content {
+  grid-column: 1;
+  grid-row: 1;
+  display: block;
+  position: relative;
+  inset: auto;
+  transform: none;
+  align-self: center;
+  text-align: left;
+  padding: 44px 29px 42px clamp(24px, 5vw, 78px);
+  width: 100%;
+  max-width: none;
+}
+.journey-ui .home-page .hero-title {
+  color: var(--journey-ink);
+  text-shadow: none;
+  letter-spacing: -.04em;
+  font-size: clamp(3.25rem, 6.15vw, 6.2rem);
+  line-height: .98;
+  margin: 0 0 23px;
+  white-space: nowrap;
+  font-family: var(--font-display);
+}
+.journey-ui .home-page .hero-sub {
+  color: var(--journey-muted);
+  text-shadow: none;
+  margin: 0 0 22px;
+  max-width: 34ch;
+  line-height: 1.7;
+  font-size: .99rem;
+}
+.journey-home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-bottom: 19px;
+}
+.journey-home-actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 45px;
+  padding: 7px 14px;
+  border: 1px solid var(--journey-blue);
+  border-radius: 5px;
+  font-size: .93rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.journey-home-primary { background: var(--journey-blue); color: #fff; }
+.journey-home-primary:hover { color: #fff; background: #0b4050; }
+.journey-home-secondary { color: var(--journey-blue); }
+.journey-ui .home-page .hero-tags { justify-content: flex-start; gap: 6px; }
+.journey-ui .home-page .hero-tag {
+  color: var(--journey-muted);
+  background: transparent;
+  border: 1px solid var(--journey-rule);
+  border-radius: 3px;
+  padding: 3px 7px;
+  font-size: .74rem;
+}
+.journey-ui .home-page .hero-dots { left: auto; right: 24px; bottom: 10px; transform: none; }
+.journey-ui .home-page .hero-scroll-hint,
+.journey-ui .home-page .hero-porcelain-bar { display: none; }
+.journey-ui .home-page .content-with-bg { background: transparent; }
+.journey-ui .home-page .content-with-bg::before,
+.journey-ui .home-page .content-with-bg::after { display: none; }
+.journey-ui .home-page .category-section { padding-block: 30px 38px; scroll-margin-top: 76px; }
+.journey-ui .home-page .category-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: minmax(130px, 1fr);
+  gap: 10px;
+}
+.journey-ui .home-page .cat-card {
+  grid-column: auto;
+  grid-row: auto;
+  min-height: 140px;
+  height: auto;
+  border-radius: 5px;
+  border: 1px solid #35361533;
+  box-shadow: none;
+}
+.journey-ui .home-page .cat-overlay {
+  background: linear-gradient(0deg, #172623bf, transparent 83%);
+}
+.journey-ui .home-page .feed-section { background: transparent; }
+.journey-ui .home-page .feed-section .section-title,
+.journey-ui .home-page .category-section .section-title { color: var(--journey-ink); }
+.journey-ui .section-divider {
+  background: var(--journey-rust);
+  height: 2px;
+  width: 32px;
+  border-radius: 0;
+}
+
+/* Browsing and reading surfaces shared by the 23 visitor routes. */
+.journey-ui :is(.food-list-page, .heritage-list-page, .xinqi-list-page, .community-feed-page, .community-page,
+  .festival-page, .search-page, .profile-page, .trip-detail-page, .post-detail-page, .post-create-page) {
+  color: var(--journey-ink);
+}
+.journey-ui :is(.food-list-page, .heritage-list-page, .xinqi-list-page, .search-page, .community-page) :is(h1,h2) {
+  color: var(--journey-ink);
+}
+.journey-ui :is(.page-heading,.page-header,.search-header,.zone-header) h1 {
+  font-family: var(--font-display);
+  letter-spacing: -.025em;
+}
+.journey-ui :is(.filter-bar,.filters,.filter-section,.search-header,.pagination-wrap) {
+  border-color: var(--journey-rule);
+}
+.journey-ui :is(.filter-btn,.filter-chip,.category-btn,.type-btn,.cat-btn,.tab-btn,.category-chip) {
+  border-radius: 5px;
+  border-color: var(--journey-rule);
+}
+.journey-ui :is(.food-card,.heritage-card,.spot-card,.post-card,.trip-card) {
+  color: var(--journey-ink);
+  border: 1px solid var(--journey-rule);
+  border-radius: 7px;
+  background: var(--journey-white);
+  box-shadow: none;
+}
+.journey-ui :is(.food-card,.heritage-card,.spot-card,.post-card) :is(h3,h4) { color: var(--journey-ink); }
+.journey-ui :is(.food-detail-page,.heritage-detail-page,.xinqi-detail-page,.festival-detail-page) {
+  color: var(--journey-ink);
+}
+.journey-ui .heritage-detail-page .zone-header {
+  margin: 13px 0 16px;
+  padding: 24px clamp(15px, 3vw, 34px);
+  background: var(--journey-white);
+  border: 1px solid var(--journey-rule);
+  border-left: 4px solid var(--journey-rust);
+  border-radius: 0 7px 7px 0;
+  box-shadow: none;
+}
+.journey-ui .heritage-detail-page .heritage-title,
+.journey-ui :is(.detail-title,.event-title,.spot-title,.post-title) {
+  color: var(--journey-ink);
+  font-family: var(--font-display);
+}
+.journey-ui .heritage-detail-page .zone-content {
+  gap: clamp(15px, 3vw, 36px);
+}
+.journey-ui .heritage-detail-page .image-card,
+.journey-ui :is(.desc-block,.detail-block,.description-card,.info-card,.comment-section,.composer-card,.post-content) {
+  background: var(--journey-white);
+  border-color: var(--journey-rule);
+  border-radius: 7px;
+  box-shadow: none;
+}
+.journey-ui .heritage-detail-page :is(.desc-block,.detail-block) { padding: 18px 20px; }
+.journey-heritage-image { flex: 0 0 100%; min-width: 0; }
+.journey-heritage-image-empty {
+  display: grid;
+  place-items: center;
+  min-height: 280px;
+  height: 100%;
+  color: var(--journey-muted);
+  border: 1px dashed var(--journey-rule);
+  border-radius: 6px;
+  background: var(--journey-white);
+}
+.journey-ui .heritage-detail-page .seal-badge { color: var(--journey-rust); }
+.journey-ui :is(.food-detail-page,.heritage-detail-page,.xinqi-detail-page,.festival-detail-page) :is(.detail-block,.description-card) {
+  border-left: 2px solid var(--journey-rule);
+}
+
+/* Route book and atlas. Existing map instances and geometry are kept. */
+.journey-ui .trip-full-page {
+  background: var(--journey-tide);
+}
+.journey-ui .trip-full-page .map-sidebar {
+  --trip-paper: var(--journey-paper);
+  --trip-ink: var(--journey-ink);
+  --trip-muted: var(--journey-muted);
+  --trip-rule: var(--journey-rule);
+  --trip-accent: var(--journey-blue);
+  background: var(--trip-paper);
+  border-color: var(--trip-rule);
+  box-shadow: none;
+}
+.journey-ui .trip-full-page .sidebar-header {
+  background: var(--journey-white);
+  border: 1px solid var(--journey-rule);
+  border-left: 3px solid var(--journey-rust);
+  border-radius: 0 7px 7px 0;
+  color: var(--journey-ink);
+}
+.journey-ui .sidebar-header h2 { color: var(--journey-ink); }
+.journey-ui .sidebar-header p { color: var(--journey-muted); }
+.journey-ui .sidebar-header .sidebar-lock { background: transparent; color: var(--journey-blue); border-color: var(--journey-rule); }
+.journey-ui .sidebar-result .trip-day-accordion .activity-item { padding-block: 10px; }
+.journey-ui .sidebar-result .trip-day-free { color: #773c25; background: #f1e2ce; }
+.journey-ui .sidebar-result .trip-day-nav button[aria-pressed='true'],
+.journey-ui .generate-btn { background: var(--journey-blue); }
+.journey-ui .sidebar-submit { background: var(--journey-paper); }
+.journey-ui .map-main .map-stats-bar { background: #fffdf7ed; border-top: 1px solid var(--journey-rule); }
+.journey-user .journey-landmark {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  color: #27393b;
+  pointer-events: none;
+  white-space: nowrap;
+  font: 700 11px/1.35 var(--font-display);
+}
+.journey-user .journey-landmark > span {
+  background: #fff8e6f5;
+  border: 1px solid #b09c73;
+  border-radius: 3px;
+  padding: 1px 5px;
+}
+.journey-user .journey-landmark > i { width: 28px; height: 18px; }
+.journey-user .journey-landmark--temple > i {
+  background: linear-gradient(#8e4833 0 31%, #ead8a0 31% 38%, #2b665f 38% 57%, #e4c383 57% 65%, #9b5c3d 65%);
+  clip-path: polygon(50% 0, 72% 24%, 83% 27%, 69% 34%, 69% 47%, 89% 58%, 75% 66%, 75% 94%, 100% 94%, 100% 100%, 0 100%, 0 94%, 25% 94%, 25% 66%, 11% 58%, 31% 47%, 31% 34%, 17% 27%, 28% 24%);
+}
+.journey-user .journey-landmark--bridge > i {
+  width: 42px;
+  background: radial-gradient(ellipse at 50% 104%, transparent 0 27%, #9b6949 28% 41%, transparent 42%),
+    linear-gradient(#8e4833, #8e4833) center 44% / 100% 2px no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 7px, #396863 7px 10px, transparent 10px 14px) center 38% / 100% 7px no-repeat;
+}
+.journey-ui .map-switcher,
+.journey-ui .route-switcher { max-width: calc(100% - 24px); }
+.journey-ui .dashboard-page {
+  --dash-paper: var(--journey-white);
+  --dash-ink: var(--journey-ink);
+  --dash-muted: var(--journey-muted);
+  --dash-edge: var(--journey-rule);
+}
+.journey-ui .dashboard-page .page-header {
+  color: var(--journey-ink);
+  background: var(--journey-tide);
+  border: 1px solid #c7dadd;
+  border-radius: 7px;
+}
+.journey-ui .dashboard-page .page-header__body { background: transparent; }
+.journey-ui .dashboard-page .dashboard-nav a {
+  color: var(--journey-blue);
+  border-color: #86a4a8;
+}
+.journey-ui .dashboard-page .stat-grid { background: var(--journey-white); }
+.journey-ui .dashboard-page .atlas-grid {
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  border-radius: 7px;
+  background: var(--journey-white);
+}
+.journey-ui .dashboard-page .atlas-panel { background: var(--journey-white); }
+.journey-ui .dashboard-page .atlas-card { border-left-width: 2px; background: var(--journey-paper); }
+.journey-ui .dashboard-page .atlas-card--heritage { border-left-color: var(--journey-blue); }
+.journey-ui .dashboard-page .chart-card { background: var(--journey-white); }
+
+/* Forms, community, and account tools use quieter surfaces than the atlas. */
+.journey-ui .auth-page {
+  background: radial-gradient(ellipse at 18% 25%, #e5eef0, var(--journey-paper) 58%);
+}
+.journey-ui .auth-page .auth-card {
+  color: var(--journey-ink);
+  background: var(--journey-white);
+  border: 1px solid var(--journey-rule);
+  border-top: 3px solid var(--journey-rust);
+  border-radius: 8px;
+  box-shadow: none;
+}
+.journey-ui .auth-page .auth-card h1 { color: var(--journey-ink); font-family: var(--font-display); }
+.journey-ui :is(.profile-page,.messages-page,.chat-page,.post-create-page) :is(.nav-item,.conversation-item,.page-toolbar,.editor-card) {
+  border-color: var(--journey-rule);
+}
+.journey-ui .chat-page .chat-container { background: var(--journey-white); }
+.journey-ui .not-found { color: var(--journey-ink); }
+.journey-ui .not-found :is(h1,.error-code) { color: var(--journey-blue); font-family: var(--font-display); }
+.journey-ui :is(.chat-fab,.chat-send-btn) { background: var(--journey-blue); }
+
+@media (min-width: 769px) {
+  .journey-ui .trip-full-page .map-sidebar {
+    position: relative;
+    inset: auto;
+    flex: 0 0 auto;
+  }
+  .journey-ui .trip-full-page .map-main { flex: 1 1 0; min-width: 0; }
+  .journey-ui .trip-full-page .map-search-wrapper { left: 16px !important; }
+}
+@media (max-width: 850px) {
+  .journey-ui .home-page .hero-content { padding-inline: 24px 16px; }
+  .journey-ui .home-page .hero-title { font-size: clamp(2.8rem, 7.8vw, 4.15rem); }
+}
+@media (max-width: 740px) {
+  .journey-ui .home-page .hero-section {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto clamp(215px, 60vw, 345px);
+  }
+  .journey-ui .home-page .hero-content { grid-column: 1; grid-row: 1; padding: 29px 16px 23px; }
+  .journey-ui .home-page .hero-carousel { grid-column: 1; grid-row: 2; }
+  .journey-ui .home-page .hero-title { margin-bottom: 13px; }
+  .journey-ui .home-page .hero-sub { margin-bottom: 15px; max-width: 34ch; }
+  .journey-ui .home-page .hero-slide-caption { right: 15px; bottom: 25px; }
+  .journey-ui .home-page .hero-dots { right: 15px; }
+  .journey-ui .home-page .category-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .journey-ui .dashboard-page .atlas-grid { grid-template-columns: minmax(0, 1fr); }
+}

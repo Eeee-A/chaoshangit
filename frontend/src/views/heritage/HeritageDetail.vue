@@ -1,9 +1,6 @@
 <template>
   <div class="heritage-detail-page">
     <!-- 装饰背景 -->
-    <img class="deco-bg deco-bg--1" src="/images/events/Heritage/非遗二级bg (1).jpg" alt="" />
-    <img class="deco-bg deco-bg--2" src="/images/events/Heritage/非遗二级bg (2).jpg" alt="" />
-    <img class="deco-bg deco-bg--3" src="/images/events/Heritage/非遗二级bg (3).jpg" alt="" />
 
     <LoadingSkeleton v-if="loading" type="detail" />
 
@@ -24,7 +21,7 @@
         </el-button>
       </div>
 
-      <!-- Zone 1: 标题 + 传承人 + 标签 -->
+      <!-- 标题、传承人和产地 -->
       <div class="zone-header">
         <div class="header-left">
           <div class="title-row">
@@ -63,13 +60,16 @@
           <!-- 主图轮播 -->
           <div class="image-card" v-if="allImages.length > 0">
             <div class="image-card__track" :style="{ transform: `translateX(-${mainImgIndex * 100}%)` }">
-              <img
-                v-for="(img, i) in allImages"
-                :key="i"
-                :src="img"
-                :alt="`${heritage.name} - ${i + 1}`"
-                class="main-img"
-              />
+              <div v-for="(img, i) in allImages" :key="i" class="journey-heritage-image">
+                <img
+                  v-if="!LYH_failedImages.has(img)"
+                  :src="img"
+                  :alt="`${heritage.name} - ${i + 1}`"
+                  class="main-img"
+                  @error="LYH_failedImages.add(img)"
+                />
+                <div v-else class="journey-heritage-image-empty">图片暂不可用</div>
+              </div>
             </div>
             <!-- 切换箭头 -->
             <button
@@ -85,7 +85,7 @@
             <!-- 图片计数器 -->
             <span v-if="allImages.length > 1" class="img-counter">{{ mainImgIndex + 1 }} / {{ allImages.length }}</span>
             <!-- 点击放大遮罩 -->
-            <div class="img-overlay" @click="openViewer">
+            <div v-if="!LYH_failedImages.has(allImages[mainImgIndex])" class="img-overlay" @click="openViewer">
               <el-icon :size="24"><ZoomIn /></el-icon>
               <span>点击放大</span>
             </div>
@@ -208,6 +208,7 @@ const favoriteId = ref(null)
 const galleryImages = ref([])
 const currentSlide = ref(0)
 const mainImgIndex = ref(0)
+const LYH_failedImages = ref(new Set())
 
 // 合并所有图片：galleryImages优先，fallback到heritage.image_url
 const allImages = computed(() => {

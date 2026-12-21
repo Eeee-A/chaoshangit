@@ -29,9 +29,12 @@
         </div>
       </div>
       <div class="hero-content">
-        <span class="hero-kicker">潮汕文化一站式服务平台</span>
-        <h1 class="hero-title display-text--hero">探索潮汕<br>从舌尖到非遗</h1>
-        <p class="hero-sub">AI智能规划 · 美食偏好推荐 · 文化知识问答</p>
+        <h1 class="hero-title display-text--hero">沿韩江，<br>去潮汕</h1>
+        <p class="hero-sub">在骑楼下喝一杯工夫茶，循着节令与风物，慢慢走过潮州、汕头和揭阳。</p>
+        <div class="journey-home-actions">
+          <router-link class="journey-home-primary" to="/trip/create">规划行程 <span aria-hidden="true">↗</span></router-link>
+          <a class="journey-home-secondary" href="#journey-discover">探索潮汕</a>
+        </div>
         <div class="hero-tags">
           <button
             v-for="tag in hotTags"
@@ -61,7 +64,7 @@
     <!-- ===== 以下内容区 · 潮汕风景照背景 ===== -->
     <div class="content-with-bg">
       <!-- ===== 分类导航 · 不对称网格 ===== -->
-      <section class="category-section" aria-label="分类导航">
+      <section id="journey-discover" class="category-section" aria-label="分类导航">
       <div class="section-header">
         <h2 class="section-title display-text--section">
           <span class="title-accent">探索</span>潮汕
@@ -229,15 +232,15 @@ let abortController = null
 const currentHero = ref(0)
 const heroSlides = [
   {
+    image: '/images/homehero2.png',
+    title: '汕头骑楼街巷',
+    desc: '在老城街巷里，看潮汕人的日常。',
+    position: 'center 62%',
+  },
+  {
     image: '/images/homehero1.png',
     title: '潮汕美食',
     desc: '牛肉火锅、生腌海鲜、粿品小吃——舌尖上的潮汕，是千年闽粤文化的味觉沉淀，每一口都是时光的馈赠。',
-  },
-  {
-    image: '/images/homehero2.png',
-    title: '非遗传承',
-    desc: '英歌舞的豪迈、工夫茶的从容、潮剧的婉转——这些活着的文化遗产，至今仍在潮汕大地上生生不息。',
-    position: 'center calc(50% - 100px)',
   },
   {
     image: '/images/homehero3.png',

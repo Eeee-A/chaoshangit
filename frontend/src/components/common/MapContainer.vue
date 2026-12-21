@@ -100,6 +100,7 @@ const props = defineProps({
   showTraffic: { type: Boolean, default: false },
   /** 是否显示拥堵图例 */
   showCongestionLegend: { type: Boolean, default: false },
+  LYH_paperMap: { type: Boolean, default: false },
 })
 
 // ── Emits ──
@@ -118,6 +119,37 @@ let markerLayer = []   // 当前显示的 markers
 let routePolyline = null
 let heatmap = null
 let infoWindow = null
+
+const LYH_atlasStyleId = import.meta.env.VITE_LYH_JOURNEY_AMAP_STYLE_ID?.trim()
+const LYH_atlasStyle = /^[a-f0-9]{32}$/i.test(LYH_atlasStyleId || '')
+  ? 'amap://styles/' + LYH_atlasStyleId
+  : 'amap://styles/whitesmoke'
+
+function LYH_mountLandmarkArt(LYH_map, LYH_AMap) {
+  // Positions are the existing timetable catalogue points for 湘桥区.
+  const LYH_places = [
+    { name: '开元寺', kind: 'temple', position: [116.648963, 23.663056] },
+    { name: '广济桥', kind: 'bridge', position: [116.652732, 23.662858] },
+  ]
+  for (const LYH_place of LYH_places) {
+    const LYH_art = document.createElement('span')
+    LYH_art.className = 'journey-landmark journey-landmark--' + LYH_place.kind
+    LYH_art.setAttribute('aria-hidden', 'true')
+    const LYH_ink = document.createElement('i')
+    const LYH_title = document.createElement('span')
+    LYH_title.textContent = LYH_place.name
+    LYH_art.append(LYH_ink, LYH_title)
+    LYH_map.add(new LYH_AMap.Marker({
+      position: LYH_place.position,
+      anchor: 'bottom-center',
+      offset: new LYH_AMap.Pixel(0, -20),
+      content: LYH_art,
+      zooms: [15, 20],
+      clickable: false,
+      zIndex: 15,
+    }))
+  }
+}
 let trafficLayer = null
 
 // ── Computed ──
@@ -173,6 +205,7 @@ async function initMap() {
     map = new AMapInstance.Map(mapContainer.value, {
       center: [lng, lat],
       zoom: props.zoom,
+      ...(props.LYH_paperMap ? { mapStyle: LYH_atlasStyle } : {}),
       resizeEnable: true,
       dragEnable: props.interactive,
       zoomEnable: props.interactive,
@@ -230,6 +263,7 @@ async function initMap() {
     renderMarkers(visibleMarkers.value)
     renderRouteLine(props.routeLine)
     renderHeatmap(props.heatmapData)
+    if (props.LYH_paperMap && !props.thumbnail) LYH_mountLandmarkArt(map, AMapInstance)
 
     loading.value = false
     emit('ready', map)

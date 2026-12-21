@@ -170,6 +170,7 @@
           <div class="result-map">
             <MapContainer
               ref="resultMapRef"
+              :LYH_paperMap="true"
               height="280px"
               :center="mapResultData.center"
               :markers="mapResultData.markers"
@@ -485,6 +486,7 @@
         <p>正在加载探索地图...</p>
       </div>
       <MapContainer
+        :LYH_paperMap="true"
         v-else
         ref="discoveryMapRef"
         height="100%"
