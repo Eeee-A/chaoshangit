@@ -28,6 +28,8 @@ let _drivingInstances = []
 // 后一次绘制让前一次立即过期；两张地图（发现地图 / 结果小地图）互不影响。
 let LYH_currentRound = 0
 let LYH_drawEpoch = 0
+let LYH_roadBatch = null
+const LYH_ROAD_CONCURRENCY = 4
 
 export function LYH_setRouteRound(LYH_seq) {
   LYH_currentRound = LYH_seq
@@ -795,41 +797,60 @@ export function useRouteDriving(mapRef) {
     })
   }
 
-  /** 将多段 path 拼接为一条连续路径（衔接点去重） */
-  function _concatPaths(segments) {
-    const valid = segments.filter(Boolean)
-    if (valid.length === 0) return null
-    if (valid.length === 1) return valid[0]
-
-    const result = [...valid[0]]
-    for (let i = 1; i < valid.length; i++) {
-      const seg = valid[i]
-      for (let j = 1; j < seg.length; j++) {
-        result.push(seg[j])
-      }
+  // 两张地图共享同轮同方向的道路查询，图层仍由各自的地图创建。
+  function LYH_roadPath(LYH_from, LYH_to) {
+    if (LYH_roadBatch?.round !== LYH_currentRound || LYH_roadBatch?.epoch !== LYH_drawEpoch) {
+      LYH_roadBatch = { round: LYH_currentRound, epoch: LYH_drawEpoch, paths: new Map(), queue: [], active: 0 }
     }
+    const LYH_batch = LYH_roadBatch
+    const LYH_key = JSON.stringify([LYH_from.lng, LYH_from.lat, LYH_to.lng, LYH_to.lat])
+    const LYH_existing = LYH_batch.paths.get(LYH_key)
+    if (LYH_existing) return LYH_existing
+
+    const LYH_pending = new Promise(LYH_resolve => {
+      const LYH_run = async () => {
+        let LYH_path = null
+        try {
+          if (LYH_batch.round === LYH_currentRound && LYH_batch.epoch === LYH_drawEpoch) {
+            LYH_path = await _drivePair(LYH_from, LYH_to)
+          }
+        } catch {
+          // 失败路段仍按原规则连接，下一次查询可以重试。
+        } finally {
+          if (!LYH_path) LYH_batch.paths.delete(LYH_key)
+          LYH_resolve(LYH_path)
+          const LYH_next = LYH_batch.queue.shift()
+          if (LYH_next) LYH_next()
+          else LYH_batch.active -= 1
+        }
+      }
+      if (LYH_batch.active < LYH_ROAD_CONCURRENCY) {
+        LYH_batch.active += 1
+        LYH_run()
+      } else {
+        LYH_batch.queue.push(LYH_run)
+      }
+    })
+    LYH_batch.paths.set(LYH_key, LYH_pending)
+    return LYH_pending
+  }
+
+  /** 拼接道路几何，坐标副本由各自图层持有。 */
+  function _concatPaths(segments) {
+    const result = segments.filter(Boolean).flatMap((LYH_path, LYH_index) =>
+      (LYH_index === 0 ? LYH_path : LYH_path.slice(1)).map(LYH_point => [...LYH_point])
+    )
     return result.length >= 2 ? result : null
   }
 
-  /** 分多段 Driving 拼接：每对相邻 waypoint 调用一次 _drivePair，失败回退直线 */
+  /** 按原顺序拼接查询结果，个别路段失败时沿用直线回退。 */
   async function _driveSegmentPath(waypoints) {
     if (waypoints.length < 2) return null
-
-    const segments = []
-    for (let i = 0; i < waypoints.length - 1; i++) {
-      try {
-        const path = await _drivePair(waypoints[i], waypoints[i + 1])
-        segments.push(path || [
-          [waypoints[i].lng, waypoints[i].lat],
-          [waypoints[i + 1].lng, waypoints[i + 1].lat]
-        ])
-      } catch {
-        segments.push([
-          [waypoints[i].lng, waypoints[i].lat],
-          [waypoints[i + 1].lng, waypoints[i + 1].lat]
-        ])
-      }
-    }
+    const segments = await Promise.all(waypoints.slice(1).map(async (LYH_to, LYH_index) => {
+      const LYH_from = waypoints[LYH_index]
+      const LYH_path = await LYH_roadPath(LYH_from, LYH_to)
+      return LYH_path || [[LYH_from.lng, LYH_from.lat], [LYH_to.lng, LYH_to.lat]]
+    }))
     return _concatPaths(segments)
   }
 

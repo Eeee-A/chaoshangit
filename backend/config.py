@@ -82,7 +82,7 @@ class Settings(BaseSettings):
     PLAN_MAX_RETRIES: int = 1              # Phase 5.2: 单方案失败最大重试次数
 
     # --- RP-003 并发行程生成 ---
-    LYH_PLAN_MODEL_CONCURRENCY: int = 2              # 每请求最多同时进行的模型调用数
+    LYH_PLAN_MODEL_CONCURRENCY: int = 3              # 三套主题可同时启动，仍受进程内配额限制
     LYH_GLOBAL_MODEL_CONCURRENCY: int = 4            # 进程内普通请求共享的模型调用上限
     LYH_PLAN_MODEL_BUDGET_SECONDS: float = 15.0      # 整组模型预算（从请求开始计时）
     LYH_PLAN_MODEL_ATTEMPT_TIMEOUT_SECONDS: float = 12.0  # 单次模型调用上限，亦受整组截止时间约束

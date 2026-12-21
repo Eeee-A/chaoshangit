@@ -73,7 +73,7 @@ class LYH_ModelCoordinator:
         self.LYH_deadline = LYH_deadline
         self.LYH_closed = False
         self.LYH_active = 0
-        LYH_local_limit = max(1, int(getattr(LYH_settings, "LYH_PLAN_MODEL_CONCURRENCY", 2) or 2))
+        LYH_local_limit = max(1, int(getattr(LYH_settings, "LYH_PLAN_MODEL_CONCURRENCY", 3) or 3))
         LYH_global_limit = max(1, int(getattr(LYH_settings, "LYH_GLOBAL_MODEL_CONCURRENCY", 4) or 4))
         self.LYH_attempt_timeout = float(
             getattr(LYH_settings, "LYH_PLAN_MODEL_ATTEMPT_TIMEOUT_SECONDS", 12.0) or 12.0

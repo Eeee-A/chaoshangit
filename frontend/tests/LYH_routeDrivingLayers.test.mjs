@@ -48,7 +48,9 @@ function LYH_days(LYH_offset = 0) {
 function LYH_setup(LYH_round = 1) {
   LYH_fake.LYH_reset()
   LYH_setRouteRound(LYH_round)
-  return LYH_useRouteDriving({ value: LYH_fake.map })
+  const LYH_driving = LYH_useRouteDriving({ value: LYH_fake.map })
+  LYH_driving.clearAll()
+  return LYH_driving
 }
 
 function LYH_draw(LYH_driving, LYH_planId, LYH_daysArg, LYH_round) {
@@ -167,14 +169,41 @@ LYH_test('S8 旧轮次迟到回调：不绘制、不清除新轮次图层', asyn
 LYH_test('两张地图实例互不影响：发现地图与结果小地图各自绘制同一方案都保留 4 条', async () => {
   LYH_setup(1)
   const LYH_discovery = LYH_useRouteDriving({ value: LYH_fake.map })
-  const LYH_result = LYH_useRouteDriving({ value: LYH_fake.map })
+  const LYH_result = LYH_useRouteDriving({ value: { ...LYH_fake.map, id: 'map-2' } })
   await Promise.all([
     LYH_draw(LYH_discovery, 'B', LYH_days(0), 1),
     LYH_draw(LYH_result, 'B', LYH_days(0), 1),
   ])
   LYH_assert.equal(LYH_fake.state.LYH_polylines.length, 8, '两张地图各画 4 条，互不覆盖')
+  LYH_assert.equal(LYH_fake.state.drivingCalls, 2, '两张地图共享两段道路查询')
+  LYH_assert.deepEqual(LYH_discovery.planRoutes.value.B.polylines[0].core.path,
+    LYH_result.planRoutes.value.B.polylines[0].core.path, '两张地图保留相同的道路坐标')
+  LYH_assert.notEqual(LYH_discovery.planRoutes.value.B.polylines[0].core,
+    LYH_result.planRoutes.value.B.polylines[0].core, '两张地图各自持有独立图层')
   LYH_assert.equal(LYH_discovery.planRoutes.value.B.polylines.length, 2)
   LYH_assert.equal(LYH_result.planRoutes.value.B.polylines.length, 2)
+})
+
+LYH_test('道路查询并发最多四段，回调乱序仍按活动顺序拼接', async () => {
+  const LYH_driving = LYH_setup(1)
+  const LYH_activities = Array.from({ length: 7 }, (_, LYH_index) => ({
+    lng: 116.64 + LYH_index * 0.002,
+    lat: 23.66 + LYH_index * 0.002,
+    name: '活动 ' + LYH_index,
+    type: 'scenery',
+  }))
+  LYH_fake.state.holdAll = true
+  const LYH_pending = LYH_draw(LYH_driving, 'A', [{ day: 1, activities: LYH_activities }], 1)
+  await LYH_tick()
+  LYH_assert.equal(LYH_fake.state.held.length, 4)
+  LYH_fake.state.held.splice(0).reverse().forEach(LYH_callback => LYH_callback())
+  await LYH_tick()
+  LYH_assert.equal(LYH_fake.state.held.length, 2)
+  LYH_fake.state.holdAll = false
+  LYH_fake.LYH_release()
+  await LYH_pending
+  const LYH_expectedPath = LYH_activities.map(LYH_activity => [LYH_activity.lng, LYH_activity.lat])
+  LYH_assert.deepEqual(LYH_driving.planRoutes.value.A.polylines[0].core.path, LYH_expectedPath)
 })
 
 LYH_test('页面侧不再监听 streamPlans 长度重复绘制路线', () => {
