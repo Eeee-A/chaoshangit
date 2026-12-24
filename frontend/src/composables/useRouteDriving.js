@@ -159,6 +159,33 @@ function _applyPairStyle(pair, style) {
   try { pair.core.setOptions(style.core) } catch { /* ignore */ }
 }
 
+// 路线从起点向终点逐段显现，旧轮次通过 token 检查后自动停止。
+function LYH_animateRoutePair(LYH_pair, LYH_path, LYH_token) {
+  if (!LYH_pair?.outline || !LYH_pair?.core || !LYH_path?.length) return
+  if (typeof LYH_pair.outline.setPath !== 'function' || typeof LYH_pair.core.setPath !== 'function') return
+  if (typeof requestAnimationFrame !== 'function') {
+    LYH_pair.outline.setPath(LYH_path)
+    LYH_pair.core.setPath(LYH_path)
+    return
+  }
+  const LYH_animationPath = LYH_path.map(LYH_point => [...LYH_point])
+  const LYH_startPath = [LYH_animationPath[0], LYH_animationPath[0]]
+  LYH_pair.outline.setPath(LYH_startPath)
+  LYH_pair.core.setPath(LYH_startPath)
+  const LYH_start = performance.now()
+  const LYH_duration = Math.min(1250, Math.max(480, LYH_animationPath.length * 7))
+  const LYH_step = (LYH_now) => {
+    if (LYH_token && !LYH_drawAlive(LYH_token)) return
+    const LYH_progress = Math.min(1, (LYH_now - LYH_start) / LYH_duration)
+    const LYH_count = Math.max(2, Math.ceil(LYH_progress * LYH_animationPath.length))
+    const LYH_visiblePath = LYH_animationPath.slice(0, LYH_count)
+    LYH_pair.outline.setPath(LYH_visiblePath)
+    LYH_pair.core.setPath(LYH_visiblePath)
+    if (LYH_progress < 1) requestAnimationFrame(LYH_step)
+  }
+  requestAnimationFrame(LYH_step)
+}
+
 // ── Haversine 距离计算（返回 km）──
 function _haversineKm(lng1, lat1, lng2, lat2) {
   const R = 6371
@@ -377,7 +404,7 @@ export function useRouteDriving(mapRef, { LYH_atlas = false } = {}) {
       } else if (opts.useDriving) {
         await drawRouteWithDriving(planId, waypoints, color, map, originCoord, opts, LYH_token, LYH_ctx)
       } else {
-        drawDirectLine(planId, waypoints, color, map, originCoord, LYH_ctx)
+        drawDirectLine(planId, waypoints, color, map, originCoord, LYH_ctx, LYH_token)
         // 叠加微节点和服务线（在直线基础上）
         const route = planRoutes.value[planId]
         if (route) {
@@ -440,7 +467,7 @@ export function useRouteDriving(mapRef, { LYH_atlas = false } = {}) {
   }
 
   // ── 主力：双层实线连接 waypoints + 起终点 Marker ──
-  function drawDirectLine(planId, waypoints, color, map, originCoord, LYH_ctx) {
+  function drawDirectLine(planId, waypoints, color, map, originCoord, LYH_ctx, LYH_token) {
     if (!map || !_AMapInstance) return
 
     // ── 清理旧图层 ──
@@ -460,6 +487,7 @@ export function useRouteDriving(mapRef, { LYH_atlas = false } = {}) {
     outline.setMap(map)
     core.setMap(map)
     LYH_own(LYH_ctx, outline, core)
+    LYH_animateRoutePair({ outline, core }, coords, LYH_token)
 
     // ── 2. 创建终点 Marker（最后一个 waypoint）──
     const endPoint = waypoints[waypoints.length - 1]
@@ -995,6 +1023,7 @@ export function useRouteDriving(mapRef, { LYH_atlas = false } = {}) {
         LYH_own(LYH_ctx, outline, core)
         dayPolylines.push({ outline, core })
         allPolylines.push({ outline, core })
+        LYH_animateRoutePair({ outline, core }, fullPath, LYH_token)
       }
 
       // 活动标记
@@ -1038,7 +1067,7 @@ export function useRouteDriving(mapRef, { LYH_atlas = false } = {}) {
     if (!LYH_drawAlive(LYH_token)) return
 
     if (!map || !_AMapInstance || waypoints.length < 2) {
-      drawDirectLine(planId, waypoints, color, map, originCoord, LYH_ctx)
+      drawDirectLine(planId, waypoints, color, map, originCoord, LYH_ctx, LYH_token)
       return
     }
 
@@ -1096,6 +1125,7 @@ export function useRouteDriving(mapRef, { LYH_atlas = false } = {}) {
               outline.setMap(map)
               core.setMap(map)
               LYH_own(LYH_ctx, outline, core)
+              LYH_animateRoutePair({ outline, core }, drivingPath, LYH_token)
 
               const markers = waypoints.slice(1).map((wp, i) => {
                 const isEnd = i === waypoints.length - 2
@@ -1167,7 +1197,7 @@ export function useRouteDriving(mapRef, { LYH_atlas = false } = {}) {
       // 降级绘制同样要校验轮次号与 generation
       if (!LYH_drawAlive(LYH_token)) return
       console.log(`[useRouteDriving] AMap.Driving failed for plan ${planId}, falling back to Haversine:`, drivingErr.message)
-      drawDirectLine(planId, waypoints, color, map, originCoord, LYH_ctx)
+      drawDirectLine(planId, waypoints, color, map, originCoord, LYH_ctx, LYH_token)
 
       if (opts.microStops?.length) {
         const route = planRoutes.value[planId]

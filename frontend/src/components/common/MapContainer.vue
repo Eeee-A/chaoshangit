@@ -121,6 +121,9 @@ let markerLayer = []   // 当前显示的 markers
 let routePolyline = null
 let heatmap = null
 let infoWindow = null
+let LYH_surfaceLayers = []
+let LYH_surfaceRequest = 0
+let LYH_routeAnimation = 0
 
 const LYH_atlasStyleId = import.meta.env.VITE_LYH_JOURNEY_AMAP_STYLE_ID?.trim()
 const LYH_atlasStyle = /^[a-f0-9]{32}$/i.test(LYH_atlasStyleId || '')
@@ -128,10 +131,22 @@ const LYH_atlasStyle = /^[a-f0-9]{32}$/i.test(LYH_atlasStyleId || '')
   : 'amap://styles/whitesmoke'
 
 function LYH_mountLandmarkArt(LYH_map, LYH_AMap) {
-  // Positions are the existing timetable catalogue points for 湘桥区.
+  const LYH_landmarkSvg = {
+    qilou: '<svg viewBox="0 0 120 72" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 61V26l16-12h64l16 12v35M12 26h96M20 61V35h16v26m12 0V35h24v26m12 0V35h16v26M9 61h102M30 14v12m20-12v12m20-12v12m20-12v12"/><path d="M26 44h5m25 0h5m25 0h5"/></g></svg>',
+    academy: '<svg viewBox="0 0 120 72" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10 61h100M18 61V30l42-18 42 18v31M24 32h72M29 61V39h12v22m19 0V39h12v22m19 0V39h12v22M44 25h32"/><path d="M49 18h22l-4-7H53z"/></g></svg>',
+    seaside: '<svg viewBox="0 0 120 72" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 57c12-9 20-9 32 0s20 9 32 0 20-9 40 0M8 64c12-8 20-8 32 0s20 8 32 0 20-8 40 0"/><path d="M54 49c4-14 7-24 16-34m-7 18 11-5m-15 12 13-4"/><path d="M75 16c8-5 18-4 25 2-8 3-16 3-25-2Z"/></g></svg>',
+    courtyard: '<svg viewBox="0 0 120 72" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 61V27l46-16 46 16v34M14 27h92M23 61V38h18v23m18 0V38h22v23m18 0V38h18v23M10 61h100"/><path d="M51 27h18M54 22h12"/></g></svg>',
+    island: '<svg viewBox="0 0 120 72" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 54c12-8 27-12 43-8 12 3 25 1 53 8-11 8-28 11-47 8-19-3-35-1-49-8Z"/><path d="M43 45c5-14 13-20 25-21 8 0 14 3 20 9M61 25v-8m-7 9-5-6m13 5 6-6"/></g></svg>',
+  }
+  // 潮汕代表性地标，坐标来自现有目录与页面验收样板。
   const LYH_places = [
     { name: '开元寺', kind: 'temple', position: [116.648963, 23.663056], inkOffset: [-8, -12], minZoom: 15 },
     { name: '广济桥', kind: 'bridge', position: [116.652732, 23.662858], inkOffset: [32, 1], minZoom: 15 },
+    { name: '汕头骑楼', kind: 'qilou', position: [116.6822, 23.3541], inkOffset: [0, -4], minZoom: 11.5 },
+    { name: '陈慈黉故居', kind: 'courtyard', position: [116.7700, 23.4700], inkOffset: [0, -4], minZoom: 11.5 },
+    { name: '揭阳学宫', kind: 'academy', position: [116.3650, 23.5500], inkOffset: [0, -4], minZoom: 11.5 },
+    { name: '红海湾', kind: 'seaside', position: [115.5500, 22.8000], inkOffset: [0, -4], minZoom: 10.8 },
+    { name: '南澳岛', kind: 'island', position: [117.0300, 23.4400], inkOffset: [0, -4], minZoom: 10.8 },
   ]
   if (props.LYH_illustratedMap) {
     LYH_places.push({ name: '广济门城楼', kind: 'gate', position: [116.652241, 23.662959], inkOffset: [-23, -21], minZoom: 15.5 })
@@ -143,6 +158,10 @@ function LYH_mountLandmarkArt(LYH_map, LYH_AMap) {
     if (props.LYH_illustratedMap) LYH_art.classList.add('atlas-landmark')
     const LYH_ink = document.createElement('i')
     const LYH_title = document.createElement('span')
+    if (props.LYH_illustratedMap && LYH_landmarkSvg[LYH_place.kind]) {
+      LYH_art.classList.add('atlas-landmark--drawn')
+      LYH_ink.innerHTML = LYH_landmarkSvg[LYH_place.kind]
+    }
     LYH_title.textContent = LYH_place.name
     LYH_art.append(LYH_ink, LYH_title)
     LYH_map.add(new LYH_AMap.Marker({
@@ -155,6 +174,105 @@ function LYH_mountLandmarkArt(LYH_map, LYH_AMap) {
       zIndex: 15,
     }))
   }
+}
+
+async function LYH_mountChaoshanSurface(LYH_map, LYH_AMap) {
+  if (!props.LYH_illustratedMap || !LYH_AMap?.DistrictSearch) return
+  LYH_clearSurface()
+  const LYH_request = ++LYH_surfaceRequest
+  try {
+    await new Promise((LYH_resolve) => LYH_AMap.plugin('AMap.DistrictSearch', LYH_resolve))
+    if (LYH_request !== LYH_surfaceRequest || !map) return
+    const LYH_search = new LYH_AMap.DistrictSearch({ level: 'city', subdistrict: 0, extensions: 'all' })
+    const LYH_regions = [
+      { name: '汕头市', fill: '#d7e7df', stroke: '#759b8e' },
+      { name: '潮州市', fill: '#eee0c7', stroke: '#b58d61' },
+      { name: '揭阳市', fill: '#e3e1ef', stroke: '#8882a9' },
+      { name: '汕尾市', fill: '#e5e0d2', stroke: '#9a8b70' },
+    ]
+    for (const LYH_region of LYH_regions) {
+      await new Promise((LYH_done) => {
+        LYH_search.search(LYH_region.name, (LYH_status, LYH_result) => {
+          if (LYH_request !== LYH_surfaceRequest || LYH_status !== 'complete') return LYH_done()
+          const LYH_district = LYH_result?.districtList?.[0]
+          for (const LYH_boundary of LYH_district?.boundaries || []) {
+            const LYH_polygon = new LYH_AMap.Polygon({
+              path: LYH_boundary,
+              fillColor: LYH_region.fill,
+              fillOpacity: 0.16,
+              strokeColor: LYH_region.stroke,
+              strokeOpacity: 0.7,
+              strokeWeight: 1.2,
+              strokeStyle: 'solid',
+              zIndex: 6,
+            })
+            LYH_polygon.setMap(LYH_map)
+            LYH_surfaceLayers.push(LYH_polygon)
+          }
+          LYH_done()
+        })
+      })
+    }
+    if (LYH_request !== LYH_surfaceRequest || !map) return
+    const LYH_hanjiang = new LYH_AMap.Polyline({
+      path: [[116.730, 23.350], [116.710, 23.410], [116.690, 23.520], [116.670, 23.610], [116.653, 23.665], [116.640, 23.720]],
+      strokeColor: '#73aebc',
+      strokeOpacity: 0.30,
+      strokeWeight: 18,
+      lineJoin: 'round',
+      lineCap: 'round',
+      zIndex: 7,
+    })
+    LYH_hanjiang.setMap(LYH_map)
+    LYH_surfaceLayers.push(LYH_hanjiang)
+    const LYH_cityLabels = [
+      { name: '汕头', position: [116.6822, 23.3541], color: '#145772' },
+      { name: '潮州', position: [116.6390, 23.6640], color: '#9a572e' },
+      { name: '揭阳', position: [116.3700, 23.5480], color: '#626c94' },
+      { name: '汕尾', position: [115.3750, 22.7860], color: '#477b70' },
+    ]
+    for (const LYH_city of LYH_cityLabels) {
+      const LYH_label = new LYH_AMap.Marker({
+        position: LYH_city.position,
+        anchor: 'center',
+        content: `<span class="atlas-surface-label" style="--atlas-label-color:${LYH_city.color}">${LYH_city.name}</span>`,
+        clickable: false,
+        zIndex: 9,
+      })
+      LYH_label.setMap(LYH_map)
+      LYH_surfaceLayers.push(LYH_label)
+    }
+  } catch {
+    // 行政区服务不可用时保留高德底图和路线层，避免阻塞地图交互。
+  }
+}
+
+function LYH_clearSurface() {
+  LYH_surfaceRequest += 1
+  for (const LYH_layer of LYH_surfaceLayers) {
+    try { LYH_layer.setMap(null) } catch { /* ignore */ }
+  }
+  LYH_surfaceLayers = []
+}
+
+function LYH_animateStaticRoute(LYH_coords) {
+  if (!routePolyline || !LYH_coords?.length || typeof routePolyline.setPath !== 'function') return
+  const LYH_animation = ++LYH_routeAnimation
+  if (typeof requestAnimationFrame !== 'function') {
+    routePolyline.setPath(LYH_coords)
+    return
+  }
+  routePolyline.setPath([LYH_coords[0], LYH_coords[0]])
+  const LYH_start = performance.now()
+  const LYH_duration = Math.min(1250, Math.max(460, LYH_coords.length * 8))
+  const LYH_step = (LYH_now) => {
+    if (LYH_animation !== LYH_routeAnimation || !routePolyline) return
+    const LYH_progress = Math.min(1, (LYH_now - LYH_start) / LYH_duration)
+    const LYH_count = Math.max(2, Math.ceil(LYH_progress * LYH_coords.length))
+    routePolyline.setPath(LYH_coords.slice(0, LYH_count))
+    if (LYH_progress < 1) requestAnimationFrame(LYH_step)
+  }
+  requestAnimationFrame(LYH_step)
 }
 let trafficLayer = null
 
@@ -271,6 +389,7 @@ async function initMap() {
     renderRouteLine(props.routeLine)
     renderHeatmap(props.heatmapData)
     if (props.LYH_paperMap && !props.thumbnail) LYH_mountLandmarkArt(map, AMapInstance)
+    if (props.LYH_illustratedMap && !props.thumbnail) LYH_mountChaoshanSurface(map, AMapInstance)
 
     loading.value = false
     emit('ready', map)
@@ -376,6 +495,7 @@ function buildInfoWindowContent(data) {
 
 // ── 路线 Polyline ──
 function renderRouteLine(coords) {
+  LYH_routeAnimation += 1
   if (routePolyline) {
     routePolyline.setMap(null)
     routePolyline = null
@@ -393,6 +513,7 @@ function renderRouteLine(coords) {
   })
   routePolyline.setMap(map)
   map.setFitView([routePolyline])
+  LYH_animateStaticRoute(coords)
 }
 
 // ── 热力图 ──
@@ -475,6 +596,8 @@ function renderTraffic(show) {
 }
 
 onBeforeUnmount(() => {
+  LYH_clearSurface()
+  LYH_routeAnimation += 1
   clearMarkers()
   if (routePolyline) { routePolyline.setMap(null); routePolyline = null }
   if (heatmap) { heatmap.setMap(null); heatmap = null }
