@@ -70,6 +70,7 @@ import { WarningFilled, Loading, MapLocation } from '@element-plus/icons-vue'
 import { loadAMap, isAMapConfigured } from '@/utils/loadAmap'
 import { LYH_journeyMarkHtml } from '@/utils/journeyMarks'
 import { ZOOM_THRESHOLDS } from '@/utils/mapAdapter'
+import { LYH_CHAOSHAN_LANDMARKS } from '@/utils/chaoshanLandmarks'
 
 // ── Props ──
 const props = defineProps({
@@ -132,11 +133,21 @@ const LYH_atlasStyle = /^[a-f0-9]{32}$/i.test(LYH_atlasStyleId || '')
 
 function LYH_mountLandmarkArt(LYH_map, LYH_AMap) {
   const LYH_landmarkSvg = {
+    temple: '<svg viewBox="0 0 120 72" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10 61h100M18 61V31l42-20 42 20v30M25 31h70M30 61V39h14v22m16 0V39h20v22m22 0V39h14v22M45 24h30"/><path d="M53 21h14l-3-7h-8z"/></g></svg>',
+    bridge: '<svg viewBox="0 0 120 72" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 50c17-22 31-22 52 0 20 20 35 19 52 0M8 55h104M18 55v8m18-8v8m48-8v8m18-8v8"/><path d="M29 35c8-8 17-8 25 0m13 0c8-8 17-8 25 0"/></g></svg>',
+    gate: '<svg viewBox="0 0 120 72" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 61V29l12-10h66l12 10v32M15 29h90M27 61V36h18v25m30 0V36h18v25M53 61V39h14v22M25 19h70M48 19v-6h24v6"/><path d="M10 61h100"/></g></svg>',
+    mountain: '<svg viewBox="0 0 120 72" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 60 37 25l13 16 13-22 49 41M8 60h104M34 29l6 7m22-13 7 9"/></g></svg>',
+    park: '<svg viewBox="0 0 120 72" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10 61h100M24 61V39m72 22V39M15 39h90M24 39c0-13 11-22 23-22s23 9 23 22m-46 0c0-8 7-14 15-14s15 6 15 14"/><path d="M57 61V45m-7 0h14"/></g></svg>',
+    courtyard: '<svg viewBox="0 0 120 72" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 61V27l46-16 46 16v34M14 27h92M23 61V38h18v23m18 0V38h22v23m18 0V38h18v23M10 61h100"/><path d="M51 27h18M54 22h12"/></g></svg>',
     qilou: '<svg viewBox="0 0 120 72" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 61V26l16-12h64l16 12v35M12 26h96M20 61V35h16v26m12 0V35h24v26m12 0V35h16v26M9 61h102M30 14v12m20-12v12m20-12v12m20-12v12"/><path d="M26 44h5m25 0h5m25 0h5"/></g></svg>',
     academy: '<svg viewBox="0 0 120 72" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10 61h100M18 61V30l42-18 42 18v31M24 32h72M29 61V39h12v22m19 0V39h12v22m19 0V39h12v22M44 25h32"/><path d="M49 18h22l-4-7H53z"/></g></svg>',
     seaside: '<svg viewBox="0 0 120 72" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 57c12-9 20-9 32 0s20 9 32 0 20-9 40 0M8 64c12-8 20-8 32 0s20 8 32 0 20-8 40 0"/><path d="M54 49c4-14 7-24 16-34m-7 18 11-5m-15 12 13-4"/><path d="M75 16c8-5 18-4 25 2-8 3-16 3-25-2Z"/></g></svg>',
     courtyard: '<svg viewBox="0 0 120 72" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 61V27l46-16 46 16v34M14 27h92M23 61V38h18v23m18 0V38h22v23m18 0V38h18v23M10 61h100"/><path d="M51 27h18M54 22h12"/></g></svg>',
     island: '<svg viewBox="0 0 120 72" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 54c12-8 27-12 43-8 12 3 25 1 53 8-11 8-28 11-47 8-19-3-35-1-49-8Z"/><path d="M43 45c5-14 13-20 25-21 8 0 14 3 20 9M61 25v-8m-7 9-5-6m13 5 6-6"/></g></svg>',
+    tower: '<svg viewBox="0 0 120 72" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M42 61h36M48 61V25h24v36M44 25h32l-6-7H50zM50 18h20l-5-7H55zM60 11V5m-7 56V43h14v18"/></g></svg>',
+    mountain: '<svg viewBox="0 0 120 72" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 61 38 23l16 19 12-15 46 34M8 61h104M38 23l7 9 8-5"/><path d="M25 61c7-7 13-8 19 0m34 0c6-8 13-8 20 0"/></g></svg>',
+    park: '<svg viewBox="0 0 120 72" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 61h96M24 61V38m0 0c-9-10 4-20 11-10 1-15 17-15 17-1 9-10 20 2 12 11 10-3 17 10 7 16M43 61V49m16 12V45m15 16V46"/><path d="M17 61c12-5 21-5 33 0s21 5 33 0 16-5 20 0"/></g></svg>',
+    museum: '<svg viewBox="0 0 120 72" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10 61h100M17 61V31h86v30M12 31h96L60 12 12 31ZM28 61V40m16 21V40m16 21V40m16 21V40m16 21V40"/><path d="M56 20h8"/></g></svg>',
   }
   // 潮汕代表性地标，坐标来自现有目录与页面验收样板。
   const LYH_places = [
@@ -148,6 +159,25 @@ function LYH_mountLandmarkArt(LYH_map, LYH_AMap) {
     { name: '红海湾', kind: 'seaside', position: [115.5500, 22.8000], inkOffset: [0, -4], minZoom: 10.8 },
     { name: '南澳岛', kind: 'island', position: [117.0300, 23.4400], inkOffset: [0, -4], minZoom: 10.8 },
   ]
+  const LYH_catalogNames = new Set(LYH_places.map(LYH_place => LYH_place.name))
+  for (const LYH_item of LYH_CHAOSHAN_LANDMARKS) {
+    if (LYH_catalogNames.has(LYH_item.name)) continue
+    LYH_catalogNames.add(LYH_item.name)
+    const LYH_position = LYH_item.position || [LYH_item.lng, LYH_item.lat]
+    if (!LYH_position?.[0] || !LYH_position?.[1]) continue
+    const LYH_minZoom = ['seaside', 'island', 'mountain'].includes(LYH_item.kind)
+      ? 11.5
+      : LYH_item.kind === 'park' ? 13.5 : 13
+    LYH_places.push({
+      name: LYH_item.name,
+      kind: LYH_item.kind,
+      position: LYH_position,
+      inkOffset: [0, -3],
+      minZoom: LYH_minZoom,
+      catalog: true,
+      regional: LYH_item.regional === true,
+    })
+  }
   if (props.LYH_illustratedMap) {
     LYH_places.push({ name: '广济门城楼', kind: 'gate', position: [116.652241, 23.662959], inkOffset: [-23, -21], minZoom: 15.5 })
   }
@@ -158,10 +188,13 @@ function LYH_mountLandmarkArt(LYH_map, LYH_AMap) {
     if (props.LYH_illustratedMap) LYH_art.classList.add('atlas-landmark')
     const LYH_ink = document.createElement('i')
     const LYH_title = document.createElement('span')
-    if (props.LYH_illustratedMap && LYH_landmarkSvg[LYH_place.kind]) {
+    const LYH_svg = LYH_landmarkSvg[LYH_place.kind] || LYH_landmarkSvg.courtyard
+    if (props.LYH_illustratedMap && LYH_svg) {
       LYH_art.classList.add('atlas-landmark--drawn')
-      LYH_ink.innerHTML = LYH_landmarkSvg[LYH_place.kind]
+      LYH_ink.innerHTML = LYH_svg
     }
+    if (LYH_place.catalog) LYH_art.classList.add('atlas-landmark--catalog')
+    if (LYH_place.regional) LYH_art.classList.add('atlas-landmark--regional')
     LYH_title.textContent = LYH_place.name
     LYH_art.append(LYH_ink, LYH_title)
     LYH_map.add(new LYH_AMap.Marker({
@@ -169,7 +202,7 @@ function LYH_mountLandmarkArt(LYH_map, LYH_AMap) {
       anchor: 'bottom-center',
       offset: new LYH_AMap.Pixel(...(props.LYH_illustratedMap ? LYH_place.inkOffset : [0, -20])),
       content: LYH_art,
-      zooms: [props.LYH_illustratedMap ? LYH_place.minZoom : 15, 20],
+      zooms: [props.LYH_illustratedMap ? (LYH_place.regional ? 10.5 : LYH_place.minZoom) : 15, LYH_place.regional ? 13.8 : 20],
       clickable: false,
       zIndex: 15,
     }))
