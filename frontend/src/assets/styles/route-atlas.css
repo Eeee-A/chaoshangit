@@ -423,8 +423,7 @@
 
 /* 潮汕行旅图 · 桌面抽屉内容保持固定排版，外层裁切。 */
 @media (min-width: 769px) {
-  .trip-atlas-page .map-sidebar { --sheet-size: 420px; }
-  .trip-atlas-page .map-sidebar.sidebar--wide { --sheet-size: 600px; }
+  .trip-atlas-page .map-sidebar { --sheet-size: var(--LYH_panelWidth); }
   .trip-atlas-page .map-sidebar .sidebar-expanded {
     position: absolute; inset: 0 auto 0 0; width: var(--sheet-size); box-sizing: border-box;
     display: flex; flex-direction: column; visibility: hidden; opacity: 0; transform: translateX(-16px);
@@ -485,12 +484,9 @@
 @media (min-width: 769px) {
   .trip-atlas-page .map-main .atlas-map-key { bottom: 128px; }
   .trip-atlas-page .map-main { margin-left: 60px; }
-  .trip-atlas-page .sidebar--expanded ~ .map-main .map-stats-bar { left: 360px; }
-  .trip-atlas-page .sidebar--expanded.sidebar--wide ~ .map-main .map-stats-bar { left: 540px; }
   .trip-atlas-page .map-main .map-stats-bar { transition: left 340ms cubic-bezier(.22,.75,.2,1); }
   .journey-ui .trip-atlas-page.trip-full-page .map-sidebar { position: absolute; inset: 0 auto 0 0; }
   .trip-atlas-page .map-main .route-switcher { transition: left 340ms cubic-bezier(.22,.75,.2,1); }
-  .trip-atlas-page .sidebar--expanded.sidebar--wide ~ .map-main .route-switcher { left: min(calc(50% + 270px), calc(100% - 194px)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .trip-atlas-page .map-main :is(.route-switcher,.map-stats-bar) { transition: none; }

@@ -13,6 +13,7 @@ import json
 import pickle
 import logging
 import faiss
+import numpy as np
 from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
 from ai.embeddings import get_embedding_model
@@ -139,8 +140,8 @@ def load_knowledge_base() -> FAISS | None:
     try:
         if os.path.exists(os.path.join(INDEX_PATH, INDEX_FILE)):
             return _load_index_manual(embedding)
-    except Exception:
-        pass
+    except Exception as LYH_exc:
+        logger.warning("[AI] 索引缓存读取失败 (%s)，将重建", type(LYH_exc).__name__)
 
     # 首次启动或索引损坏 → 重建
     try:
@@ -182,7 +183,7 @@ def _load_index_manual(embedding) -> FAISS:
     # Python read → faiss.deserialize_index
     with open(index_path, "rb") as f:
         index_bytes = f.read()
-    index = faiss.deserialize_index(index_bytes)
+    index = faiss.deserialize_index(np.frombuffer(index_bytes, dtype=np.uint8))
 
     # 恢复 docstore + index_to_docstore_id
     with open(pkl_path, "rb") as f:

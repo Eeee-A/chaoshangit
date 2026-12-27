@@ -142,8 +142,6 @@
 #chaoshan-app .trip-atlas-page .atlas-map-key { gap:9px; font-size:13px }
 #chaoshan-app .trip-atlas-page .map-main .map-container canvas { filter:saturate(.88) sepia(.06) }
 @media (min-width:769px) and (max-width:1050px) {
-  #chaoshan-app .map-sidebar.sidebar--expanded.sidebar--wide { width:460px }
-  #chaoshan-app .map-sidebar.sidebar--wide { --sheet-size:460px }
   #chaoshan-app .sidebar--expanded ~ .map-main :is(.route-switcher,.map-search-wrapper,.map-stats-bar) { visibility:hidden }
 }
 @media (max-width:920px) {

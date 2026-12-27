@@ -61,13 +61,7 @@ async def init_ai_modules():
         get_embedding_model()
         logger.info("Embedding 模型加载完成")
 
-        from ai.vector_store import load_knowledge_base
-        kb = load_knowledge_base()
-        if kb is not None:
-            logger.info("FAISS 知识库加载完成")
-        else:
-            logger.warning("FAISS 知识库不可用，将使用纯 LLM 降级模式")
-
+        # 由 RAG 预热持有同一份索引，避免启动时重复加载或重建。
         from ai.cs_agent import init_rag_chain
         await init_rag_chain()
         logger.info("RAG Chain 初始化完成")

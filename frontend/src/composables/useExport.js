@@ -1,71 +1,106 @@
-/**
- * useExport.js — 行程导出为图片。
- *
- * 策略：AMap WebGL Canvas 无法被 html2canvas 捕获（黑屏），
- * 采用 MapContainer.getCanvas() + html2canvas(TripCard DOM) 手动拼接。
- */
+import { LYH_nights } from '../utils/LYH_overnight.js'
 
-/**
- * 导出行程方案为 PNG 图片。
- *
- * @param {object}   mapContainerRef  MapContainer 组件的 ref（需 expose getMapCanvas）
- * @param {object}   tripCardEl       TripCard 的 DOM 根元素
- * @param {string}   filename         下载文件名
- * @returns {Promise<void>}
- */
-export async function exportTripWithMap(mapContainerRef, tripCardEl, filename = '潮汕行程方案.png') {
+// 直接排版已选方案，避免截到折叠的日期、操作按钮或未选方案。
+function LYH_printItinerary(LYH_plan, LYH_origin) {
+  if (!LYH_plan?.days?.length) throw new Error('没有可导出的行程')
+  const LYH_sheet = document.createElement('canvas')
+  const LYH_ctx = LYH_sheet.getContext('2d')
+  const LYH_ink = '#173e3a', LYH_red = '#a13f29', LYH_gray = '#486461'
+  const LYH_lines = []
+  let LYH_y = 60
+  // 先按实际字体测量，换行后再设置画布高度。
+  function LYH_write(LYH_text, LYH_size, LYH_color, LYH_left = 60, LYH_weight = 400) {
+    const LYH_font = LYH_weight + ' ' + LYH_size + 'px "Microsoft YaHei", "PingFang SC", sans-serif'
+    LYH_ctx.font = LYH_font
+    let LYH_line = ''
+    for (const LYH_char of String(LYH_text) + '\n') {
+      if (LYH_char === '\n' || LYH_ctx.measureText(LYH_line + LYH_char).width > 1020 - LYH_left) {
+        LYH_lines.push([LYH_font, LYH_color, LYH_line, LYH_left, LYH_y])
+        LYH_y += Math.ceil(LYH_size * 1.55)
+        LYH_line = ''
+      }
+      if (LYH_char !== '\n') LYH_line += LYH_char
+    }
+  }
+  LYH_write('嶺 海 潮 韵     /     旅 行 志', 26, LYH_red, 60, 700)
+  LYH_y += 12
+  LYH_write(LYH_plan.title || LYH_plan.theme || '潮汕行程', 46, LYH_ink, 60, 700)
+  LYH_write([LYH_origin && (LYH_origin + '出发'), LYH_plan.days.length + ' 天行程'].filter(Boolean).join('   ·   '), 27, LYH_gray)
+  const LYH_stays = LYH_nights(LYH_plan)
+  const LYH_dividers = []
+  for (const LYH_day of LYH_plan.days) {
+    LYH_dividers.push(LYH_y + 25)
+    LYH_y += 52
+    LYH_write('第 ' + LYH_day.day + ' 天     ' + (LYH_day.title || ''), 36, LYH_red, 60, 700)
+    const LYH_times = LYH_plan.LYH_schedule?.rows?.find(LYH_row => LYH_row.day === LYH_day.day)
+    if (LYH_times?.leave) LYH_write(LYH_times.leave + ' 从住宿地出发', 25, LYH_gray)
+    for (const LYH_act of LYH_day.activities || []) {
+      LYH_y += 16
+      const LYH_start = LYH_y
+      LYH_write(LYH_act.time || '待定', 29, LYH_red, 60, 600)
+      LYH_y = LYH_start
+      LYH_write(LYH_act.name || '自由安排', 30, LYH_ink, 203, 600)
+      if (LYH_act.description) LYH_write(LYH_act.description, 24, LYH_gray, 203)
+    }
+    const LYH_stay = LYH_stays.find(LYH_night => LYH_night.day === LYH_day.day)
+    if (LYH_stay) {
+      LYH_y += 20
+      LYH_write('住宿   ' + (LYH_stay.hotel?.name || LYH_stay.issue) +
+        (LYH_times?.checkin ? '   ·   预计 ' + LYH_times.checkin + ' 到店' : ''), 26, LYH_ink, 60, 600)
+    }
+  }
+  LYH_dividers.push(LYH_y + 25)
+  LYH_y += 48
+  LYH_write(LYH_plan.LYH_timing_status || '行程仅供参考，出行前请核实开放时间和路况。', 23, LYH_gray)
+  // 控制长行程画布尺寸和内存开销。
+  const LYH_scale = Math.min(1, 16000 / (LYH_y + 50))
+  LYH_sheet.width = Math.ceil(1080 * LYH_scale)
+  LYH_sheet.height = Math.ceil((LYH_y + 50) * LYH_scale)
+  LYH_ctx.scale(LYH_scale, LYH_scale)
+  LYH_ctx.fillStyle = '#fffaf0'
+  LYH_ctx.fillRect(0, 0, 1081, LYH_y + 52)
+  LYH_ctx.fillStyle = LYH_ink
+  LYH_ctx.fillRect(0, 0, 1081, 16)
+  LYH_ctx.fillStyle = '#d7cbb5'
+  for (const LYH_top of LYH_dividers) LYH_ctx.fillRect(60, LYH_top, 960, 2)
+  LYH_ctx.textBaseline = 'top'
+  for (const [LYH_font, LYH_color, LYH_line, LYH_left, LYH_top] of LYH_lines) {
+    LYH_ctx.font = LYH_font
+    LYH_ctx.fillStyle = LYH_color
+    LYH_ctx.fillText(LYH_line, LYH_left, LYH_top)
+  }
+  return LYH_sheet
+}
+
+export async function exportTripWithMap(mapContainerRef, LYH_plan, filename = '潮汕行程方案.png', LYH_origin = '') {
+  const LYH_page = LYH_printItinerary(LYH_plan, LYH_origin)
+  let LYH_output = LYH_page
   try {
-    const mapCanvas = mapContainerRef?.getMapCanvas?.()
-    const cardEl = tripCardEl?.$el || tripCardEl
-
-    if (!cardEl) {
-      console.warn('[useExport] TripCard element not found')
-      return
+    const LYH_map = mapContainerRef?.getMapCanvas?.()
+    if (LYH_map?.width && LYH_map.height) {
+      const LYH_combined = document.createElement('canvas')
+      LYH_combined.width = LYH_page.width
+      const LYH_height = Math.round(LYH_page.width * LYH_map.height / LYH_map.width)
+      LYH_combined.height = LYH_page.height + LYH_height
+      const LYH_ctx = LYH_combined.getContext('2d')
+      LYH_ctx.drawImage(LYH_map, 0, 0, LYH_page.width, LYH_height)
+      LYH_ctx.getImageData(0, 0, 1, 1) // 跨域画布不可读时，仅导出路书。
+      LYH_ctx.drawImage(LYH_page, 0, LYH_height)
+      LYH_output = LYH_combined
     }
-
-    // 动态加载 html2canvas（仅 TripCard DOM 部分）
-    const html2canvas = (await import('html2canvas')).default
-
-    const cardCanvas = await html2canvas(cardEl, {
-      scale: 2,
-      backgroundColor: '#ffffff',
-      useCORS: true,
-    })
-
-    // 创建合并 canvas
-    const mapHeight = mapCanvas ? mapCanvas.height : 0
-    const mapWidth = mapCanvas ? mapCanvas.width : cardCanvas.width
-
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.max(mapWidth, cardCanvas.width)
-    canvas.height = mapHeight + cardCanvas.height
-
-    const ctx = canvas.getContext('2d')
-
-    // 绘制地图
-    if (mapCanvas) {
-      ctx.fillStyle = '#f5f5f5'
-      ctx.fillRect(0, 0, canvas.width, mapHeight)
-      ctx.drawImage(mapCanvas, 0, 0)
-    }
-
-    // 绘制 TripCard
-    ctx.fillStyle = '#ffffff'
-    ctx.fillRect(0, mapHeight, canvas.width, cardCanvas.height)
-    ctx.drawImage(cardCanvas, 0, mapHeight)
-
-    // 下载
-    const link = document.createElement('a')
-    link.download = filename
-    link.href = canvas.toDataURL('image/png')
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-  } catch (e) {
-    console.error('[useExport] Export failed:', e)
-    throw e
+  } catch { /* 地图不可用时仍保留完整行程。 */ }
+  const LYH_png = await new Promise(LYH_resolve => LYH_output.toBlob(LYH_resolve, 'image/png'))
+  if (!LYH_png?.size) throw new Error('行程长图生成失败')
+  const LYH_link = document.createElement('a')
+  LYH_link.download = filename
+  LYH_link.href = URL.createObjectURL(LYH_png)
+  document.body.appendChild(LYH_link)
+  try { LYH_link.click() } finally {
+    LYH_link.remove()
+    setTimeout(() => URL.revokeObjectURL(LYH_link.href), 30000)
   }
 }
+
 
 /**
  * 导出行程为纯文本格式。

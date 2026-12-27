@@ -8,20 +8,17 @@
       class="map-sidebar"
       aria-label="行程规划"
       :class="{
-        'sidebar--expanded': sidebarHovered || sidebarLocked,
+        'sidebar--expanded': !isMobile && sidebarExpanded,
         'sidebar--wide': hasResult,
         'sidebar--mobile-open': mobilePanelOpen,
         'sidebar--dragging': sheetDragging,
       }"
       :style="sheetStyle"
-      @mouseenter="onSidebarEnter"
-      @mouseleave="onSidebarLeave"
-      @focusin="onSidebarFocusIn"
-      @focusout="onSidebarFocusOut"
     >
       <div class="sidebar-collapsed">
         <button type="button" class="pin-btn sidebar-open" aria-label="展开行程面板"
-          @click="sidebarLocked = true; mobilePanelOpen = true">
+          ref="LYH_openButton" aria-controls="LYH_tripPanel" :aria-expanded="sidebarExpanded"
+          @click="LYH_setPanel(true)">
           <el-icon aria-hidden="true"><Guide /></el-icon>
           <span>行程</span>
           <el-icon class="sidebar-open__arrow" aria-hidden="true"><ArrowRight /></el-icon>
@@ -29,7 +26,7 @@
       </div>
 
       <!-- 展开态：表单 + 结果 -->
-      <div class="sidebar-expanded">
+      <div id="LYH_tripPanel" class="sidebar-expanded" :inert="!sidebarExpanded">
         <!-- 移动端手柄：拖拽调节面板高度，轻点收起（桌面端隐藏） -->
         <button
           class="mobile-panel-close"
@@ -46,9 +43,9 @@
               <h2>潮汕行程</h2>
               <p>从汕头骑楼到韩江两岸，想先去哪里？</p>
             </div>
-            <button type="button" class="pin-btn sidebar-lock" :aria-pressed="sidebarLocked"
-              aria-label="固定行程面板" @click="sidebarLocked = !sidebarLocked">
-              <el-icon aria-hidden="true"><component :is="sidebarLocked ? Lock : Unlock" /></el-icon>
+            <button type="button" class="LYH_foldPanel" aria-label="收起行程面板"
+              aria-controls="LYH_tripPanel" :aria-expanded="sidebarExpanded" @click="LYH_setPanel(false)">
+              <el-icon aria-hidden="true"><ArrowLeft /></el-icon>收起
             </button>
           </div>
 
@@ -151,7 +148,7 @@
           </div>
         </template>
 
-        <!-- AI 结果区 (600px 时显示) -->
+        <!-- AI 结果区 -->
         <div v-else class="sidebar-result">
           <div class="result-header">
             <button class="back-btn" @click="resetForm">
@@ -167,6 +164,10 @@
                 <span class="result-header__status">{{ LYH_statusText }}</span>
               </div>
             </div>
+            <button type="button" class="LYH_foldPanel" aria-label="收起行程面板"
+              aria-controls="LYH_tripPanel" :aria-expanded="sidebarExpanded" @click="LYH_setPanel(false)">
+              <el-icon aria-hidden="true"><ArrowLeft /></el-icon>收起
+            </button>
           </div>
 
           <div class="atlas-book-title">
@@ -519,7 +520,7 @@
     <!-- ===== 全屏地图 ===== -->
     <div class="map-main" :class="{ 'atlas-map--itinerary': hasResult, 'atlas-comparing': showAllRoutes }">
       <!-- 左上角搜索 — 跟随侧边栏宽度动态偏移 -->
-      <div class="map-search-wrapper" :style="{ left: searchLeft + 'px' }">
+      <div class="map-search-wrapper">
         <MapSearch :map-instance="discoveryMapInst" @select="onLocationSelect" />
       </div>
 
@@ -552,8 +553,8 @@
         @ready="onDiscoveryMapReady"
       />
 
-      <button v-if="hasResult && !(isMobile ? mobilePanelOpen : sidebarExpanded) && !LYH_showNights && !LYH_focus"
-        class="LYH_mapFolio" type="button" @click="isMobile ? mobilePanelOpen=true : sidebarLocked=true">
+      <button v-if="hasResult && !sidebarExpanded && !LYH_showNights && !LYH_focus"
+        class="LYH_mapFolio" type="button" @click="LYH_setPanel(true)">
         <b>{{ showAllRoutes ? '合览' : '方案 '+activeResultPlanId }}</b>
         <span v-if="LYH_progress.failed || LYH_gaps">有待核路段 · 查看</span>
         <span v-else-if="LYH_pendingClock.size && LYH_progress.total">核路中　{{ LYH_progress.done }} / {{ LYH_progress.total }}</span>
@@ -666,7 +667,7 @@ import LYH_MealBook from '@/components/business/LYH_MealBook.vue'
 import { ref, shallowRef, reactive, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowRight, Guide, Loading, Lock, Unlock } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, Guide, Loading } from '@element-plus/icons-vue'
 import { foodApi } from '@/api/food'
 import { heritageApi } from '@/api/heritage'
 import { eventApi } from '@/api/event'
@@ -701,7 +702,7 @@ import {
   LYH_enrichmentEntry,
   LYH_createRoundTracker,
 } from '@/utils/LYH_planRound'
-import { useIsMobile } from '@/composables/useMediaQuery'
+import { useMediaQuery } from '@/composables/useMediaQuery'
 import { LYH_journeyMarkHtml } from '@/utils/journeyMarks'
 import { useTripStore } from '@/stores/trip'
 import { isInChaoshanRegion } from '@/utils/geo'
@@ -711,7 +712,7 @@ const router = useRouter()
 const tripStore = useTripStore()
 
 // ── 侧边栏状态 ──
-const sidebarHovered = ref(false)
+const isMobile = useMediaQuery('(max-width: 768px)')
 const LYH_chapter = ref(0)
 const LYH_paper = ref(null)
 function LYH_offsets() {
@@ -734,8 +735,8 @@ function LYH_turn(LYH_i) {
 }
 watch(LYH_paper, () => { LYH_chapter.value = 0 })
 
-const sidebarLocked = ref(false)
-const sidebarFocused = ref(false)
+const LYH_desktopOpen = ref(true)
+const LYH_openButton = ref(null)
 const mobilePanelOpen = ref(false)
 
 // ── 移动端面板拖拽调节高度（仅手柄触摸触发；手柄桌面端 display:none，不影响桌面） ──
@@ -746,7 +747,7 @@ let sheetStartH = 0
 let sheetMoved = false            // 区分轻点（收起）与拖拽（调高度）
 
 const sheetStyle = computed(() => {
-  if (!mobilePanelOpen.value || sheetHeight.value == null) return {}
+  if (!isMobile.value || !mobilePanelOpen.value || sheetHeight.value == null) return {}
   return { height: sheetHeight.value + 'px' }
 })
 
@@ -786,36 +787,17 @@ function onSheetHandleClick() {
   mobilePanelOpen.value = false
 }
 
-// 侧边栏是否处于展开状态（影响搜索框位置）
-const sidebarExpanded = computed(() => sidebarHovered.value || sidebarLocked.value || sidebarFocused.value)
-
-// 搜索框左偏移：跟随侧边栏宽度平滑过渡（移动端由 CSS 媒体查询固定为 16px）
-const searchLeft = computed(() => {
-  const sidebarW = sidebarExpanded.value
-    ? (hasResult.value ? 600 : 420)
-    : 60
-  return sidebarW - 60 + 16
-})
-
-let leaveTimer = null
-function onSidebarEnter() {
-  clearTimeout(leaveTimer)
-  sidebarHovered.value = true
-}
-function onSidebarLeave() {
-  if (sidebarLocked.value) return
-  if (sidebarFocused.value) return  // typing in sidebar: don't collapse
-  leaveTimer = setTimeout(() => { sidebarHovered.value = false }, 170)
-}
-function onSidebarFocusIn() {
-  sidebarFocused.value = true
-  sidebarHovered.value = true  // ensure expanded when focusing via keyboard
-}
-function onSidebarFocusOut(e) {
-  // Only clear if focus truly left the sidebar (not moved to another child)
-  if (!e.currentTarget.contains(e.relatedTarget)) {
-    sidebarFocused.value = false
-  }
+// 桌面面板和移动底栏分别记住开合状态，不随指针移动切换。
+const sidebarExpanded = computed(() => isMobile.value ? mobilePanelOpen.value : LYH_desktopOpen.value)
+function LYH_setPanel(LYH_open) {
+  if (isMobile.value) mobilePanelOpen.value = LYH_open
+  else LYH_desktopOpen.value = LYH_open
+  nextTick(() => {
+    const LYH_button = LYH_open
+      ? LYH_openButton.value?.closest('.map-sidebar')?.querySelector('.LYH_foldPanel')
+      : LYH_openButton.value
+    LYH_button?.focus({ preventScroll: true })
+  })
 }
 
 // ── 表单（从 localStorage 恢复或使用默认值）──
@@ -869,7 +851,6 @@ const discoveryMapRef = ref(null)
 const discoveryMapInst = shallowRef(null)
 const resultMapInst = shallowRef(null)
 const resultMapRef = ref(null)
-const tripCardRef = ref(null)
 const generating = ref(false)
 const streamPlans = ref(tripStore.hasSavedPlans ? [...tripStore.streamPlans] : [])
 const streamNarration = ref(tripStore.streamNarration || '')
@@ -936,7 +917,6 @@ const userInterests = ref({
   top_folk_events: [],
 })
 const userStore = useUserStore()
-const isMobile = useIsMobile()
 
 // 跨区域确认弹窗状态
 const regionConfirmVisible = ref(false)
@@ -2297,7 +2277,6 @@ async function resetForm() {
   streamNarration.value = ''
   offlineFallback.value = null
   savingEnabled.value = false
-  sidebarLocked.value = false
   activeResultPlanId.value = null
   showAllRoutes.value = true
   showRefinePanel.value = false
@@ -2876,8 +2855,8 @@ async function savePlan(selectedPlan) {
       crowd_type: form.crowd_type,
       preferences: form.preferences,
       plan_content: plan
-        ? { plans: [plan], enrichment: plan.enrichment || null, route_geo: plan.route_geo || null }
-        : { plans: [], ...planResult.value },
+        ? { plans: [plan], origin: form.origin, enrichment: plan.enrichment || null, route_geo: plan.route_geo || null }
+        : { plans: [], ...planResult.value, origin: form.origin },
     }
     const LYH_draftId = draftId.value
     let result = null
@@ -2927,8 +2906,8 @@ async function sendTripEmail(plan) {
 async function exportPlanImage(plan) {
   if (!plan) { ElMessage.warning('没有可导出的方案'); return }
   try {
-    await exportTripWithMap(resultMapRef.value, tripCardRef.value?.$el, `潮汕行程_${plan.title || plan.plan_id || '方案'}.png`)
-    ElMessage.success('行程图片已导出')
+    await exportTripWithMap(resultMapRef.value, plan, `潮汕行程_${plan.title || plan.plan_id || '方案'}.png`, form.origin)
+    ElMessage.success('已发起行程长图下载')
   } catch {
     ElMessage.error('导出失败，请重试')
   }
@@ -2973,7 +2952,7 @@ function mockPlan() {
 }
 
 /* ==========================================
-   侧边栏 — 3 态宽度过渡
+   侧边栏
    ========================================== */
 .map-sidebar {
   --trip-paper: #faf7ef;
@@ -2995,12 +2974,9 @@ function mockPlan() {
   overflow: hidden;
 }
 
-.map-sidebar.sidebar--expanded {
-  width: 420px;
-}
-
-.map-sidebar.sidebar--expanded.sidebar--wide {
-  width: 600px;
+@media (min-width: 769px) {
+  .trip-atlas-page { --LYH_panelWidth: 40vw; }
+  .map-sidebar.sidebar--expanded { width: var(--LYH_panelWidth); }
 }
 
 /* ── 收起态图标列 ── */
@@ -3048,11 +3024,25 @@ function mockPlan() {
 
 .sidebar-open .el-icon { font-size: 18px; }
 .sidebar-open .sidebar-open__arrow { font-size: 12px; }
-.pin-btn.sidebar-lock {
-  background: #ffffff10;
-  color: #fff;
-  border-color: #ffffff65;
+.LYH_foldPanel {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--atlas-rule);
+  border-radius: 5px;
+  background: var(--atlas-sheet);
+  color: var(--atlas-blue);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
 }
+.LYH_foldPanel:hover { color: #fff; background: var(--atlas-blue); }
+.LYH_foldPanel .el-icon { transition: transform .2s; }
+.LYH_foldPanel:hover .el-icon { transform: translateX(-2px); }
 
 /* ── 展开态内容区 ── */
 .sidebar-expanded {
@@ -3152,7 +3142,7 @@ function mockPlan() {
 .sidebar-form .crowd-number-btn:hover,
 .sidebar-form .pref-card:hover { border-color: var(--trip-accent); transform: translateY(-1px); }
 .map-sidebar button:focus-visible { outline: 2px solid #257461; outline-offset: 2px; }
-.sidebar-header button:focus-visible { outline-color: #f4deb1; }
+.sidebar-header button:focus-visible { outline-color: var(--atlas-blue); }
 .sidebar-submit { flex-shrink: 0; border-top: 1px solid var(--trip-rule); padding-top: 12px; }
 
 .form-group {
@@ -3362,6 +3352,11 @@ function mockPlan() {
 }
 
 .result-header {
+  position: sticky;
+  top: 0;
+  z-index: 18;
+  background: var(--atlas-paper);
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -4017,6 +4012,7 @@ function mockPlan() {
    搜索框包装器 — 跟随侧边栏平滑偏移
    ========================================== */
 .map-search-wrapper {
+  left: 16px;
   position: absolute;
   top: 16px;
   z-index: 130; /* 高于 SearchLocationList(120)，避免搜索联想下拉被地点面板遮挡 */
@@ -4208,7 +4204,7 @@ function mockPlan() {
   }
 
   .sidebar-header { margin-bottom: 12px; padding: 13px; }
-  .sidebar-lock { display: none; }
+  .LYH_foldPanel .el-icon { transform: rotate(-90deg); }
   .sidebar--expanded .sidebar-collapsed {
     display: flex;
   }
@@ -4316,25 +4312,6 @@ function mockPlan() {
     font-size: 0.72rem;
   }
 
-  /* ── 移动端结果头部 ── */
-  .sidebar-result .result-header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 7px 10px;
-  }
-  .result-header .back-btn { justify-self: start; }
-  .result-header .atlas-result-actions { display: contents; }
-  .result-header .atlas-redo { grid-column: 2; grid-row: 1; }
-  .result-header .atlas-run-status {
-    grid-column: 1 / -1;
-    justify-self: start;
-    min-width: 0;
-    white-space: normal;
-  }
-  .result-header__status {
-    font-size: 0.75rem;
-  }
-
   /* ── 移动端偏好/人数选择卡片缩小（数值取自 --compact 变体） ── */
   .crowd-number-grid {
     gap: 6px;
@@ -4361,6 +4338,34 @@ function mockPlan() {
   .pref-label {
     font-size: 0.78rem;
   }
+}
+@media (max-width: 1140px) {
+  /* ── 窄面板中进度单独占一行，收起按钮始终靠右 ── */
+  .sidebar-result .result-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 7px 10px;
+  }
+  .result-header .back-btn { justify-self: start; }
+  .result-header .LYH_foldPanel { grid-row: 1; grid-column: 3; }
+  .result-header .atlas-result-actions { display: contents; }
+  .result-header .atlas-redo { grid-column: 2; grid-row: 1; }
+  .result-header .atlas-run-status {
+    grid-column: 1 / -1;
+    justify-self: start;
+    min-width: 0;
+    white-space: normal;
+  }
+  .result-header__status {
+    font-size: 0.75rem;
+  }
+
+  .result-header .back-btn { padding-inline: 7px; white-space: nowrap; }
+  .sidebar-result .result-header { column-gap: 6px; }
+}
+@media (min-width: 769px) and (max-width: 930px) {
+  .map-sidebar .sidebar-expanded { padding-inline: 12px; }
+  .sidebar-form .crowd-number-grid { gap: 3px; }
 }
 </style>
 

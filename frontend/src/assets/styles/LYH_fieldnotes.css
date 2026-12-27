@@ -141,8 +141,7 @@
   #chaoshan-app .trip-atlas-page .map-sidebar.sidebar--expanded .sidebar-expanded {
     transform:translate3d(0,0,0); opacity:1; transition:transform .4s var(--glide) .03s,opacity .26s ease .055s,visibility 0s
   }
-  #chaoshan-app .trip-atlas-page .sidebar--expanded ~ .map-main { --push:360px }
-  #chaoshan-app .trip-atlas-page .sidebar--expanded.sidebar--wide ~ .map-main { --push:540px }
+  #chaoshan-app .trip-atlas-page .sidebar--expanded ~ .map-main { --push:calc(var(--LYH_panelWidth) - 60px) }
   #chaoshan-app .trip-atlas-page .map-main .map-search-wrapper { left:16px!important; transform:translateX(var(--push,0px)); transition:transform .4s var(--glide) }
   #chaoshan-app .trip-atlas-page .map-main .route-switcher { left:50%; transform:translateX(calc(-50% + var(--push,0px) / 2)); transition:transform .4s var(--glide) }
   #chaoshan-app .trip-atlas-page .map-main .map-stats-bar { left:0; transition:transform .4s var(--glide); transform:translateX(calc(var(--push,0px) / 2)) }
