@@ -1,0 +1,450 @@
+/* 访客版 · 每卷一张小图 */
+#chaoshan-app.journey-ui {
+  --tea:url('./LYH_tea.svg'); --roof:url('./LYH_ridge.svg');
+  --light:url('./LYH_lantern.svg'); --boat:url('./LYH_boat.svg');
+  --press:#a0402a; --line:#d9cab0; --fibre:#fffaf0;
+  --relief:0 8px 25px #774a2110, 0 1px 3px #774a2110;
+  --glide:cubic-bezier(.19,.78,.18,1);
+}
+[data-chapter=xinqi], [data-chapter=trip], [data-chapter=community] { --woodcut:var(--boat) }
+[data-chapter=heritages], [data-chapter=dashboard] { --woodcut:var(--roof) }
+[data-chapter=foods], [data-chapter=chat] { --woodcut:var(--tea) }
+[data-chapter=festival] { --woodcut:var(--light) }
+#chaoshan-app .app-header .nav-link::after { width:60%; left:20%; right:auto; transform-origin:center; translate:none }
+#chaoshan-app .app-header .nav-link { transition:color 240ms, background 300ms }
+#chaoshan-app .app-header .nav-link:is(.active,.router-link-exact-active) { background:transparent }
+#chaoshan-app .home-page .hero-section {
+  margin-top:24px; padding:10px 0; width:min(1320px,94%); grid-template-columns:44% 56%;
+  border-top:1px solid var(--line); border-bottom:1px solid var(--line); min-height:0;
+}
+#chaoshan-app .home-page .hero-content { padding:5.5% 6% 27% 4%; background-size:92% auto }
+#chaoshan-app .home-page .hero-title { font-size:clamp(50px,5vw,75px); margin:22px 0 16px; line-height:1.16; letter-spacing:.07em }
+#chaoshan-app .home-page .hero-title small { display:inline-block; writing-mode:vertical-rl; color:#fff9dc; background:#a1402c; font:600 .24em/1 var(--folio-type); padding:.35em .25em; letter-spacing:.08em; vertical-align:middle; border-radius:4px 2px; transform:rotate(-6deg); border:1px solid #fff8e3; outline:1px solid #a1402c; margin-left:.65em }
+#chaoshan-app .folio-imprint b { letter-spacing:.24em }
+#chaoshan-app .folio-imprint span { font-size:13px; letter-spacing:.16em }
+#chaoshan-app .home-page .hero-sub { color:#394f50; max-width:25em; font-size:16px; line-height:1.95; text-wrap:pretty }
+#chaoshan-app .home-page .journey-home-actions { gap:13px; margin-bottom:0 }
+#chaoshan-app .home-page .journey-home-actions a { border-radius:3px; min-height:46px; padding-inline:22px; font-weight:600 }
+#chaoshan-app .home-page .journey-home-primary { background:#134f53; box-shadow:0 3px 0 #0b393d }
+#chaoshan-app .home-page .journey-home-primary span { display:inline-block; transition:translate 330ms var(--glide) }
+#chaoshan-app .home-page .journey-home-primary:hover span { translate:3px -3px }
+#chaoshan-app .home-page .journey-home-secondary { color:var(--press); border-color:#b37960 }
+#chaoshan-app .home-page .hero-tags { align-items:center; gap:14px; margin-top:19px }
+.folio-find { font:600 13px var(--folio-type); color:var(--press); border-right:1px solid var(--line); padding-right:12px }
+#chaoshan-app .home-page .hero-tag { font-size:14px; color:#365559 }
+#chaoshan-app .home-page .hero-carousel { isolation:isolate; border-radius:3px 34px 3px 3px; box-shadow:var(--relief) }
+#chaoshan-app .home-page .hero-carousel::after { content:''; position:absolute; inset:9px; border:1px solid #fff5d681; border-radius:2px 28px 2px 2px; z-index:3; pointer-events:none }
+#chaoshan-app .home-page .hero-overlay { background:linear-gradient(0deg,#142522de 0%, #19241d55 23%, transparent 50%) }
+#chaoshan-app .home-page .hero-slide-caption { right:32px; bottom:30px; max-width:70%; }
+#chaoshan-app .home-page .slide-caption-title { font:600 28px/1.5 var(--folio-type); letter-spacing:.085em }
+#chaoshan-app .home-page .slide-caption-desc { font-size:14px; margin:2px 0 0; letter-spacing:.09em }
+.folio-plate { display:inline-block; color:#ffe3ab; font:600 12px var(--folio-type); border-bottom:1px solid #ffe3ab99; margin-bottom:5px; padding-bottom:4px }
+#chaoshan-app .home-page .hero-dots { left:calc(44% + 28px); bottom:35px; gap:4px }
+#chaoshan-app .home-page .hero-dot { width:24px; height:28px; padding:0; border:0; background:none; transform:none; display:grid; place-items:center }
+#chaoshan-app .home-page .hero-dot::before { content:''; width:7px; height:7px; border:1px solid #fff4df; border-radius:50%; transition:background .24s,scale .36s var(--glide) }
+#chaoshan-app .home-page .hero-dot.active::before { background:#fff4df; scale:1.45 }
+#chaoshan-app .home-page .content-with-bg { width:min(1320px,94%); padding:0 }
+#chaoshan-app .home-page .category-section { margin:0 auto 36px; padding:36px 0 4px }
+#chaoshan-app .home-page .section-header { display:flex; align-items:center; gap:18px; margin-bottom:20px; padding:0 }
+#chaoshan-app .home-page .section-header::after { content:''; flex:1; height:4px; border-block:1px solid var(--line); }
+#chaoshan-app .home-page .section-header .section-more { order:1; font-size:14px }
+#chaoshan-app .home-page .section-header .section-title { font:700 clamp(24px,2vw,32px)/1.3 var(--folio-type); letter-spacing:.08em; color:var(--folio-print); margin:0 }
+#chaoshan-app .home-page .section-header .title-accent { color:var(--press) }
+#chaoshan-app .home-page .category-section .section-divider { display:none }
+#chaoshan-app .home-page .category-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); grid-auto-rows:clamp(168px,14vw,206px); gap:14px }
+#chaoshan-app .home-page .category-grid .cat-card { min-height:0; height:100%; background-size:cover; background-position:center; box-shadow:var(--relief) }
+#chaoshan-app .category-grid .cat-card[href="/trip/create"] { grid-column:span 2 }
+#chaoshan-app .home-page .category-grid .cat-overlay { background:linear-gradient(0deg,#102f30ec,transparent 77%); transition:opacity .38s }
+#chaoshan-app .home-page .cat-body { padding:19px 22px; color:white; transition:translate .45s var(--glide) }
+#chaoshan-app .home-page .cat-name { font:600 24px/1.4 var(--folio-type); color:var(--fibre); letter-spacing:.06em }
+#chaoshan-app .home-page .cat-sub { font:14px/1.7 var(--folio-type); color:#fff7e7 }
+#chaoshan-app .home-page .folio-num { color:#ffe5b8; font:600 12px/1.5 var(--folio-type); display:block; margin-bottom:6px; letter-spacing:.16em }
+#chaoshan-app .home-page .feed-section { padding:0; margin:40px 0; background:none }
+#chaoshan-app .home-page .cat-card:hover .cat-body { translate:0 -5px }
+#chaoshan-app .home-page .cat-card:focus-visible { outline:3px solid var(--press); outline-offset:2px }
+/* 分卷封面与详情 */
+#chaoshan-app .journey-section-cover .journey-section-copy {
+  position:relative; padding-right:25%; background:var(--woodcut) no-repeat right 5% center/21% auto;
+}
+#chaoshan-app .journey-section-cover .journey-section-photo { border-radius:3px 20px 3px 3px; overflow:hidden }
+#chaoshan-app .journey-section-cover .journey-section-copy::before,
+#chaoshan-app :is(.zone-header .header-left,.festival-detail-page .page-hero,.trip-hero)::before,
+#chaoshan-app .folio-food .info-section::before { content:var(--chapter); display:block; color:var(--press); font:600 14px/1.6 var(--folio-type); letter-spacing:.2em; margin:0 0 9px }
+#chaoshan-app :is(.xinqi-detail-page,.heritage-detail-page,.food-detail-page,.festival-detail-page) { width:min(94%,1140px); max-width:1140px; margin-inline:auto; padding-inline:0 }
+#chaoshan-app :is(.zone-header,.festival-detail-page .page-hero,.trip-detail-page .trip-hero) {
+  background:var(--woodcut) right 20px center/138px auto no-repeat!important; padding:24px 182px 24px 12px;
+  border-radius:0; min-height:145px; display:flex; align-items:center; gap:15px; margin-bottom:26px;
+}
+#chaoshan-app :is(.festival-detail-page .page-hero,.trip-detail-page .trip-hero) { display:block }
+#chaoshan-app :is(.zone-header,.festival-detail-page .page-hero,.folio-food .info-header) h1 { font-size:clamp(32px,3.4vw,50px); letter-spacing:.08em; margin:0 0 10px }
+#chaoshan-app .zone-header .meta-line { font-size:14px; gap:12px; flex-wrap:wrap }
+#chaoshan-app .zone-header .inheritor-card { background:transparent; border-left:1px solid #bd8c68; padding-left:16px }
+#chaoshan-app :is(.heritage-detail-page,.xinqi-detail-page) .zone-content { display:grid; grid-template-columns:minmax(0,43%) minmax(0,1fr); align-items:start; gap:36px }
+#chaoshan-app .zone-content :is(.content-left,.content-right) { width:100%; max-width:none; min-width:0 }
+#chaoshan-app .zone-content .image-card { border:6px solid #fffdf3; outline:1px solid #ccbaa0; box-shadow:var(--relief); border-radius:2px }
+#chaoshan-app .zone-content :is(.desc-block,.detail-block), #chaoshan-app .festival-detail-page .detail-content {
+  background:transparent!important; border:none; padding:4px 0 22px; margin:0 0 22px; border-bottom:1px solid var(--line); border-radius:0; box-shadow:none; backdrop-filter:none;
+}
+#chaoshan-app :is(.zone-content,.folio-food) :is(h2,h3) { font:700 20px/1.5 var(--folio-type); letter-spacing:.08em; color:var(--folio-print); display:flex; align-items:center; gap:11px; margin:0 0 14px }
+#chaoshan-app :is(.zone-content,.folio-food) :is(h2,h3)::before { content:''; width:9px; height:9px; display:inline-block; rotate:45deg; border:2px solid var(--press); outline:1px solid #ceaa7a; outline-offset:2px; margin-left:5px }
+#chaoshan-app :is(.zone-content,.folio-food,.festival-detail-page) :is(.desc-block p,.text-body,.text-body p) { font-size:16px; line-height:2.1; letter-spacing:.035em; color:#344445 }
+#chaoshan-app .festival-detail-page .image-carousel { width:49%; padding:6px; box-shadow:var(--relief); background:#fffdf5; margin-right:32px }
+#chaoshan-app .festival-detail-page .festival-slogan { font:italic 17px/1.8 var(--folio-type); margin:0; color:#875439 }
+#chaoshan-app .folio-food { display:grid; grid-template-columns:minmax(0,46%) minmax(0,1fr); gap:42px; padding:28px 0; margin-top:24px; border-block:3px double var(--line) }
+#chaoshan-app .folio-food .hero-image { height:clamp(330px,36vw,438px); border:6px solid #fffaf2; outline:1px solid var(--line); box-shadow:var(--relief) }
+#chaoshan-app .folio-food .info-section { min-width:0; padding:8px 0 0; background:transparent!important; border:none; margin:0 }
+#chaoshan-app .folio-food .info-header { display:block; background:var(--tea) right bottom 12px/96px auto no-repeat; padding:0 0 20px; margin:0 0 20px; border-bottom:1px solid var(--line) }
+#chaoshan-app .folio-food .info-header h1 { font-size:clamp(29px,2.6vw,40px); margin-bottom:16px }
+#chaoshan-app .folio-food .info-meta { padding-right:102px; flex-wrap:wrap; margin-bottom:14px }
+#chaoshan-app .folio-food :is(.tags-block,.address-block,.desc-block) { background:transparent; padding:0; margin-bottom:20px }
+#chaoshan-app .folio-food .tag-list { display:flex; gap:8px; flex-wrap:wrap }
+#chaoshan-app .folio-food .el-tag { border-radius:2px; background:#ebf0e7; border-color:#c6d4c0; color:#285a56 }
+#chaoshan-app .folio-thumbs button { transition:opacity .25s,translate .25s; opacity:.74 }
+#chaoshan-app .folio-thumbs button:is(:hover,[aria-pressed=true]) { opacity:1; translate:0 -2px }
+#chaoshan-app .post-full .post-header { border-bottom:1px solid var(--line); padding-bottom:18px; margin-bottom:20px }
+#chaoshan-app .post-full .post-body { font-size:17px; line-height:2; padding-bottom:18px }
+#chaoshan-app .community-content .page-header { background:var(--boat) right 160px center/110px auto no-repeat }
+#chaoshan-app .chat-welcome::before { content:''; display:block; width:88px; height:64px; margin:0 auto 8px; background:var(--tea) center/contain no-repeat }
+#chaoshan-app .profile-page .page-header { background:var(--boat) right 20px center/112px auto no-repeat }
+#chaoshan-app :is(.user-card,.post-full,.form-card,.chat-container,.messages-container,.auth-card,.profile-main,.dashboard-page .stat-card) { box-shadow:var(--relief); border-radius:4px }
+#chaoshan-app :is(.event-card,.heritage-card,.food-card,.spot-card,.result-card,.post-card):focus-within { outline:2px solid #25766a; outline-offset:3px }
+/* 侧栏保留完整排版，裁切代替逐帧改变布局宽度 */
+#chaoshan-app .atlas-crowded { visibility:hidden!important; pointer-events:none!important }
+#chaoshan-app .map-main .atlas-landmark > span { max-width:125px; overflow:hidden; text-overflow:ellipsis; font-size:11px; padding:2px 5px; border:1px solid #bcac8d; background:#fff9e9f2 }
+#chaoshan-app .map-main .atlas-portrait > span { font-size:13px; color:#123f46 }
+#chaoshan-app .map-main .atlas-landmark--catalog:not(.atlas-portrait) > i { width:53px }
+#chaoshan-app .map-main .atlas-landmark--catalog:not(.atlas-portrait) > i svg { filter:drop-shadow(0 1px 1px #fff8ea) }
+#chaoshan-app .map-main .route-switcher {
+  --cell:88px; padding:5px; background:#fff9ecef; border:1px solid #c9b99c; border-radius:7px;
+  box-shadow:0 4px 16px #41280921; isolation:isolate; backdrop-filter:none
+}
+#chaoshan-app .map-main .route-switcher::before {
+  content:''; position:absolute; inset:5px auto 5px 5px; width:var(--cell); border-radius:4px; background:#164849;
+  transform:translate3d(calc(100% * var(--selection)),0,0); transition:transform 390ms var(--glide); pointer-events:none
+}
+#chaoshan-app .map-main .route-switcher .rs-btn {
+  padding:0; height:40px; flex:0 0 var(--cell); justify-content:center; position:relative; background:transparent;
+  color:#3e4f50; font-size:14px; transition:color .23s ease,scale .25s var(--glide)
+}
+#chaoshan-app .map-main .route-switcher .rs-btn--active { color:#fff9e9; transition-delay:70ms }
+#chaoshan-app .rs-dot { transition:scale .28s var(--glide) }
+#chaoshan-app .rs-btn:hover .rs-dot { scale:1.23 }
+@media(min-width:769px) {
+  #chaoshan-app .trip-atlas-page .map-sidebar {
+    width:var(--sheet-size); clip-path:inset(0 calc(100% - 60px) 0 0);
+    transition:clip-path .39s var(--glide); border-right:1px solid #c8b799;
+  }
+  #chaoshan-app .trip-atlas-page .map-sidebar.sidebar--expanded { clip-path:inset(0); }
+  #chaoshan-app .trip-atlas-page .map-sidebar .sidebar-expanded {
+    transform:translate3d(-24px,0,0); opacity:0; transition:transform .32s var(--glide), opacity .14s ease,visibility 0s .34s
+  }
+  #chaoshan-app .trip-atlas-page .map-sidebar.sidebar--expanded .sidebar-expanded {
+    transform:translate3d(0,0,0); opacity:1; transition:transform .4s var(--glide) .03s,opacity .26s ease .055s,visibility 0s
+  }
+  #chaoshan-app .trip-atlas-page .sidebar--expanded ~ .map-main { --push:360px }
+  #chaoshan-app .trip-atlas-page .sidebar--expanded.sidebar--wide ~ .map-main { --push:540px }
+  #chaoshan-app .trip-atlas-page .map-main .map-search-wrapper { left:16px!important; transform:translateX(var(--push,0px)); transition:transform .4s var(--glide) }
+  #chaoshan-app .trip-atlas-page .map-main .route-switcher { left:50%; transform:translateX(calc(-50% + var(--push,0px) / 2)); transition:transform .4s var(--glide) }
+  #chaoshan-app .trip-atlas-page .map-main .map-stats-bar { left:0; transition:transform .4s var(--glide); transform:translateX(calc(var(--push,0px) / 2)) }
+  #chaoshan-app .map-sidebar .sidebar-collapsed { border-right:1px solid var(--line) }
+}
+@media(max-width:980px) {
+  #chaoshan-app .home-page .hero-content { padding:3% 4% 27% 2% }
+  #chaoshan-app .home-page .hero-title { font-size:44px }
+  #chaoshan-app .home-page .hero-tags { gap:8px }
+  #chaoshan-app .home-page .category-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+  #chaoshan-app .folio-food { gap:24px }
+  #chaoshan-app .journey-section-cover .journey-section-copy { padding-right:2%; background:none }
+}
+@media(max-width:768px) {
+  #chaoshan-app .map-main .route-switcher { --cell:min(22vw,84px) }
+  #chaoshan-app .map-main .route-switcher .rs-btn { font-size:12px; height:36px; gap:5px }
+  #chaoshan-app :is(.zone-header,.festival-detail-page .page-hero,.trip-detail-page .trip-hero) { display:block; min-height:0; padding:14px 3px; margin-bottom:16px; background-position:right 3px top 10px!important; background-size:78px auto!important }
+  #chaoshan-app :is(.zone-header .title-row,.festival-detail-page .page-hero h1,.trip-hero h1) { padding-right:75px }
+  #chaoshan-app :is(.zone-header,.festival-detail-page .page-hero,.trip-hero) h1 { font-size:28px; line-height:1.35 }
+  #chaoshan-app .zone-header .meta-line { gap:7px; font-size:13px; line-height:1.7 }
+  #chaoshan-app .zone-header .header-right { margin-top:8px }
+  #chaoshan-app :is(.heritage-detail-page,.xinqi-detail-page) .zone-content { grid-template-columns:minmax(0,1fr); gap:22px }
+  #chaoshan-app .zone-content .image-card { max-height:360px }
+  #chaoshan-app .festival-detail-page .image-carousel { width:100%; margin:0 0 20px; float:none }
+  #chaoshan-app .folio-food { display:block; padding:12px 0; margin-top:6px }
+  #chaoshan-app .folio-food .hero-image { height:238px }
+  #chaoshan-app .folio-food .info-header { background-size:76px auto; padding-bottom:13px }
+  #chaoshan-app .folio-food .info-header h1 { font-size:26px }
+  #chaoshan-app .folio-food .info-meta { padding-right:74px }
+  #chaoshan-app .folio-food .folio-thumbs { margin-bottom:6px }
+  #chaoshan-app .community-content .page-header { background-position:right 8px top 20px; background-size:85px auto }
+  #chaoshan-app .profile-page .page-header { background-size:80px auto; background-position:right top 14px }
+  #chaoshan-app .chat-welcome::before { display:none }
+  #chaoshan-app .home-page .hero-content { padding:13px 6px; background-size:40% auto; background-position:right 32% }
+  #chaoshan-app .home-page .hero-title { font-size:clamp(31px,8.9vw,42px); margin:12px 0 }
+  #chaoshan-app .home-page .hero-title small { margin-left:7px; font-size:11px }
+  #chaoshan-app .home-page .hero-section { width:97%; margin-top:10px }
+  #chaoshan-app .home-page .hero-sub { font-size:14px; line-height:1.7; margin-bottom:12px }
+  #chaoshan-app .home-page .hero-tags { gap:10px; margin-top:12px }
+  #chaoshan-app .home-page .hero-tag { font-size:12px }
+  #chaoshan-app .home-page .hero-carousel { width:100%; height:245px; border-radius:3px 22px 3px 3px }
+  #chaoshan-app .home-page .hero-slide-caption { bottom:20px; right:20px; max-width:65% }
+  #chaoshan-app .home-page .slide-caption-title { font-size:19px }
+  #chaoshan-app .home-page .slide-caption-desc { font-size:12px }
+  #chaoshan-app .home-page .hero-dots { left:13px; bottom:24px; gap:0 }
+  #chaoshan-app .home-page .content-with-bg { width:97% }
+  #chaoshan-app .home-page .category-section { padding-top:24px }
+  #chaoshan-app .home-page .cat-body { padding:12px }
+  #chaoshan-app .home-page .cat-name { font-size:19px }
+  #chaoshan-app .home-page .cat-sub { font-size:12px }
+}
+@media(prefers-reduced-motion:reduce) {
+  #chaoshan-app .trip-atlas-page .map-main .route-switcher::before,
+  #chaoshan-app .trip-atlas-page .map-sidebar .sidebar-expanded { transition:none!important }
+}
+#chaoshan-app .folio-food .hero-overlay { top:12px; left:12px; right:auto; pointer-events:none }
+#chaoshan-app .folio-food .carousel-counter { top:auto; bottom:12px; right:12px }
+#chaoshan-app .zone-content .image-card { width:100%; max-height:580px }
+#chaoshan-app .zone-content .seal-badge { top:12px; right:12px; background:#fff9e9eb; pointer-events:none }
+@media(max-width:768px){
+  #chaoshan-app .zone-content .image-card { aspect-ratio:1/1; max-height:390px }
+  #chaoshan-app .zone-header .title-row { gap:8px }
+  #chaoshan-app .zone-header .inheritor-card { padding-block:4px }
+}
+#chaoshan-app .map-main .folio-flow-line, #chaoshan-app .map-main .folio-flow-tip {
+  position:absolute; top:0; left:0; pointer-events:none; z-index:101;
+}
+#chaoshan-app .map-main .folio-flow-line { width:100%; height:100%; overflow:hidden }
+#chaoshan-app .map-main .folio-flow-tip { z-index:102; will-change:transform }
+.folio-mini-dot { display:block; width:10px; height:10px; border-radius:50%; border:2px solid #fff9ed; box-shadow:0 1px 4px #113d4775 }
+
+/* 第三轮 · 行程墨线、分卷图版和数据页 */
+#chaoshan-app .trip-atlas-page .map-main .map-container canvas { filter:none }
+#chaoshan-app .map-main .folio-flow-line { contain:strict; transform:translateZ(0) }
+#chaoshan-app .map-main .atlas-origin > span {
+  background:#155759; border-color:#fff4d6; color:#fffaf0; padding:2px 8px;
+}
+#chaoshan-app .map-main:not(.atlas-comparing) .atlas-overview .atlas-route-stop[data-muted=false] > span:not(.atlas-crowded) {
+  visibility:visible; font-size:11px; max-width:106px;
+}
+#chaoshan-app .map-main .atlas-route-stop[data-muted=true]::before { transform:scale(.72) }
+#chaoshan-app .trip-atlas-page .map-sidebar { contain:layout paint }
+#chaoshan-app .map-main .atlas-route-stop > span { border-color:var(--atlas-stop-color) }
+#chaoshan-app .map-main .route-switcher .rs-btn:focus-visible { outline:2px solid #ae512f; outline-offset:1px }
+#chaoshan-app.journey-ui .dashboard-page .page-header {
+  border-radius:0; border-block:1px solid var(--line);
+  background:var(--roof) 56% center/105px auto no-repeat, linear-gradient(105deg,#f1e9d7,#fffaf0);
+}
+#chaoshan-app .dashboard-page .stat-card { border-top:2px solid currentColor; font-variant-numeric:tabular-nums }
+#chaoshan-app .dashboard-page .stat-card dd { font-family:var(--folio-type); letter-spacing:.04em }
+#chaoshan-app.journey-ui :is(.auth-card,.chat-container,.messages-container,.profile-main,.post-full) {
+  border-top:3px double #a75c40; background-color:#fffaf1
+}
+#chaoshan-app.journey-ui :is(.auth-card,.form-card,.profile-main,.messages-container,.chat-container,.search-page) .el-input__wrapper {
+  border-radius:3px; background:#fffdf8; min-height:36px
+}
+#chaoshan-app.journey-ui :is(.food-card,.heritage-card,.event-card,.spot-card,.result-card,.post-card,.chart-card) {
+  border-radius:3px; border-color:#ddcfb6; box-shadow:0 2px 4px #603c1210;
+}
+#chaoshan-app.journey-ui :is(.post-full,.info-section,.heritage-detail-page,.festival-detail-page,.xinqi-detail-page,.trip-detail-page) h2 {
+  text-wrap:balance; text-underline-offset:.32em; letter-spacing:.045em;
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  #chaoshan-app.journey-ui :is(.food-card,.heritage-card,.event-card,.spot-card,.result-card,.post-card,.home-page .cat-card,.dashboard-page .stat-card) {
+    transition:translate .32s var(--glide),box-shadow .32s ease,border-color .32s ease;
+  }
+  #chaoshan-app.journey-ui :is(.food-card,.heritage-card,.event-card,.spot-card,.result-card,.post-card,.home-page .cat-card,.dashboard-page .stat-card):hover {
+    transform:none; translate:0 -3px; box-shadow:0 6px 14px #613c171a; border-color:#b69870
+  }
+  #chaoshan-app.journey-ui :is(.auth-card,.form-card,.profile-main,.chat-container,.trip-atlas-page,.home-page,.community-content) .el-button {
+    transition:background-color .18s,color .18s,scale .25s var(--glide),border-color .2s
+  }
+  #chaoshan-app.journey-ui .el-button:not(:disabled):active { scale:.97 }
+}
+@media(max-width:1150px) {
+  #chaoshan-app.journey-ui .dashboard-page .page-header { background-image:none }
+}
+#chaoshan-app .folio-stops { display:flex; gap:5px; flex-wrap:wrap; align-items:center; margin-top:8px; font-size:12px; color:#215c56 }
+#chaoshan-app .folio-stops span { padding:2px 5px; background:#e6eee2; border-bottom:1px solid #afc7b8 }
+#chaoshan-app .folio-gap { display:inline-block; width:20px; border-top:2px dashed var(--plan-ink) }
+/* 潮汕旅行志 · 嵌瓷花边与按日地图 */
+#chaoshan-app.journey-ui { --inlay:url('./LYH_inlay.svg') }
+#chaoshan-app .map-main .route-switcher { overflow:visible }
+#chaoshan-app .folio-days {
+  display:flex; max-width:98%; position:absolute; bottom:calc(100% + 8px); left:50%; transform:translateX(-50%);
+  padding:3px; overflow-x:auto; background:#fffaed; border:1px solid #c9b99c; box-shadow:0 2px 9px #41280919;
+  border-radius:5px; scrollbar-width:thin
+}
+#chaoshan-app .folio-days button {
+  padding:7px 13px; white-space:nowrap; color:#204f4d; background:transparent; border:none;
+  cursor:pointer; font:600 13px/1.4 var(--folio-type); border-radius:3px; transition:background-color .2s,color .2s
+}
+#chaoshan-app .folio-days button:first-child { color:#963e2e; border-right:1px solid #dfd4be }
+#chaoshan-app .folio-days button:is(:hover,:focus-visible) { background:#e3eee6; outline-offset:-2px }
+#chaoshan-app .folio-days button:active { background:#144c4a; color:white }
+#chaoshan-app .home-page .folio-frame-no {
+  font:600 13px/1.4 Georgia,serif; color:#fff8e6; letter-spacing:.12em; text-shadow:0 1px 4px #24190e; margin-right:9px
+}
+#chaoshan-app .home-page .hero-dots { align-items:center }
+#chaoshan-app .home-page .section-title::after,
+#chaoshan-app .folio-search-title::after,
+#chaoshan-app .search-results .result-section h3::after {
+  content:''; display:inline-block; width:88px; height:22px; margin-left:14px; vertical-align:middle;
+  background:var(--inlay) center/contain no-repeat
+}
+#chaoshan-app .journey-section-cover .journey-section-photo { outline:1px solid #fff5dbb0; outline-offset:-6px }
+#chaoshan-app.journey-ui .tea-pill { border-radius:4px; padding:7px 15px; font-size:14px }
+#chaoshan-app.journey-ui .tea-pill.active { background:#174e4c; color:#fff9ed; border-color:#174e4c; box-shadow:inset 0 -2px #d1a867 }
+#chaoshan-app.journey-ui :is(.food-card__name,.spot-card__name,.heritage-card__name,.post-card__title,.result-body h4) {
+  color:#163d3b; letter-spacing:.035em; line-height:1.5; font-family:var(--folio-type); text-wrap:pretty
+}
+#chaoshan-app.journey-ui :is(.food-card__desc,.spot-card__desc,.heritage-card__desc,.post-card__excerpt,.result-desc,.event-desc) { color:#4c5751; line-height:1.75 }
+#chaoshan-app.journey-ui :is(.food-card__meta,.result-meta,.event-meta,.post-card__meta) { font-variant-numeric:tabular-nums; row-gap:5px }
+#chaoshan-app .search-page .search-header { background:var(--boat) right 3% center/125px auto no-repeat }
+#chaoshan-app .folio-search-title { color:#193f3e; margin:0 0 18px; font:600 clamp(26px,3vw,40px)/1.3 var(--folio-type); letter-spacing:.09em }
+#chaoshan-app .search-page .result-card { display:block; color:inherit; text-decoration:none }
+#chaoshan-app .search-page .result-card:focus-visible { outline:2px solid #20735f; outline-offset:3px }
+#chaoshan-app .search-page .result-img .img-placeholder {
+  width:100%; height:100%; background:var(--motif,var(--tea)) center/42% 75% no-repeat,#f2e9d7;
+  outline:1px solid #d3bd96; outline-offset:-7px
+}
+#chaoshan-app .folio-roof { --motif:var(--roof) }
+#chaoshan-app .folio-lantern { --motif:var(--light) }
+#chaoshan-app .auth-card::after, #chaoshan-app .messages-container .no-conv::before {
+  display:block; content:''; margin:18px auto 0; width:104px; height:23px; background:var(--inlay) center/contain no-repeat
+}
+#chaoshan-app :is(.festival-detail-page .text-body,.heritage-detail-page .desc-block,.folio-food .desc-block,.post-full .post-body) p {
+  line-height:1.95; text-wrap:pretty; color:#384945
+}
+#chaoshan-app.journey-ui :is(.festival-detail-page .text-body,.heritage-detail-page .desc-block,.folio-food .desc-block) {
+  border-top:1px solid var(--line); padding-top:18px
+}
+@media(hover:hover) and (prefers-reduced-motion:no-preference) {
+  #chaoshan-app.journey-ui .tea-pill { transition:background-color .2s,color .2s,translate .28s var(--glide) }
+  #chaoshan-app.journey-ui .tea-pill:hover { translate:0 -2px }
+  #chaoshan-app.journey-ui :is(.result-img,.food-card__image,.spot-card__image,.heritage-card__media) img { transition:transform .52s var(--glide) }
+  #chaoshan-app.journey-ui :is(.result-card,.food-card,.spot-card,.heritage-card):hover :is(.result-img,.food-card__image,.spot-card__image,.heritage-card__media) img { transform:scale(1.035) }
+}
+@media(max-width:900px) {
+  #chaoshan-app .search-page .search-header { background:none }
+  #chaoshan-app.journey-ui .tea-pill { padding:6px 10px; font-size:13px }
+  #chaoshan-app .home-page .section-title::after { width:49px; margin-left:7px }
+  #chaoshan-app .folio-days button { padding:8px 10px }
+  #chaoshan-app .home-page .folio-frame-no { display:none }
+}
+
+#chaoshan-app .home-page .hero-carousel { background:var(--folio-art) center 60%/92% auto no-repeat,#ede4ce }
+/* 第五轮 · 行旅夜宿 */
+#chaoshan-app .map-main .folio-days { width:max-content }
+#chaoshan-app .map-main .folio-stay-toggle { color:#924312; background:#f8e7cb }
+#chaoshan-app .folio-leg-key { width:20px; display:inline-block; border-top:3px solid #803453 }
+#chaoshan-app .map-main .folio-stay > span { background:#803453; border:1px solid #fff4de; color:#fff9ec; max-width:155px }
+#chaoshan-app .map-main .folio-stay::before { background:#803453; border:2px solid #fff; border-radius:1px; transform:rotate(45deg); box-shadow:0 0 0 1px #934e17 }
+#chaoshan-app .folio-night-sheet {
+  box-sizing:border-box; position:absolute; z-index:220; width:min(386px,92%); left:50%; bottom:177px;
+  transform:translateX(calc(-50% + var(--push,0px) / 2)); max-height:calc(100% - 254px);
+  overflow:auto; padding:13px 18px 16px; border:1px solid #bba987; border-radius:7px;
+  background:#fffbef; box-shadow:0 12px 40px #35260e35; font-family:var(--folio-type); color:#153f3f
+}
+#chaoshan-app .folio-night-sheet header { display:flex; align-items:center; justify-content:space-between; font-size:19px; font-weight:700; background:var(--inlay) center/88px auto no-repeat }
+#chaoshan-app .folio-night-sheet button, #chaoshan-app .folio-confirm button {
+  display:flex; gap:10px; align-items:center; justify-content:space-between; padding:6px 8px; color:#145256; background:none; border:0;
+  text-align:left; border-radius:4px; font:inherit; font-size:14px; cursor:pointer; transition:background-color .2s
+}
+#chaoshan-app .folio-night-sheet header button { font:22px/1 system-ui }
+#chaoshan-app .folio-night-sheet article { border-top:1px solid #dfd2b7; padding-top:9px; margin-top:8px; font-size:14px }
+#chaoshan-app .folio-night-sheet strong, #chaoshan-app .folio-handover strong { display:block; margin-bottom:4px; color:#8b411f; font-size:14px }
+#chaoshan-app .folio-night-sheet article button { width:100%; min-height:34px }
+#chaoshan-app .folio-night-sheet small { flex:none; padding:2px 6px; background:#e6efe7; border-radius:2px }
+#chaoshan-app .folio-night-sheet button:disabled { opacity:.72; cursor:default }
+#chaoshan-app :is(.folio-night-sheet,.folio-confirm) button:enabled:is(:hover,:focus-visible) { background:#f4e6cc }
+#chaoshan-app .folio-handover { margin:14px 0; padding:14px 16px; border-block:3px double #d4b993; background:#fcf4e2 }
+#chaoshan-app .folio-handover > div { margin-top:10px }
+#chaoshan-app .folio-handover p { font-size:13px; line-height:1.65; color:#36534f; margin:0 }
+#chaoshan-app .folio-confirm > div { margin-top:7px; padding:6px; background:#f9efd8; border-left:2px solid #b06734 }
+#chaoshan-app .folio-confirm small { display:block; color:#725536; font-size:12px; padding:2px 8px }
+#chaoshan-app .folio-confirm button { display:block; width:100%; font-weight:600 }
+#chaoshan-app .folio-confirm button small { font-weight:400; padding-inline:0 }
+@media(max-width:768px) {
+  #chaoshan-app .folio-night-sheet { bottom:228px; max-height:calc(100% - 308px) }
+  #chaoshan-app .map-main .folio-days button { padding:8px 10px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  #chaoshan-app .folio-night-sheet { animation:LYH-unfold .24s var(--glide) both }
+  @keyframes LYH-unfold { from { opacity:0; translate:0 9px } to { opacity:1; translate:0 0 } }
+}
+
+#chaoshan-app .folio-confirm nav { display:flex; gap:5px; padding:4px 0 }
+#chaoshan-app .folio-confirm nav button { flex:1; text-align:center; padding:7px 2px }
+#chaoshan-app .folio-confirm nav button[aria-pressed=true] { background:#1b5354; color:white }
+#chaoshan-app .folio-confirm [aria-live] { max-height:245px; overflow:auto }
+#chaoshan-app .folio-confirm [aria-live] > button { border-top:1px solid #dfcfb3 }
+#chaoshan-app .folio-stay-toggle[aria-expanded=true] { box-shadow:inset 0 -2px #803453 }
+
+#chaoshan-app .folio-night-sheet small { font:12px/1.5 system-ui }
+#chaoshan-app .folio-night-sheet article button span { overflow-wrap:anywhere }
+#chaoshan-app .folio-focus {
+  position:absolute; top:68px; left:50%; z-index:180; transform:translateX(-50%); padding:9px 14px;
+  border:1px solid #ffecd6; border-radius:5px; background:#73314f; color:white; font:14px/1.4 var(--folio-type);
+  display:flex; align-items:center; gap:14px; white-space:nowrap; cursor:pointer; box-shadow:0 3px 12px #44252225
+}
+@media(max-width:768px) {
+  #chaoshan-app .folio-focus { top:107px; gap:8px; padding:7px 9px; font-size:12px }
+  #chaoshan-app .folio-night-sheet article button { flex-wrap:wrap; gap:3px }
+}
+#chaoshan-app .folio-time, #chaoshan-app .folio-checking { margin:12px 0; background:#fffaf0; border-block:3px double #ceb794; padding:10px 14px; color:#164748; font:14px/1.55 var(--folio-type); font-variant-numeric:tabular-nums }
+#chaoshan-app .folio-time header, #chaoshan-app .folio-start { display:flex; align-items:center; justify-content:space-between; gap:10px }
+#chaoshan-app .folio-time header { background:var(--inlay) center/70px auto no-repeat; font-size:16px; margin-bottom:8px }
+#chaoshan-app .folio-time header span { font-size:13px; color:#904625 }
+#chaoshan-app .folio-time-row { display:grid; grid-template-columns:58px 1fr; border-top:1px dashed #dacbb3; padding:8px 0 }
+#chaoshan-app .folio-time-row b { color:#904625 }
+#chaoshan-app .folio-time-row p { margin:0; font-weight:600 }
+#chaoshan-app .folio-time-row small { display:block; font:13px/1.65 system-ui; color:#55665c }
+#chaoshan-app .folio-time-row summary { cursor:pointer; color:#7f3549; margin-top:4px }
+#chaoshan-app .folio-time-row details p { font:13px/1.7 system-ui; margin:6px 0 }
+#chaoshan-app .folio-time-row .folio-warn { color:#953412 }
+#chaoshan-app .folio-start select { background:#fff9ed; border:1px solid #cab798; font:inherit; padding:5px 10px; color:#164748 }
+@media(max-width:490px){#chaoshan-app .folio-time header{background:none}}
+
+/* 小公园骑楼与巷口招牌 */
+#chaoshan-app.journey-ui .home-page .hero-content {background-image:url('./LYH_arcade.svg')}
+#chaoshan-app.journey-ui .journey-section-cover .journey-section-copy::before,
+#chaoshan-app.journey-ui :is(.zone-header .header-left,.festival-detail-page .page-hero,.folio-food .info-section)::before {
+  width:fit-content; background:#1f514c; padding:4px 13px; color:#ffe2a8!important; outline:1px solid #ceaa6d; outline-offset:-3px;
+  box-shadow:0 2px #78573a; border-radius:2px; font-size:13px; margin-bottom:14px
+}
+#chaoshan-app .folio-facts:not(:empty), #chaoshan-app .content-right .detail-grid {
+  display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px 24px; padding:18px 14px;
+  margin:15px 0 24px; background:#fffaf2a6; border-block:3px double var(--line); font-size:15px; line-height:1.65
+}
+#chaoshan-app .content-right .detail-grid .detail-item {display:contents}
+#chaoshan-app :is(.folio-facts dt,.content-right .detail-label) {color:#9b432b;letter-spacing:.07em;font-size:14px}
+#chaoshan-app :is(.folio-facts dd,.content-right .detail-value) {margin:0;color:#224844;font-size:15px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#chaoshan-app .folio-more summary {color:#9b432b;cursor:pointer;width:fit-content;padding:10px 0;font:600 15px var(--folio-type)}
+#chaoshan-app .folio-more[open] summary {border-bottom:1px solid var(--line)}
+#chaoshan-app.journey-ui :is(.post-card,.auth-card,.user-card,.profile-main,.messages-container,.chat-container,.stat-card,.result-card,.form-card) {border-top:3px double #b5986c;border-radius:2px 14px 2px 2px}
+#chaoshan-app.journey-ui :is(.food-card,.spot-card,.heritage-card,.event-card,.post-card) {border-radius:3px 16px 3px 3px;box-shadow:0 3px 12px #55361e0d}
+#chaoshan-app.journey-ui .folio-time-row {padding:12px 0;line-height:1.65;font-variant-numeric:tabular-nums}
+#chaoshan-app.journey-ui .folio-time-row details[open] {background:#f2e8d5;padding:7px 10px}
+@media(min-width:981px) {
+  #chaoshan-app.journey-ui .home-page .hero-section {width:min(1290px,92%);grid-template-columns:40% 60%;margin-top:19px}
+  #chaoshan-app.journey-ui .home-page .hero-content {padding:5% 6% 30% 2%;background-size:95% auto}
+  #chaoshan-app.journey-ui .home-page .hero-dots {left:calc(40% + 28px)}
+  #chaoshan-app.journey-ui .home-page .hero-title {font-size:clamp(48px,4.65vw,68px)}
+  #chaoshan-app.journey-ui .page-hero.journey-section-cover {grid-template-columns:minmax(0,47fr) minmax(0,53fr);min-height:clamp(215px,18vw,270px);align-items:stretch}
+  #chaoshan-app.journey-ui .journey-section-cover .journey-section-copy {align-self:center;padding-left:4%;padding-right:27%;background-size:23% auto}
+  #chaoshan-app.journey-ui .journey-section-cover .journey-section-photo {min-height:clamp(198px,16vw,250px)}
+  #chaoshan-app.journey-ui .journey-section-cover h1 {font-size:clamp(34px,3.25vw,52px);margin-bottom:12px}
+  #chaoshan-app.journey-ui .zone-content {grid-template-columns:minmax(0,48%) minmax(0,1fr);gap:44px}
+  #chaoshan-app.journey-ui .folio-food {grid-template-columns:minmax(0,43%) minmax(0,1fr);gap:52px}
+  #chaoshan-app.journey-ui .chat-welcome::before {background-image:url('./LYH_arcade.svg');width:300px;height:90px}
+}
+@media(max-width:768px) {
+  #chaoshan-app.journey-ui .journey-section-cover .journey-section-copy::before {margin-bottom:7px;font-size:12px}
+  #chaoshan-app.journey-ui .page-hero.journey-section-cover {grid-template-columns:minmax(0,1fr) 39%;min-height:155px}
+  #chaoshan-app.journey-ui .journey-section-cover .journey-section-photo {min-height:140px}
+}
+@keyframes LYH_arrive {from{opacity:.45;translate:0 8px}to{opacity:1;translate:0 0}}
+@media(prefers-reduced-motion:no-preference) {
+  #chaoshan-app.journey-ui .journey-page-enter-active {transition:opacity .38s var(--glide)}
+  #chaoshan-app.journey-ui .journey-page-enter-from {opacity:.35}
+  #chaoshan-app.journey-ui :is(.app-header,.folio-more[open] p,.folio-time-row details[open],.folio-pace) {animation:LYH_arrive .44s var(--glide)}
+  #chaoshan-app.journey-ui :is(.folio-pace button,.folio-more summary,.folio-time-row summary) {transition:color .25s,background-color .25s,translate .35s var(--glide)}
+  #chaoshan-app.journey-ui :is(.folio-more,.folio-time-row) summary:hover {translate:4px 0}
+}

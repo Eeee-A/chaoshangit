@@ -1,0 +1,497 @@
+/* The illustrated atlas stays inside the plan creation page. */
+.trip-atlas-page {
+  --atlas-paper: #f5edde;
+  --atlas-sheet: #fbf5e8;
+  --atlas-ink: #1c3038;
+  --atlas-blue: #145772;
+  --atlas-rule: #cfc0a7;
+  --atlas-rust: #9a4b32;
+  --atlas-grain: radial-gradient(circle, #ab815822 .35px, transparent .65px) 0 0 / 5px 7px,
+    radial-gradient(circle, #fff7 .42px, transparent .8px) 2px 1px / 7px 9px;
+}
+
+.journey-ui .trip-atlas-page .map-sidebar {
+  color: var(--atlas-ink);
+  background: var(--atlas-grain), var(--atlas-paper);
+  border-color: var(--atlas-rule);
+}
+.trip-atlas-page .sidebar-result .result-header {
+  padding-bottom: 10px;
+  margin-bottom: 15px;
+  border-bottom: 1px solid var(--atlas-rule);
+}
+.atlas-result-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-left: auto;
+  gap: 5px 11px;
+}
+.atlas-redo {
+  padding: 4px 8px;
+  color: var(--atlas-blue);
+  background: transparent;
+  border: 1px solid var(--atlas-rule);
+  border-radius: 5px;
+  cursor: pointer;
+}
+.atlas-redo:disabled { cursor: default; opacity: .55; }
+.atlas-book-title h1 {
+  margin: 0;
+  color: var(--atlas-ink);
+  font: 700 clamp(2.35rem, 4vw, 3.75rem)/1.16 var(--font-display);
+  letter-spacing: -.045em;
+}
+.atlas-book-title::after {
+  display: block;
+  width: 44px;
+  height: 3px;
+  margin: 9px 0 14px;
+  background: var(--atlas-rust);
+  content: "";
+}
+.atlas-brief { margin: 0 0 11px; color: var(--trip-muted); font-size: .84rem; }
+.atlas-brief summary { width: max-content; padding: 3px 0; cursor: pointer; }
+.atlas-brief .el-textarea { margin-top: 5px; }
+
+.journey-ui .trip-atlas-page .sidebar-result .trip-card {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.trip-atlas-page .sidebar-result .trip-card__header { display: none; }
+.trip-atlas-page .sidebar-result .trip-tabs .el-tabs__header {
+  margin-bottom: 10px;
+  border: 1px solid var(--atlas-rule);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.trip-atlas-page .sidebar-result .trip-tabs .el-tabs__nav-wrap::after,
+.trip-atlas-page .sidebar-result .trip-tabs .el-tabs__active-bar { display: none; }
+.journey-ui .trip-atlas-page .sidebar-result .trip-tabs .el-tabs__item {
+  min-height: 39px;
+  font-family: var(--font-display);
+  color: var(--atlas-ink);
+}
+.trip-atlas-page .sidebar-result .trip-tabs .el-tabs__item + .el-tabs__item {
+  border-left: 1px solid var(--atlas-rule);
+}
+.journey-ui .trip-atlas-page .sidebar-result .trip-tabs .el-tabs__item.is-active {
+  color: #fffaf0;
+  background: var(--atlas-blue);
+}
+.journey-ui .trip-atlas-page .sidebar-result .trip-tabs .el-tabs__item.is-disabled { opacity: .55; }
+.trip-atlas-page .sidebar-result .trip-tabs .el-tabs__item:focus-visible { outline-offset: -4px; }
+.trip-atlas-page .sidebar-result .trip-plan__summary {
+  padding: 0 0 10px;
+  color: var(--trip-muted);
+  background: transparent;
+}
+.trip-atlas-page .trip-day-section > h4 { color: var(--atlas-ink); font-family: var(--font-display); }
+.trip-atlas-page .trip-day-nav {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 3px;
+  margin-inline: -3px;
+}
+.trip-atlas-page .trip-day-nav button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 5px;
+  align-items: center;
+  min-height: 38px;
+}
+.trip-atlas-page .trip-day-nav button small {
+  color: var(--atlas-rust);
+  font-size: .72rem;
+}
+.trip-atlas-page .trip-day-nav button[aria-pressed='true'] small { color: #fff6df; }
+.trip-atlas-page .atlas-day-accordion .el-collapse-item__content { display: flex; flex-direction: column; }
+.trip-atlas-page .atlas-day-accordion .trip-day-intro {
+  order: -1;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 2px 0 5px;
+  border-bottom: 1px solid var(--atlas-rule);
+}
+.trip-atlas-page .trip-day-intro strong { font: 700 1.12rem/1.3 var(--font-display); }
+.trip-atlas-page .atlas-day-count { font-size: .78rem; color: var(--trip-muted); }
+.trip-atlas-page .atlas-activity-preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 3px 0 1px;
+  font-size: .83rem;
+  line-height: 1.45;
+  color: var(--trip-muted);
+}
+.trip-atlas-page .trip-day-accordion .activity-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr) max-content;
+  gap: 18px;
+  padding: 8px 0;
+  border-bottom: 0;
+}
+.trip-atlas-page .trip-day-accordion .activity-time {
+  align-self: start;
+  color: var(--atlas-ink);
+  font-family: var(--font-display);
+  font-size: 1rem;
+}
+.trip-atlas-page .trip-day-accordion .activity-icon { display: none; }
+.trip-atlas-page .trip-day-accordion .activity-detail { min-width: 0; }
+.trip-atlas-page .atlas-day-accordion .trip-day-notes:not([open]) {
+  display: inline-block;
+  margin-inline-end: 10px;
+}
+.trip-atlas-page .trip-day-accordion .activity-detail strong { font-family: var(--font-display); font-size: 1.08rem; }
+.trip-atlas-page .trip-day-accordion .activity-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.trip-atlas-page .trip-day-accordion .atlas-free-slot { color: var(--atlas-rust); }
+.trip-atlas-page .trip-day-accordion .atlas-free-slot .activity-time { color: inherit; }
+.trip-atlas-page .trip-day-accordion .atlas-free-slot::after {
+  background: var(--atlas-paper);
+  box-shadow: 0 0 0 1px var(--atlas-rust), 0 0 0 3px var(--atlas-paper);
+}
+.trip-atlas-page .trip-day-accordion .atlas-free-slot .activity-detail {
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: #eadbc74d;
+}
+.trip-atlas-page .trip-day-accordion .activity-item::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 63px;
+  width: 1px;
+  background: var(--atlas-rule);
+  content: "";
+}
+.trip-atlas-page .trip-day-accordion .activity-item::after {
+  position: absolute;
+  top: 16px;
+  left: 60px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--atlas-blue);
+  box-shadow: 0 0 0 3px var(--atlas-paper);
+  content: "";
+}
+
+
+.trip-atlas-page .map-main { background: #e8dfca; }
+.trip-atlas-page .map-main :is(.amap-logo,.amap-copyright) { bottom: 34px !important; }
+.trip-atlas-page .atlas-show-landmarks .atlas-route-stop--illustrated { visibility: hidden; }
+.trip-atlas-page .atlas-show-landmarks .atlas-route-stop--illustrated::before { visibility: visible; }
+.trip-atlas-page .map-main .map-container canvas { filter: saturate(.72) sepia(.16) hue-rotate(-13deg); }
+.trip-atlas-page .map-main .map-container::after {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background: var(--atlas-grain);
+  opacity: .15;
+  pointer-events: none;
+  content: "";
+}
+.trip-atlas-page .atlas-surface-label {
+  display: inline-block;
+  padding: 4px 9px;
+  color: var(--atlas-label-color, var(--atlas-ink));
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: #fbf5eacc;
+  box-shadow: 0 2px 5px #52472a1c;
+  font: 700 13px/1 var(--font-display);
+  letter-spacing: .08em;
+  white-space: nowrap;
+}
+.trip-atlas-page .map-main .map-search-input-wrapper,
+.trip-atlas-page .map-main .map-stats-bar,
+.trip-atlas-page .map-main .route-switcher,
+.trip-atlas-page .map-main .map-legend {
+  background: #fbf5eaed;
+  border: 1px solid var(--atlas-rule);
+  box-shadow: none;
+}
+.trip-atlas-page .atlas-discovery-toggle,
+.trip-atlas-page .atlas-map-key {
+  position: absolute;
+  z-index: 110;
+  right: 17px;
+  color: var(--atlas-ink);
+  background: var(--atlas-sheet);
+  border: 1px solid var(--atlas-rule);
+  border-radius: 7px;
+}
+.trip-atlas-page .atlas-discovery-toggle {
+  top: 108px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.trip-atlas-page .atlas-discovery-toggle[aria-pressed='true'] { color: #fffaf0; background: var(--atlas-blue); }
+.trip-atlas-page .atlas-map-key {
+  bottom: 84px;
+  display: grid;
+  gap: 5px;
+  padding: 8px 11px;
+  font-size: .78rem;
+  pointer-events: none;
+}
+.trip-atlas-page .atlas-map-key span { display: flex; gap: 8px; align-items: center; }
+.trip-atlas-page .atlas-key-line { display: inline-block; width: 21px; height: 3px; border-radius: 2px; background: var(--atlas-blue); }
+.trip-atlas-page .atlas-key-point { width: 8px; height: 8px; margin-inline: 6px 7px; border: 2px solid var(--atlas-blue); border-radius: 50%; }
+.trip-atlas-page .atlas-route-stop {
+  position: relative;
+  padding-bottom: 7px;
+}
+.trip-atlas-page .atlas-route-stop > span {
+  display: block;
+  padding: 1px 6px;
+  max-width: 154px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #253335;
+  border: 1px solid #b3a183;
+  border-radius: 4px;
+  background: #fff8e9f2;
+  font: 700 11px/1.45 var(--font-display);
+}
+.trip-atlas-page .atlas-hotel-marker {
+  display: block;
+  width: 11px;
+  height: 11px;
+  border: 2px solid #fff7e6;
+  outline: 1px solid #8c633e;
+  border-radius: 3px;
+  background: #b17a47;
+}
+.trip-atlas-page .atlas-route-stop::before {
+  position: absolute;
+  bottom: -4px;
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--atlas-stop-color);
+  background: #fff8e9;
+  content: "";
+}
+.trip-atlas-page .atlas-landmark > i {
+  display: block;
+  width: var(--atlas-art-width, 91px);
+  height: auto;
+  aspect-ratio: 3 / 2;
+  margin-bottom: -5px;
+  background: url('/images/route-atlas/chaozhou-landmarks.webp') no-repeat;
+  background-size: 200% 200%;
+  clip-path: none;
+}
+.trip-atlas-page .atlas-landmark.atlas-landmark--drawn > i {
+  display: block;
+  width: var(--atlas-art-width, 91px);
+  height: auto;
+  aspect-ratio: 5 / 3;
+  margin-bottom: -5px;
+  background: none;
+}
+.trip-atlas-page .atlas-landmark.atlas-landmark--drawn > i svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  color: #9a4b32;
+}
+.trip-atlas-page .atlas-landmark.atlas-landmark--catalog > i {
+  width: 48px;
+  aspect-ratio: 5 / 3;
+  margin-bottom: -3px;
+}
+.trip-atlas-page .atlas-landmark.atlas-landmark--catalog > span {
+  max-width: 108px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 9px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+.trip-atlas-page .atlas-landmark.journey-landmark--qilou > i svg { color: #145772; }
+.trip-atlas-page .atlas-landmark.journey-landmark--academy > i svg { color: #626c94; }
+.trip-atlas-page .atlas-landmark.journey-landmark--seaside > i svg { color: #4c8a87; }
+.trip-atlas-page .atlas-landmark.journey-landmark--island > i svg { color: #477b70; }
+.trip-atlas-page .atlas-landmark.journey-landmark--courtyard > i svg { color: #9a572e; }
+.trip-atlas-page .atlas-landmark.atlas-landmark--regional > i {
+  width: 54px;
+  opacity: .82;
+}
+.trip-atlas-page .atlas-landmark.atlas-landmark--regional > span {
+  max-width: 116px;
+  padding: 1px 5px;
+  color: #405057;
+  border-color: #b9a98d;
+  background: #fff8e9d9;
+  font-size: 9px;
+  font-weight: 600;
+}
+.trip-atlas-page .atlas-landmark.journey-landmark--temple > i { background-position: 100% 0; }
+.trip-atlas-page .atlas-landmark.journey-landmark--bridge > i { width: calc(var(--atlas-art-width, 91px) * 1.36); background-position: 0 0; }
+.trip-atlas-page .atlas-landmark.journey-landmark--gate > i { width: calc(var(--atlas-art-width, 91px) * .81); background-position: 100% 100%; }
+.trip-atlas-page .atlas-landmark > span {
+  padding: 2px 7px;
+  border-color: #9c8868;
+  background: #fff8e9;
+  box-shadow: 0 1px 2px #52472a12;
+}
+@media (max-width: 768px) {
+  .trip-atlas-page .atlas-map-key { display: none; }
+  .trip-atlas-page .atlas-book-title h1 { font-size: clamp(1.95rem, 7vw, 2.45rem); }
+  .trip-atlas-page .atlas-book-title::after { margin: 6px 0 8px; }
+  .trip-atlas-page .sidebar-result .result-header { margin-bottom: 8px; padding-bottom: 7px; }
+  .trip-atlas-page .sidebar-result .trip-plan__summary { padding-bottom: 5px; }
+  .trip-atlas-page .atlas-discovery-toggle { top: 76px; right: 9px; }
+  .trip-atlas-page .trip-day-accordion .activity-item { grid-template-columns: 49px minmax(0, 1fr) max-content; gap: 14px; }
+  .trip-atlas-page .trip-day-accordion .activity-item::before { left: 51px; }
+  .trip-atlas-page .trip-day-accordion .activity-item::after { left: 48px; }
+  .trip-atlas-page .atlas-landmark { --atlas-art-width: 62px; }
+}
+
+.trip-atlas-page .atlas-run-status {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--atlas-ink);
+}
+.trip-atlas-page .atlas-run-meter { display: flex; gap: 3px; flex-shrink: 0; }
+.trip-atlas-page .atlas-run-meter i {
+  width: 3px;
+  height: 9px;
+  border-radius: 1px;
+  background: var(--atlas-rule);
+}
+.trip-atlas-page .atlas-run-meter i.is-ready { background: var(--atlas-blue); }
+.trip-atlas-page .map-main .map-stats-bar {
+  gap: 0;
+  margin: 0;
+  padding: 4px 10px;
+  backdrop-filter: none;
+}
+.trip-atlas-page .map-stats-bar > div {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  align-items: baseline;
+  padding: 0 clamp(8px, 2vw, 23px);
+}
+.trip-atlas-page .map-stats-bar > div + div { border-inline-start: 1px solid var(--atlas-rule); }
+.trip-atlas-page .map-stats-bar dt { color: var(--atlas-ink); }
+.trip-atlas-page .map-stats-bar .journey-mark { color: var(--atlas-rust); }
+.trip-atlas-page .map-stats-bar dd {
+  margin: 0;
+  color: var(--atlas-blue);
+  font: 700 1.03rem/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.trip-atlas-page .map-stats-bar dd span {
+  margin-inline-start: 2px;
+  font: 400 .69rem/1 var(--font-body, sans-serif);
+  color: var(--trip-muted);
+}
+.trip-atlas-page .activity-swap-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 6px;
+  color: var(--atlas-blue);
+  background: transparent;
+  border-color: var(--atlas-rule);
+}
+@media (max-width: 768px) {
+  .trip-atlas-page .map-main .map-stats-bar { padding-inline: 3px; }
+  .trip-atlas-page .map-stats-bar > div { padding-inline: 7px; }
+}
+
+/* 潮汕行旅图 · 桌面抽屉内容保持固定排版，外层裁切。 */
+@media (min-width: 769px) {
+  .trip-atlas-page .map-sidebar { --sheet-size: 420px; }
+  .trip-atlas-page .map-sidebar.sidebar--wide { --sheet-size: 600px; }
+  .trip-atlas-page .map-sidebar .sidebar-expanded {
+    position: absolute; inset: 0 auto 0 0; width: var(--sheet-size); box-sizing: border-box;
+    display: flex; flex-direction: column; visibility: hidden; opacity: 0; transform: translateX(-16px);
+    transition: opacity 130ms ease, transform 240ms ease, visibility 0s 240ms;
+  }
+  .trip-atlas-page .map-sidebar.sidebar--expanded .sidebar-expanded {
+    visibility: visible; opacity: 1; transform: none; transition-delay: 65ms, 45ms, 0s;
+  }
+  .trip-atlas-page .map-sidebar .sidebar-collapsed {
+    display: flex; visibility: visible; opacity: 1; transition: opacity 150ms 140ms;
+  }
+  .trip-atlas-page .map-sidebar.sidebar--expanded .sidebar-collapsed {
+    visibility: hidden; opacity: 0; transition-delay: 0s;
+  }
+  .journey-ui .trip-atlas-page .map-sidebar,
+  .trip-atlas-page .map-search-wrapper { transition: width 340ms cubic-bezier(.22,.75,.2,1), left 340ms cubic-bezier(.22,.75,.2,1); }
+}
+.journey-ui .trip-atlas-page .map-sidebar .sidebar-header {
+  padding: 14px 0; background: transparent; border: 0; border-block: 3px double var(--atlas-rule);
+  border-radius: 0; animation: none;
+}
+.trip-atlas-page .sidebar-heading::before, .trip-atlas-page .atlas-book-title::before {
+  content: "潮 州　·　汕 头　·　揭 阳"; display: block; margin-bottom: 7px;
+  font: 600 11px/1.45 var(--font-display); color: var(--atlas-rust); letter-spacing: .13em;
+}
+.journey-ui .trip-atlas-page .sidebar-heading h2, .trip-atlas-page .atlas-book-title h1 {
+  color: var(--atlas-ink); font: 700 32px/1.25 var(--font-display); letter-spacing: .06em;
+}
+.trip-atlas-page :is(.sidebar-heading h2,.atlas-book-title h1)::after {
+  display: inline-block; content: "潮游"; writing-mode: vertical-rl; margin-left: 10px; padding: 3px 2px;
+  font: 600 11px/1 var(--font-display); letter-spacing: .06em; color: var(--atlas-rust);
+  border: 1px solid currentColor; border-radius: 2px; transform: rotate(-5deg); vertical-align: middle;
+}
+.trip-atlas-page .map-main .route-switcher {
+  border-radius: 5px; border-block: 3px double var(--atlas-rule); padding: 4px;
+}
+.trip-atlas-page .route-switcher .rs-btn {
+  border-radius: 3px; box-shadow: none; transition: background-color 200ms, color 200ms;
+}
+.trip-atlas-page .route-switcher .rs-btn--active { background: #e9dfcd; color: var(--atlas-ink); }
+.trip-atlas-page .atlas-overview .atlas-landmark--catalog:not(.atlas-portrait),
+.trip-atlas-page .atlas-map--itinerary .atlas-overview .atlas-landmark:not(.atlas-portrait),
+.trip-atlas-page .atlas-overview .journey-landmark--qilou,
+.trip-atlas-page .atlas-map--itinerary .atlas-overview .atlas-route-stop > span,
+.trip-atlas-page .atlas-comparing .atlas-route-stop > span,
+.trip-atlas-page .atlas-route-stop[data-muted="true"] > span { visibility: hidden; }
+.trip-atlas-page .atlas-map--itinerary .atlas-portrait { opacity: .87; }
+.trip-atlas-page .atlas-landmark.atlas-portrait > i { width: 68px; }
+.trip-atlas-page .atlas-route-stop:hover > span { visibility: visible; }
+@media (prefers-reduced-motion: reduce) {
+  .trip-atlas-page .map-sidebar :is(.sidebar-expanded,.sidebar-collapsed),
+  .trip-atlas-page .map-search-wrapper, .journey-ui .trip-atlas-page .map-sidebar,
+  .trip-atlas-page .route-switcher .rs-btn { transition: none; }
+}
+.trip-atlas-page .sidebar-result .result-map { flex: 0 0 auto; box-shadow: none; border-radius: 4px; }
+.trip-atlas-page .sidebar-result { overflow-x: hidden; scrollbar-width: thin; }
+.trip-atlas-page .sidebar-result > * { flex-shrink: 0; min-width: 0; }
+@media (min-width: 769px) {
+  .trip-atlas-page .map-main .atlas-map-key { bottom: 128px; }
+  .trip-atlas-page .map-main { margin-left: 60px; }
+  .trip-atlas-page .sidebar--expanded ~ .map-main .map-stats-bar { left: 360px; }
+  .trip-atlas-page .sidebar--expanded.sidebar--wide ~ .map-main .map-stats-bar { left: 540px; }
+  .trip-atlas-page .map-main .map-stats-bar { transition: left 340ms cubic-bezier(.22,.75,.2,1); }
+  .journey-ui .trip-atlas-page.trip-full-page .map-sidebar { position: absolute; inset: 0 auto 0 0; }
+  .trip-atlas-page .map-main .route-switcher { transition: left 340ms cubic-bezier(.22,.75,.2,1); }
+  .trip-atlas-page .sidebar--expanded.sidebar--wide ~ .map-main .route-switcher { left: min(calc(50% + 270px), calc(100% - 194px)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trip-atlas-page .map-main :is(.route-switcher,.map-stats-bar) { transition: none; }
+}

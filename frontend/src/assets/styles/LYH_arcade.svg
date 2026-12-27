@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 550 162" stroke="#734c36" fill="#f8e7c3" stroke-width="1.25" stroke-linejoin="round">
+<defs>
+<g id="shutter"><path d="M0 0h17v32H0z" fill="#36716b"/><path d="M2 4h13M2 8h13M2 12h13M2 16h13M2 20h13M2 24h13M2 28h13" stroke="#e9cf93" stroke-width=".85"/></g>
+<g id="window"><path d="M0 46V13Q17 -8 35 13V46M-3 12Q17 -12 38 12M17 4v11M6 8l6 7M28 8l-6 7"/><use href="#shutter" y="14"/><use href="#shutter" x="18" y="14"/><path d="M-4 46h43v4H-4z"/></g>
+<g id="arch"><path d="M0 48V20C0 -5 44 -5 44 20V48" fill="#916240"/><path d="M4 48V21C4 -2 40 -2 40 21V48" fill="#314e46"/><path d="M7 48V22H37V48M15 22v26M23 22v26M31 22v26M5 17h33" fill="#b48659"/><path d="M-3 46V15h6v31M-5 13H5v4H-5zM-6 43H6v5H-6zM19 0h6l-1 6h-4z"/></g>
+<g id="shop"><path d="M0 137V10H132V137" fill="inherit"/><path d="M-3 17H135v5H-3ZM-2 73H134v5H-2ZM-3 90H135v4H-3Z" fill="#fff2da"/>
+<path d="M0 10h24Q47 9 52 0h28q5 9 28 10h24v5H0zM61 6h10v6H61z" fill="#f4d7a6"/>
+<use href="#window" x="4" y="22"/><use href="#window" x="49" y="22"/><use href="#window" x="93" y="22"/>
+<use href="#arch" y="94"/><use href="#arch" x="44" y="94"/><use href="#arch" x="88" y="94"/>
+<path d="M0 78H132V90H0z" fill="#a94932"/><path d="M36 74H96V94H36z" fill="#1c504d" stroke="#e4bd72" stroke-width="2"/>
+<path d="M2 83H30M103 83H130M5 86H28M105 86H127" stroke="#e2bb75"/></g>
+<g id="lamp"><path d="M0 0v37"/><ellipse cy="18" rx="10" ry="12" fill="#ce4931"/><ellipse cy="18" rx="5" ry="12" fill="none" stroke="#f6a450"/><path d="M-4 6h8M-4 30h8" stroke-width="3"/></g>
+</defs>
+<path d="M3 148H546M22 152H102m9 0h250m34 0h117M74 157h88m40 0h97m74 0h67" fill="none"/>
+<g transform="translate(11 6)"><g transform="translate(0 19) scale(1 0.865)"><use href="#shop" fill="#e2af7d"/><text x="66" y="89" text-anchor="middle" font-family="serif" font-size="14" stroke="none" fill="#ffdfa1">粿 品</text><use href="#lamp" x="9" y="93"/><use href="#lamp" x="123" y="93"/></g></g><g transform="translate(143 6)"><g transform="translate(0 0) scale(1 1)"><use href="#shop" fill="#f6e0ac"/><text x="66" y="89" text-anchor="middle" font-family="serif" font-size="14" stroke="none" fill="#ffdfa1">茶 行</text><use href="#lamp" x="9" y="93"/><use href="#lamp" x="123" y="93"/></g></g><g transform="translate(275 6)"><g transform="translate(0 10) scale(1 0.93)"><use href="#shop" fill="#ecd1ac"/><text x="66" y="89" text-anchor="middle" font-family="serif" font-size="14" stroke="none" fill="#ffdfa1">潮 绣</text><use href="#lamp" x="9" y="93"/><use href="#lamp" x="123" y="93"/></g></g><g transform="translate(407 6)"><g transform="translate(0 22) scale(1 0.845)"><use href="#shop" fill="#edbf8b"/><text x="66" y="89" text-anchor="middle" font-family="serif" font-size="14" stroke="none" fill="#ffdfa1">饼 铺</text><use href="#lamp" x="9" y="93"/><use href="#lamp" x="123" y="93"/></g></g>
+<g transform="translate(247 138)" stroke="#292f2c" fill="none" stroke-width="2"><circle r="12"/><circle cx="39" r="12"/><path d="M0 0l10-19 10 19H0l9-13h24L20 0M39 0l-8-24h7M5-19h10"/></g></svg>

@@ -1,0 +1,636 @@
+/* 访客端排版。中文标题用宋体，阅读和操作用黑体，时间及金额等宽数字。 */
+#chaoshan-app.journey-ui {
+  --LYH_title:"Noto Serif SC","Songti SC","STSong","SimSun",serif;
+  --LYH_text:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
+  --folio-type:var(--LYH_title);
+  --LYH_page:clamp(34px,3vw,46px);
+  --LYH_section:clamp(23px,1.9vw,29px);
+  --LYH_card:19px; --LYH_body:16px; --LYH_control:15px; --LYH_note:13px;
+  --LYH_width:min(92%,1260px);
+  --LYH_gap:clamp(18px,2vw,32px);
+  font:400 var(--LYH_body)/1.7 var(--LYH_text);
+  -webkit-font-smoothing:antialiased;
+}
+#chaoshan-app.journey-ui :where(p,li,dd,dt,label,input,textarea,select,button,summary,.nav-link,.el-button,.el-input,.el-tabs__item,.el-form-item,.el-tag,.el-select,.el-checkbox,.el-radio,.el-pagination,.rs-btn,.filter-tabs,.activity-detail,.activity-time,.activity-cost,.hotel-name,.folio-time,.form-group,.atlas-activity-preview,.post-card__meta,.event-meta,.result-meta,.detail-value,.detail-label,.info-meta,.stat-value,.hero-tags,.journey-home-actions a) {
+  font-family:var(--LYH_text)!important;
+}
+#chaoshan-app.journey-ui :is(h1,h2,h3,h4,.cat-name,.trip-card__title,.atlas-book-title,.spot-card__name,.heritage-card__name,.food-card__name,.post-card__title,.folio-search-title,.event-name,.result-name,.el-result__title p,.section-title,.slide-caption-title) {
+  font-family:var(--LYH_title)!important; font-weight:700; letter-spacing:.045em; text-wrap:balance;
+}
+#chaoshan-app.journey-ui :is(.page-hero,.page-header,.trip-hero,.zone-header,.info-header) h1,
+#chaoshan-app.journey-ui .folio-search-title {
+  font-size:var(--LYH_page);line-height:1.25;letter-spacing:.065em
+}
+#chaoshan-app.journey-ui :is(.home-page .section-title,.zone-gallery h2,.recommend-section h2,.chat-welcome h2,.auth-header h1,.auth-header h2,.el-result__title p,.post-header h1,.post-full h1,.trip-card__title) {
+  font-size:var(--LYH_section);line-height:1.36
+}
+#chaoshan-app.journey-ui :is(.spot-card__name,.food-card__name,.heritage-card__name,.post-card__title,.result-card h3,.event-card h3,.info-section h3,.content-right h2,.sidebar-header h3,.stat-card h3,.trip-day-section h3,.cat-name) {
+  font-size:var(--LYH_card);line-height:1.45;letter-spacing:.035em;
+}
+#chaoshan-app.journey-ui :is(.desc-block,.text-body,.post-full,.folio-more,.journey-section-copy,.hero-content) p:not(.hero-subtitle) {
+  font-size:var(--LYH_body);line-height:1.88;letter-spacing:.025em;text-wrap:pretty
+}
+#chaoshan-app.journey-ui :is(.nav-link,.el-form-item__label,.el-input__inner,.el-textarea__inner,.el-tabs__item,.el-button:not(.el-button--small),.journey-home-actions a,.folio-pace legend,.el-select__placeholder) {
+  font-size:var(--LYH_control);letter-spacing:.015em
+}
+#chaoshan-app.journey-ui :is(.el-tag,.event-meta,.info-meta,.post-card__meta,.result-meta,.food-card__meta,.meta-line,.activity-cost,.activity-desc,.detail-label,.trip-meta,.folio-pace small,.result-header__status,.atlas-activity-preview) {
+  font-size:var(--LYH_note);letter-spacing:.02em;line-height:1.65
+}
+#chaoshan-app.journey-ui :is(.spot-card__desc,.food-card__desc,.heritage-card__desc,.event-desc,.result-desc) {
+  font-size:14px;line-height:1.7;letter-spacing:.015em
+}
+#chaoshan-app.journey-ui :is(.folio-time,.activity-time,.activity-cost,.stat-value,.price,.folio-facts,.date-day,.folio-pace,.trip-meta,.detail-value) {
+  font-variant-numeric:tabular-nums lining-nums;
+}
+#chaoshan-app.journey-ui .activity-time {font-size:15px;font-weight:650;color:#165551}
+#chaoshan-app.journey-ui .activity-heading {font:650 16px/1.55 var(--LYH_text)}
+#chaoshan-app.journey-ui .folio-time-row {font-size:14px}
+#chaoshan-app.journey-ui :is(button,a,summary,[tabindex="0"]):focus-visible {outline:2px solid #21746e;outline-offset:3px}
+@media(min-width:981px) {
+  #chaoshan-app.journey-ui .home-page :is(.hero-section,.content-with-bg),
+  #chaoshan-app.journey-ui :is(.food-list-page,.xinqi-list-page,.heritage-list-page,.festival-page) .content-box {
+    width:var(--LYH_width);max-width:1260px;margin-inline:auto;padding-inline:0
+  }
+  #chaoshan-app.journey-ui .home-page .hero-section {grid-template-columns:41% 59%;margin-top:clamp(16px,2vw,30px)}
+  #chaoshan-app.journey-ui .home-page .hero-content {padding:4% 7% 29% 1%;background-size:94% auto}
+  #chaoshan-app.journey-ui .home-page .hero-title {font-size:clamp(44px,4.4vw,66px);line-height:1.18;margin:20px 0 14px}
+  #chaoshan-app.journey-ui .home-page .hero-dots {left:calc(41% + 24px)}
+  #chaoshan-app.journey-ui .home-page .hero-sub {max-width:24em}
+  #chaoshan-app.journey-ui .home-page .category-grid {gap:18px;grid-auto-rows:clamp(166px,14vw,202px)}
+  #chaoshan-app.journey-ui .page-hero.journey-section-cover {grid-template-columns:minmax(0,44fr) minmax(0,56fr);margin-block:20px 24px}
+  #chaoshan-app.journey-ui .journey-section-cover .journey-section-copy {padding:14px 28% 14px 3%}
+  #chaoshan-app.journey-ui :is(.xinqi-detail-page,.heritage-detail-page,.festival-detail-page,.food-detail-page,.trip-detail-page) {
+    width:min(92%,1160px);max-width:1160px;padding-inline:0;margin-inline:auto
+  }
+  #chaoshan-app.journey-ui .trip-detail-page :is(.trip-hero,.content-wrapper,.trip-map-section,.map-wrapper) {width:100%;max-width:100%;margin-inline:auto}
+  #chaoshan-app.journey-ui :is(.trip-detail-page .trip-hero,.zone-header,.festival-detail-page .page-hero) {min-height:128px;padding-block:20px;margin-bottom:var(--LYH_gap)}
+  #chaoshan-app.journey-ui :is(.xinqi-detail-page,.heritage-detail-page) .zone-content,
+  #chaoshan-app.journey-ui .folio-food {grid-template-columns:minmax(0,46fr) minmax(0,54fr);gap:clamp(30px,3.3vw,54px)}
+  #chaoshan-app.journey-ui .folio-food .hero-image {height:clamp(340px,31vw,452px)}
+  #chaoshan-app.journey-ui :is(.community-content,.profile-page,.search-page,.messages-container,.chat-container) {width:min(92%,1120px);max-width:1120px;margin-inline:auto}
+  #chaoshan-app.journey-ui :is(.post-create-page,.post-detail-page) {width:min(86%,906px);max-width:906px;margin-inline:auto}
+  #chaoshan-app.journey-ui :is(.profile-page,.search-page,.community-content,.post-create-page,.post-detail-page) {padding-inline:0}
+  #chaoshan-app.journey-ui :is(.profile-page,.post-create-page,.community-content,.dashboard-page) .page-header {min-height:120px;padding-block:18px;margin-bottom:24px}
+  #chaoshan-app.journey-ui :is(.conv-sidebar,.chat-sidebar) {width:26%;flex:0 0 26%}
+  #chaoshan-app.journey-ui .dashboard-page .stat-grid {gap:16px;margin-block:18px 26px}
+  #chaoshan-app.journey-ui .auth-card {width:clamp(400px,33vw,464px);max-width:464px;padding-inline:clamp(30px,3vw,46px)}
+}
+@media(max-width:980px){
+  #chaoshan-app.journey-ui {--LYH_page:31px;--LYH_section:23px;--LYH_card:18px;--LYH_body:15px;--LYH_control:14px}
+}
+@media(max-width:600px){
+  #chaoshan-app.journey-ui {--LYH_page:26px;--LYH_section:21px;--LYH_card:16px;--LYH_note:12px}
+  #chaoshan-app.journey-ui .home-page .hero-content {padding:15px 4px 18px}
+  #chaoshan-app.journey-ui .home-page .hero-title {font-size:clamp(31px,8.7vw,40px)}
+  #chaoshan-app.journey-ui .journey-section-cover .journey-section-copy p {font-size:13px;line-height:1.6}
+  #chaoshan-app.journey-ui :is(.heritage-card__desc,.spot-card__desc,.food-card__desc,.result-desc) {font-size:13px;line-height:1.55}
+  #chaoshan-app.journey-ui .trip-detail-page .trip-hero h1 {font-size:23px;letter-spacing:.045em}
+  #chaoshan-app.journey-ui :is(.folio-thumbs button,.hero-dot,.folio-pace button) {min-height:34px}
+  #chaoshan-app.journey-ui .folio-pace button {padding-inline:4px}
+  #chaoshan-app.journey-ui :is(.auth-card,.form-card,.post-full) {padding-inline:20px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  #chaoshan-app.journey-ui :is(.folio-more,.folio-time-row details,.atlas-brief)::details-content {
+    overflow:clip;block-size:0;opacity:0;interpolate-size:allow-keywords;
+    transition:block-size .36s var(--glide),opacity .27s,content-visibility .36s allow-discrete
+  }
+  #chaoshan-app.journey-ui :is(.folio-more,.folio-time-row details,.atlas-brief)[open]::details-content {block-size:auto;opacity:1}
+  #chaoshan-app.journey-ui .folio-time-row details[open] {animation:none}
+  #chaoshan-app.journey-ui :is(.el-input__wrapper,.el-textarea__inner,.el-select__wrapper) {transition:box-shadow .25s,background-color .25s}
+  #chaoshan-app.journey-ui :is(.el-input__wrapper.is-focus,.el-textarea__inner:focus,.el-select__wrapper.is-focused) {box-shadow:0 0 0 1px #286e65 inset,0 0 0 4px #286e6514}
+  #chaoshan-app.journey-ui .nav-link::after {transition:transform .38s var(--glide),opacity .27s}
+  #chaoshan-app.journey-ui :is(.food-card__name,.spot-card__name,.heritage-card__name,.post-card__title,.cat-name) {transition:color .32s,translate .38s var(--glide)}
+  @media(hover:hover){
+    #chaoshan-app.journey-ui :is(.food-card,.spot-card,.heritage-card,.post-card):hover :is(.food-card__name,.spot-card__name,.heritage-card__name,.post-card__title) {color:#963826;translate:0 -2px}
+  }
+}
+#chaoshan-app.journey-ui :is(.profile-main h3,.user-card h2,.sidebar-header h2,.result-card h4,.event-card h4,.activity-heading h4) {
+  font-size:var(--LYH_card);line-height:1.45
+}
+#chaoshan-app.journey-ui :is(.dashboard-section h2,.result-section > h3,.chat-welcome h3,.chat-welcome h1,.recommend-section h3,.post-detail-page h2) {font-size:var(--LYH_section);line-height:1.36}
+#chaoshan-app.journey-ui :is(.result-card h4,.event-card h4,.result-section > h3,.sidebar-header h2) {font-family:var(--LYH_title)!important}
+#chaoshan-app.journey-ui :is(.profile-main .el-form,.post-create-page .el-form) .el-form-item {margin-bottom:22px}
+@media(min-width:981px){
+  #chaoshan-app.journey-ui .home-page .content-with-bg > section {width:100%;max-width:100%;box-sizing:border-box}
+}
+@media(min-width:1280px) and (prefers-reduced-motion:no-preference){
+  #chaoshan-app.journey-ui .app-header .nav-desktop {position:relative}
+  #chaoshan-app.journey-ui .app-header .nav-desktop .nav-brush-line {
+    display:block;pointer-events:none;inset:auto auto 0 0;width:46px;height:3px;
+    opacity:0;background:#a13e27;clip-path:polygon(0 36%,20% 5%,87% 16%,100% 47%,91% 87%,38% 100%,4% 79%);
+    transform:translateX(var(--LYH_ink,0px));transition:transform .36s var(--glide),opacity .16s;
+  }
+  #chaoshan-app.journey-ui .nav-desktop[data-ink] .nav-brush-line {opacity:1}
+  #chaoshan-app.journey-ui .app-header .nav-desktop[data-ink] .nav-link::after {opacity:0}
+}
+/* 平板不能同时命中手机轮播定位和桌面双栏。 */
+@media(min-width:768px) and (max-width:980px) {
+  #chaoshan-app.journey-ui .home-page .hero-section {display:grid;grid-template-columns:45% 55%;align-items:stretch;height:auto}
+  #chaoshan-app.journey-ui .home-page .hero-content {grid-column:1;grid-row:1;padding:14px 6% 30% 1%;background-position:left bottom;background-size:95% auto}
+  #chaoshan-app.journey-ui .home-page .hero-title {font-size:clamp(36px,5vw,44px)}
+  #chaoshan-app.journey-ui .home-page .hero-carousel {grid-column:2;grid-row:1;height:auto;min-height:340px;align-self:stretch}
+  #chaoshan-app.journey-ui .home-page .hero-dots {left:calc(45% + 14px);bottom:22px}
+}
+@media(max-width:767px) {
+  #chaoshan-app.journey-ui .home-page .hero-section {display:flex;flex-direction:column}
+  #chaoshan-app.journey-ui .home-page .hero-content {order:-1}
+}
+
+/* 旅行志 · 木版套印与嵌瓷边花 */
+@font-face{font-family:LYH_Song;src:url('/LYH_fonts/noto-serif-sc-700.woff2') format('woff2');font-weight:600 900;font-display:swap}
+#chaoshan-app.journey-ui {
+  --LYH_title:LYH_Song,"Noto Serif SC","Songti SC",SimSun,serif;
+  --LYH_text:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  --LYH_gilt:#ad7635;
+  --LYH_tiles:url('./LYH_tiles.svg');
+}
+#chaoshan-app.journey-ui :is(.folio-imprint,.folio-num,.folio-plate,.trip-hero,.zone-header,.info-section,.journey-section-copy,.folio-search-title,.page-header)::before,
+#chaoshan-app.journey-ui :is(.folio-imprint b,.folio-num,.folio-plate,.LYH-ink-word,.cat-name,.folio-time header strong,.folio-time-row b,.atlas-book-title,.day-badge) {font-family:var(--LYH_title)!important}
+#chaoshan-app.journey-ui .home-page .hero-title {letter-spacing:.047em;line-height:1.23}
+#chaoshan-app.journey-ui .home-page .hero-sub {max-width:23em;color:#455249}
+#chaoshan-app.journey-ui .home-page .hero-content {position:relative}
+#chaoshan-app.journey-ui .home-page .hero-section {border-top:3px double #b2986a}
+#chaoshan-app.journey-ui .home-page .hero-slide-caption {text-shadow:0 2px 7px #291808bb}
+#chaoshan-app.journey-ui .home-page .hero-slide-caption h2 {letter-spacing:.09em}
+#chaoshan-app.journey-ui .home-page .section-header::after {border:0;height:16px;background:var(--LYH_tiles) left center/108px 16px repeat-x;opacity:.73}
+#chaoshan-app.journey-ui .home-page .cat-card {isolation:isolate}
+#chaoshan-app.journey-ui .home-page .cat-body {z-index:2}
+#chaoshan-app.journey-ui :is(.journey-section-copy,.zone-header .header-left,.festival-detail-page .page-hero,.folio-food .info-section)::before {text-shadow:0 1px #312008;letter-spacing:.18em}
+#chaoshan-app.journey-ui :is(.detail-block,.folio-facts,.post-full,.auth-card,.profile-main,.form-card,.stat-card,.messages-container,.chat-container,.chat-welcome,.folio-time) {border-image:var(--LYH_tiles) 6 0 0 / 3px 0 0 repeat}
+#chaoshan-app.journey-ui :is(.spot-card,.food-card,.heritage-card,.event-card,.result-card,.post-card) {border-bottom:1px solid #ba9563}
+#chaoshan-app.journey-ui .LYH-ink-word {display:inline-block}
+#chaoshan-app.journey-ui .folio-night-sheet small {white-space:normal;line-height:1.45}
+#chaoshan-app.journey-ui .LYH-road-note {order:-3}
+#chaoshan-app.journey-ui .LYH-road-note summary {padding-block:5px}
+#chaoshan-app.journey-ui .folio-time-row :is(b,p) {text-wrap:pretty}
+@media(min-width:981px){
+  #chaoshan-app.journey-ui :is(.journey-section-copy,.zone-header .header-left,.chat-welcome,.page-header) h1 {letter-spacing:.045em}
+  #chaoshan-app.journey-ui .home-page .hero-content::before {content:"";position:absolute;right:7%;top:7%;width:22%;height:16px;background:var(--LYH_tiles) center/108px 16px no-repeat}
+  #chaoshan-app.journey-ui .home-page .hero-title {font-size:clamp(42px,4.2vw,64px)}
+  #chaoshan-app.journey-ui .home-page .hero-content {padding-right:5%}
+  #chaoshan-app.journey-ui .journey-section-cover .journey-section-copy {padding-right:25%}
+  #chaoshan-app.journey-ui .folio-food .info-header h1 {font-size:clamp(31px,2.65vw,42px)}
+  #chaoshan-app.journey-ui .folio-food {align-items:start}
+  #chaoshan-app.journey-ui .trip-detail-page .LYH-road-note {max-width:780px;margin:18px auto}
+}
+@media(max-width:767px) {
+  #chaoshan-app.journey-ui :is(.folio-thumbs button,.folio-pace button,.folio-more summary,.folio-time-row summary,.LYH-road-note button,.home-page .hero-dot) {min-height:40px;touch-action:manipulation}
+  #chaoshan-app.journey-ui .home-page .hero-dot {width:34px}
+  #chaoshan-app.journey-ui .home-page .hero-title {font-size:clamp(29px,8.1vw,39px)}
+  #chaoshan-app.journey-ui .home-page .hero-content {background-size:39% auto}
+  #chaoshan-app.journey-ui .home-page .hero-sub {line-height:1.72}
+  #chaoshan-app.journey-ui .home-page .section-header::after {background-size:84px 13px}
+  #chaoshan-app.journey-ui .folio-night-sheet {max-width:calc(100vw - 24px)}
+  #chaoshan-app.journey-ui .activity-heading {font-size:15px}
+  #chaoshan-app.journey-ui .home-page .hero-dots {bottom:13px}
+}
+@keyframes LYH_ink_set {from{opacity:0;filter:blur(4px);translate:0 7px} 70%{opacity:1;filter:blur(0)} to{translate:0 0}}
+@keyframes LYH_stamp_set {from{opacity:0;scale:1.2;rotate:-12deg} 60%{scale:.96} to{opacity:1;scale:1}}
+@media(prefers-reduced-motion:no-preference){
+  #chaoshan-app.journey-ui .LYH-ink-word {animation:LYH_ink_set .56s var(--glide) calc(60ms + var(--i)*62ms) backwards}
+  #chaoshan-app.journey-ui .hero-title small {animation:LYH_stamp_set .39s ease-out .65s backwards}
+  #chaoshan-app.journey-ui :is(.page-hero,.zone-header,.trip-hero,.auth-header,.search-header,.page-header,.info-header) h1 {animation:LYH_ink_set .53s var(--glide) .06s backwards}
+  #chaoshan-app.journey-ui .LYH-road-note {animation:LYH_arrive .39s var(--glide)}
+}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  #chaoshan-app.journey-ui .home-page .cat-card::after {
+    content:"";inset:0;position:absolute;z-index:1;pointer-events:none;border-radius:inherit;padding:2px;
+    background:radial-gradient(140px circle at var(--fx) var(--fy),#ffdf8d,transparent);
+    mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;opacity:0;transition:opacity .3s
+  }
+  #chaoshan-app.journey-ui .home-page .cat-card:hover::after {opacity:1}
+}
+
+/* 第九轮 · 可拖动的图版与游标 */
+#chaoshan-app.journey-ui .home-page .hero-carousel .hero-slide {opacity:1!important;transition:none!important;visibility:visible;pointer-events:none}
+#chaoshan-app.journey-ui .home-page .hero-carousel .hero-slide-img {animation:none;transform:none}
+#chaoshan-app.journey-ui .home-page .hero-carousel {position:relative;inset:auto;overflow:hidden}
+#chaoshan-app.journey-ui .home-page .hero-dots {display:flex;gap:2px;align-items:center;padding:4px;background:#122f2fe6;border:1px solid #dbc49299;border-radius:5px}
+#chaoshan-app.journey-ui .home-page .hero-dot {display:grid;place-items:center;width:54px;height:34px;border-radius:3px;color:#fff6d9;font:600 15px var(--LYH_title)!important;transition:color .25s,background-color .25s}
+#chaoshan-app.journey-ui .home-page .hero-dot::before {display:none}
+#chaoshan-app.journey-ui .home-page .hero-dot.active {background:#f8e4b4;color:#6e2a19}
+#chaoshan-app.journey-ui .home-page .folio-frame-no {display:none}
+#chaoshan-app.journey-ui .home-page .hero-slide-caption {max-width:52%;pointer-events:none}
+#chaoshan-app.journey-ui .food-detail-page .LYH-reel {height:100%;width:100%}
+#chaoshan-app.journey-ui .food-detail-page .LYH-leaf img {width:100%;height:100%;object-fit:cover;transform:none}
+#chaoshan-app.journey-ui .food-detail-page .carousel-arrow {z-index:3}
+#chaoshan-app.journey-ui .food-detail-page .hero-overlay {pointer-events:none}
+#chaoshan-app.journey-ui .LYH-reel:focus-visible {outline-offset:-4px;outline:3px solid #d8b375}
+#chaoshan-app.journey-ui :is(.folio-thumbs,.event-timeline,.folio-pace,.filter-tabs) {position:relative}
+#chaoshan-app.journey-ui .event-card {position:relative;cursor:pointer}
+#chaoshan-app.journey-ui .event-card:focus-visible {outline:2px solid #155950;outline-offset:2px}
+#chaoshan-app.journey-ui .event-date-badge {font-family:var(--LYH_title);font-weight:700}
+#chaoshan-app.journey-ui :is(.community-content,.profile-page,.search-page,.post-create-page,.trip-detail-page) :is(.page-header,.search-header,.trip-hero) {border-bottom:3px double #c1a377}
+#chaoshan-app.journey-ui :is(.chat-container,.messages-container,.profile-main,.post-full,.form-card,.auth-card) {box-shadow:0 9px 25px #5e37100b,0 2px 0 #84674025;border-radius:3px 16px 3px 3px}
+#chaoshan-app.journey-ui :is(.chat-container,.auth-card,.profile-main,.form-card,.messages-container) :is(.el-input__wrapper,.el-textarea__inner) {border-radius:4px}
+#chaoshan-app.journey-ui .folio-time-row {border-top:1px dashed #cab28e;padding:12px 0}
+#chaoshan-app.journey-ui .folio-time-row b {color:#82351f}
+#chaoshan-app.journey-ui .trip-day-section .activity-time {font-weight:600;letter-spacing:.02em}
+#chaoshan-app.journey-ui .dashboard-page .stat-card {background:linear-gradient(105deg,#fffcf4,#f7f0dd);border-bottom:1px solid #bea47b}
+@media(min-width:981px) {
+  #chaoshan-app.journey-ui .home-page .hero-section {grid-template-columns:39% 61%}
+  #chaoshan-app.journey-ui .home-page .hero-dots {left:calc(39% + 30px);bottom:37px}
+  #chaoshan-app.journey-ui .home-page .category-grid {gap:14px}
+  #chaoshan-app.journey-ui .page-hero.journey-section-cover {min-height:228px;grid-template-columns:minmax(0,45fr) minmax(0,55fr)}
+  #chaoshan-app.journey-ui .journey-section-cover .journey-section-copy {padding-left:2%;background-size:21% auto}
+  #chaoshan-app.journey-ui .journey-section-cover .journey-section-copy p {max-width:23em}
+  #chaoshan-app.journey-ui :is(.xinqi-detail-page,.heritage-detail-page) .zone-content {gap:4%;grid-template-columns:46% minmax(0,1fr)}
+  #chaoshan-app.journey-ui :is(.detail-block,.desc-block) p {max-width:34em}
+  #chaoshan-app.journey-ui .event-card {padding-block:22px}
+  #chaoshan-app.journey-ui .event-date-badge {min-width:86px}
+  #chaoshan-app.journey-ui .post-full {padding:clamp(26px,3vw,46px)}
+  #chaoshan-app.journey-ui .profile-main {padding:30px 36px}
+  #chaoshan-app.journey-ui .auth-card {max-width:440px}
+}
+@media(max-width:980px) {
+  #chaoshan-app.journey-ui .home-page .hero-dot {font-size:13px!important;width:42px;height:35px}
+  #chaoshan-app.journey-ui .home-page .hero-slide-caption {bottom:78px;right:22px;max-width:85%}
+  #chaoshan-app.journey-ui .home-page .hero-dots {bottom:27px}
+  #chaoshan-app.journey-ui .home-page .hero-slide .slide-caption-title {font-size:22px}
+  #chaoshan-app.journey-ui .home-page .hero-slide .slide-caption-desc {font-size:13px}
+  #chaoshan-app.journey-ui .home-page .hero-slide .hero-overlay {background:linear-gradient(0deg,#102b2cf2,transparent 85%)}
+}
+@media(prefers-reduced-motion:no-preference) {
+  #chaoshan-app.journey-ui [data-track=tab]:not(.nav-desktop)::after {
+    content:"";position:absolute;z-index:5;pointer-events:none;left:0;bottom:2px;height:3px;
+    width:var(--LYH_size);transform:translate3d(var(--LYH_at),0,0) scaleX(calc(.58 * var(--LYH_pull)));
+    border-radius:60% 20%;background:#ca893f;
+  }
+  #chaoshan-app.journey-ui .nav-desktop[data-track] .nav-brush-line {
+    opacity:1;transition:opacity .2s;width:var(--LYH_size);
+    transform:translate3d(var(--LYH_at),0,0) scaleX(calc(.62 * var(--LYH_pull)))
+  }
+  #chaoshan-app.journey-ui .nav-desktop[data-track] .nav-link::after {opacity:0}
+  #chaoshan-app.journey-ui [data-track=row]::before {
+    content:"";position:absolute;pointer-events:none;z-index:4;left:2px;top:0;width:5px;
+    height:var(--LYH_size);transform:translateY(var(--LYH_at)) scaleY(.76);
+    background:#a9472c;border-radius:80% 10%;transition:height .25s
+  }
+  #chaoshan-app.journey-ui :is(.event-card,.folio-night-sheet article button,.conv-item,.session-item,.profile-sidebar .el-menu-item,.stat-card,.folio-thumbs img) {transition:background-color .27s,color .27s,box-shadow .3s,translate .42s var(--glide),scale .36s var(--glide)}
+  #chaoshan-app.journey-ui .event-card:is(:hover,:focus-visible) {background-color:#fff7e4;translate:5px 0}
+  #chaoshan-app.journey-ui .event-card .event-date-badge {transition:translate .44s var(--glide)}
+  #chaoshan-app.journey-ui .event-card:is(:hover,:focus-visible) .event-date-badge {translate:0 -4px}
+  #chaoshan-app.journey-ui .folio-thumbs button[aria-pressed=true] img {scale:1.09}
+  #chaoshan-app.journey-ui .map-main .route-switcher::before {transition:transform .48s cubic-bezier(.22,.93,.24,1.095)}
+  #chaoshan-app.journey-ui .home-page .hero-dot:not(.active):hover {color:#fac686}
+  #chaoshan-app.journey-ui :is(.el-button--primary,.journey-home-primary,.generate-btn) {
+    background-image:linear-gradient(112deg,transparent 37%,#fff4cb24 50%,transparent 63%);
+    background-position:100% 0;background-size:340% 100%;transition:background-position .6s,background-color .3s,box-shadow .33s,translate .33s var(--glide)
+  }
+  #chaoshan-app.journey-ui :is(.el-button--primary,.journey-home-primary,.generate-btn):hover {background-position:0 0}
+}
+@media(hover:hover) and (prefers-reduced-motion:no-preference) {
+  #chaoshan-app.journey-ui .home-page .category-grid {position:relative;isolation:isolate}
+  #chaoshan-app.journey-ui .home-page .category-grid::after {
+    content:"";position:absolute;inset:0;pointer-events:none;z-index:3;opacity:0;
+    backdrop-filter:sepia(.56) saturate(.54);transition:opacity .42s;
+    mask-image:radial-gradient(circle 245px at var(--LYH_lightX,50%) var(--LYH_lightY,50%),transparent 16%,black 91%)
+  }
+  #chaoshan-app.journey-ui .home-page .category-grid:hover::after {opacity:.84}
+  #chaoshan-app.journey-ui .home-page .cat-card .cat-body {transition:translate .42s var(--glide)}
+  #chaoshan-app.journey-ui .home-page .cat-card:hover .cat-body {translate:0 -9px}
+}
+
+#chaoshan-app.journey-ui .LYH-reel .sr-only {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+#chaoshan-app.journey-ui :is(.image-card,.carousel-viewport) .LYH-reel {position:absolute;inset:0;width:100%;height:100%}
+#chaoshan-app.journey-ui .LYH-leaf :is(.journey-heritage-image,.main-img,.carousel-image) {width:100%;height:100%;object-fit:cover}
+#chaoshan-app.journey-ui :is(.image-card,.carousel-viewport) :is(.img-arrow,.carousel-btn,.img-overlay) {z-index:2}
+#chaoshan-app.journey-ui .app-header .nav-desktop[data-track=tab] .nav-brush-line {opacity:1;transition:opacity .2s;width:var(--LYH_size);transform:translate3d(var(--LYH_at),0,0) scaleX(calc(.62 * var(--LYH_pull)))}
+#chaoshan-app.journey-ui .LYH-road-progress {display:flex;align-items:center;gap:12px;margin:8px 0 12px;font:500 13px/1.65 var(--LYH_text);font-variant-numeric:tabular-nums;color:#17554e}
+.LYH-road-progress progress {flex:1;min-width:36px;height:6px;accent-color:#18534f}
+#chaoshan-app.journey-ui .event-timeline .event-card {border-radius:0;border-top:1px solid #d8c7a6;border-bottom:none}
+#chaoshan-app.journey-ui .event-timeline .event-info h3 {display:flex;align-items:center;gap:12px}
+#chaoshan-app.journey-ui .event-timeline .event-info h3::after {content:'↗';font:18px var(--LYH_text);color:#913e29;margin-left:auto}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  #chaoshan-app.journey-ui .event-thumb img {transition:transform .58s var(--glide)}
+  #chaoshan-app.journey-ui .event-card:is(:hover,:focus-visible) .event-thumb img {transform:scale(1.09)}
+  #chaoshan-app.journey-ui .event-timeline .event-info h3::after {transition:translate .4s var(--glide)}
+  #chaoshan-app.journey-ui .event-card:is(:hover,:focus-visible) .event-info h3::after {translate:4px -4px}
+}
+/* 三邑图录、行旅签与街坊手记 */
+@keyframes LYH_unfold {from{opacity:0;transform:translateY(8px)}}
+#chaoshan-app.journey-ui {
+  .LYH_mast {display:flex;justify-content:space-between;align-items:center;padding:22px 34px;gap:16px;background:url('./LYH_hanjiang.svg') 55% bottom / auto 95% no-repeat,linear-gradient(110deg,#f0e3c9,#fff9e9);border:1px solid #cfb990;outline:1px solid #b3935b66;outline-offset:-6px;margin-bottom:20px}
+  .LYH_mast h1 {color:#183d39;font:700 clamp(30px,3vw,44px)/1.4 var(--LYH_title);letter-spacing:.07em;margin:4px 0 0}
+  .LYH_mast small,.LYH_note small,.LYH_pass small {color:#97422e;letter-spacing:.16em;font:700 13px var(--LYH_title)}
+  .LYH_anchors {display:flex;gap:10px;flex-wrap:wrap}
+  .LYH_anchors a {padding:10px 14px;color:#faefd5;background:#214d48;font:700 15px var(--LYH_title);border:1px solid #dfc397;transition:transform .36s cubic-bezier(.22,1.7,.45,1),background .3s}
+  .LYH_anchors a:hover,.LYH_anchors a:focus-visible {transform:translateY(-4px);background:#943e29}
+  .dashboard-page.dashboard-page {padding-top:22px}
+  .dashboard-page .dashboard-overview {margin-bottom:18px}
+  .dashboard-page .dashboard-section {margin-top:22px;scroll-margin-top:82px}
+  .LYH_digits {display:grid;grid-template-columns:repeat(5,1fr);margin:0;background:#183e3b;color:#fff4dc;padding:13px 0;box-shadow:inset 0 -3px #ae8152}
+  .LYH_digit {position:relative;display:flex;flex-direction:row-reverse;align-items:center;justify-content:center;gap:16px;border-left:1px solid #cbaa6c6b}
+  .LYH_digit dt {font:700 16px var(--LYH_title);color:#f0e4ca}
+  .LYH_digit dd {font:700 34px/1.38 Georgia,var(--LYH_title);margin:0;color:#ffd796}
+  .LYH_digit::after,.dashboard-page .chart-card::after {content:"";position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(155px circle at var(--lx) var(--ly),#edb95933,transparent);transition:opacity .38s}
+  .LYH_digit:hover::after,.dashboard-page .chart-card:hover::after {opacity:1}
+  .dashboard-page .chart-card {position:relative;border-radius:3px;border-top:3px double #ac8556}
+  .dashboard-page .atlas-grid {grid-template-columns:minmax(0,1.58fr) minmax(390px,1fr);border-radius:3px;border:1px solid #ccb993}
+  .dashboard-page .atlas-panel {padding:16px 24px;background:linear-gradient(115deg,#fffdf6,#f9f0dc)}
+  .dashboard-page .atlas-city {display:flex;align-items:center;gap:12px;font-size:23px}
+  .atlas-city::after {content:"地志";background:#a13d29;color:#fff5d9;outline:1px solid #fae8c0;outline-offset:-3px;font:700 13px var(--LYH_title);padding:5px 7px;transform:rotate(-5deg)}
+  .LYH_kinds,.LYH_note>div {display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  :is(.LYH_kinds,.LYH_note,.LYH_bars) button {font:700 15px var(--LYH_title);color:#294941;background:transparent;cursor:pointer;border:1px solid #d3bc94;padding:8px 0;transition:color .25s,background .32s,transform .36s cubic-bezier(.2,1.7,.4,1)}
+  :is(.LYH_kinds,.LYH_note) button[aria-pressed=true] {background:#1b4d48;color:#fff2d5;border-color:#16413b}
+  :is(.LYH_kinds,.LYH_note,.LYH_bars) button:active {transform:scale(.94)}
+  .LYH_kinds span {display:block;font:700 24px/1.2 Georgia;margin-top:3px}
+  .LYH_bars {margin-top:10px}
+  .LYH_bars button {display:grid;align-items:center;width:100%;grid-template-columns:52px 1fr 55px;min-height:36px;border:none;text-align:start;padding:5px 8px}
+  .LYH_bars span {text-align:right;font:700 17px Georgia}
+  .LYH_bars button:is([aria-pressed=true],:hover,:focus-visible) {background:#ead7b68a;color:#903b24}
+  .LYH_bars i {background:#e5dece;height:8px}
+  .LYH_bars b {display:block;height:100%;transform-origin:left;transition:transform .65s cubic-bezier(.22,1,.36,1)}
+  .LYH_scope {font-size:13px;color:#705638;margin:8px 0}
+  .LYH_samples {min-height:92px}
+  .LYH_samples>div {display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;line-height:1.5;border-top:1px dashed #ceb890;padding:5px 0}
+  .LYH_samples small {flex:none;color:#875136}
+  .LYH_samples,.LYH_note p,.profile-main .tab-panel,.community-page .post-grid {animation:LYH_unfold .45s cubic-bezier(.16,1,.3,1)}
+  .profile-page .profile-grid {grid-template-columns:240px minmax(0,1fr);gap:22px}
+  .profile-page .profile-sidebar .user-card {background:#1a4642;padding:20px;border-radius:3px;outline:1px solid #dcc99670;outline-offset:-6px}
+  .profile-sidebar .user-card :is(h2,.user-phone) {color:#fff5d9;overflow-wrap:anywhere}
+  .profile-sidebar .nav-item .el-icon {transform:scale(var(--zoom));transition:transform .42s cubic-bezier(.24,1.7,.42,1)}
+  .profile-page .profile-sidebar .nav-item.active {background:#eaddc2;color:#923c25;border-color:#923c25}
+  .profile-page .profile-main {min-width:0;border-radius:4px;min-height:0}
+  .LYH_passLayout {display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,.94fr);gap:28px;align-items:start}
+  .LYH_passLayout .profile-form {max-width:none;grid-area:1/1}
+  .LYH_passLayout .el-checkbox-group {display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%}
+  .LYH_passLayout .el-checkbox-group label {margin:0;justify-content:center;border:1px solid #d4c3a0;background:#fffdf7;transition:background .3s,transform .36s}
+  .LYH_passLayout .el-checkbox-group label.is-checked {background:#deebde;border-color:#638271}
+  .LYH_pass {position:relative;background:url('./LYH_hanjiang.svg') center calc(100% - 62px)/auto 33% no-repeat,linear-gradient(110deg,#f4e5c7,#fff7e6);border:1px solid #bca170;outline:1px solid #be9b61;outline-offset:-7px;min-height:335px;display:flex;flex-direction:column;padding:24px 0 10px;text-align:center;color:#193d38;box-shadow:2px 7px 15px #6d461715}
+  .LYH_pass strong {font:700 25px/1.4 var(--LYH_title);margin:14px 14px 4px;overflow-wrap:anywhere}
+  .LYH_pass span {padding-bottom:126px;font-size:14px}
+  .LYH_pass footer {margin-top:auto;padding:15px;border-top:1px dashed #b29368;font:700 14px var(--LYH_title);background:#fbf1ddcc}
+  .LYH_hint {margin-left:12px;font-size:13px;color:#835137}
+  .LYH_news {display:grid;grid-template-columns:minmax(0,1fr) 338px;gap:28px;align-items:start}
+  .LYH_news section {min-width:0}
+  .LYH_news .feed-toolbar {flex-direction:row;align-items:center;padding:0 0 12px;background:none;margin-bottom:16px;border-bottom:1px solid #bfaa83;border-radius:0}
+  .LYH_news .type-tabs {position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(5,1fr);gap:0}
+  .LYH_news .type-tabs::before {content:"";position:absolute;inset:0 auto 0 0;width:20%;background:#214c45;transform:translateX(calc(100% * var(--pos)));transition:transform .48s cubic-bezier(.18,1.24,.4,1);z-index:-1}
+  .community-page .LYH_news .type-tabs .tea-pill {background:none;box-shadow:none;border:none;color:#27453e;padding:9px 14px}
+  .community-page .LYH_news .type-tabs .tea-pill.active {color:#fff2d7}
+  .LYH_note {padding:26px;background:url('./LYH_arcade.svg') center bottom/98% auto no-repeat,#f6e9cc;border:1px solid #c4a677;outline:1px solid #c4a677;outline-offset:-6px;padding-bottom:120px}
+  .LYH_note h2 {margin:12px 0 22px;font:700 26px var(--LYH_title)}
+  .LYH_note p {font:700 18px/2 var(--LYH_title);margin:19px 0;background:repeating-linear-gradient(transparent 0 35px,#bb9b685c 35px 36px);min-height:72px}
+  .LYH_note a,.LYH_return {display:inline-block;color:#91402d;font-weight:700;transition:transform .35s}
+  .LYH_note a:hover {transform:translateX(5px)}
+  .LYH_news .post-card .post-card__cover {height:172px;aspect-ratio:auto}
+  .LYH_news .post-card .post-card__img-placeholder {background:url('./LYH_arcade.svg') center bottom/auto 90% no-repeat,#f4e9d1}
+  .post-detail-page .post-full,.post-create-page .form-card {border-top:4px double #9a5a3d;border-radius:3px}
+  .LYH_return {margin-bottom:20px}
+  .post-full .post-body {font-size:17px;line-height:2;overflow-wrap:anywhere}
+  @media (hover:hover) {
+    :is(.LYH_kinds,.LYH_note) button:hover:not(:active) {transform:translateY(-3px)}
+  }
+  @media(max-width:1120px) {
+    .LYH_mast {background-size:30% auto,cover}
+    .LYH_passLayout {grid-template-columns:1fr}
+    .LYH_passLayout .profile-form {grid-area:auto}
+    .LYH_news {grid-template-columns:minmax(0,1fr) 290px;gap:16px}
+    .LYH_news .feed-toolbar {flex-wrap:wrap;gap:10px}
+  }
+  @media(max-width:900px) {
+    .profile-page .profile-grid,.dashboard-page .atlas-grid,.LYH_news {grid-template-columns:minmax(0,1fr)}
+    .LYH_note {background-size:auto 108px}
+    .LYH_pass {min-height:0;background-size:46% auto;background-position:right center;text-align:left;padding:18px 22px;gap:5px}
+    .LYH_pass strong {margin:0;max-width:60%;font-size:20px}
+    .LYH_pass span,.LYH_pass footer {padding:0;background:none;border:0}
+    .LYH_pass footer {max-width:65%}
+    .LYH_passLayout {gap:16px}
+  }
+  @media(max-width:760px) {
+    .LYH_mast {padding:15px 18px;margin-bottom:14px;gap:10px;background-position:right bottom;background-size:42% auto}
+    .LYH_chartMast {display:block}
+    .LYH_mast h1 {font-size:25px}
+    .LYH_mast small {font-size:11px}
+    .LYH_anchors {margin-top:9px;gap:4px;flex-wrap:nowrap}
+    .LYH_anchors a {flex:1;padding:8px 0;font-size:13px;text-align:center}
+    .LYH_digits {padding:8px 0}
+    .LYH_digit {flex-direction:column-reverse;gap:2px}
+    .LYH_digit dt {font-size:11px;letter-spacing:0;text-align:center}
+    .LYH_digit dd {font-size:23px}
+    .dashboard-page .atlas-panel {padding:16px}
+    .community-page .LYH_news .type-tabs .tea-pill {padding:9px}
+    .LYH_news .post-card .post-card__cover {height:112px}
+    .LYH_news .post-card .post-card__img-placeholder {background-size:95% auto}
+    .profile-page .profile-sidebar .user-card {display:none}
+    .profile-page .sidebar-nav {display:grid;grid-template-columns:repeat(5,1fr);padding:0}
+    .profile-page .sidebar-nav .nav-item {display:flex;flex-direction:column;font-size:12px;gap:4px;padding:10px 0;position:relative}
+    .profile-page .nav-badge {position:absolute;top:0;right:0}
+  }
+  .LYH_chartMast {background-position:44% bottom,center;background-size:35% auto,cover}
+  :is(.LYH_kinds,.LYH_bars,.LYH_note>div,.profile-sidebar .sidebar-nav,.dashboard-page .chart-switch) {position:relative}
+  .LYH_rank small,.LYH_period {font:400 13px var(--LYH_text);color:#755134}
+  .LYH_ranks {position:relative;margin:0;padding:0;list-style:none;isolation:isolate}
+  .LYH_rank .LYH_ranks[data-track=row]::before {height:var(--LYH_size);width:100%;background:linear-gradient(90deg,#d8bd8452,#dfbe7533);border-radius:0;z-index:-1;transform:translateY(var(--LYH_at)) scaleY(var(--LYH_pull));left:0}
+  .LYH_ranks a {display:grid;grid-template-columns:30px minmax(98px,1fr) 1fr 64px;align-items:center;gap:10px;padding:9px 10px;border-bottom:1px dashed #d7c8a9;color:#233f39;font:700 16px/1.5 var(--LYH_title)}
+  .LYH_ranks a:is(:hover,:focus-visible) {color:#9b452c}
+  .LYH_ranks a:focus-visible,.LYH_kinds button:focus-visible,.LYH_bars button:focus-visible,.LYH_note button:focus-visible {outline:2px solid #9b452c;outline-offset:2px}
+  .LYH_ranks em {text-align:center;font:italic 17px Georgia;color:#8f6849}
+  .LYH_ranks li:nth-child(-n+3) em {color:#fff8de;background:#a3462e;border-radius:2px;line-height:25px}
+  .LYH_ranks b {text-align:right;font:700 17px Georgia}
+  .LYH_ranks i {height:7px;background:#efeadc}
+  .LYH_ranks i::before {content:"";display:block;background:#b56d41;height:100%;transform-origin:left;transform:scaleX(var(--fraction))}
+  .LYH_rank:last-child .LYH_ranks i::before {background:#31746a}
+  .LYH_num {color:#765339;margin:0 12px 0 auto;font-size:14px}
+  .LYH_mast.LYH_paper {background:url('./LYH_boat.svg') 59% center / auto 82% no-repeat,linear-gradient(100deg,#ede1c5,#fff9e9)}
+  .LYH_mast.LYH_member {background:url('./LYH_arcade.svg') 93% bottom / auto 95% no-repeat,linear-gradient(100deg,#ede1c5,#fff9e9)}
+  .profile-page .profile-main {padding:clamp(20px,2.3vw,32px)}
+  .LYH_pass {transform:perspective(940px) rotateY(var(--turn,0deg)) rotateX(var(--pitch,0deg));transition:transform .45s cubic-bezier(.15,1.36,.4,1)}
+  .LYH_pass::after {content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;background:linear-gradient(115deg,transparent calc(var(--shine,50%) - 24%),#fff9d875 var(--shine,50%),transparent calc(var(--shine,50%) + 24%))}
+  .LYH_pass:hover::after {opacity:1}
+  .LYH_myTrips {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:20px}
+  .profile-page .LYH_myTrips h3 {margin:0}
+  .LYH_myTrips .el-input {max-width:245px}
+  .profile-main .trip-list .trip-item {border:1px solid #d7c6a4;border-inline-start:3px solid #a14931;border-radius:2px;padding:14px 18px;transition:transform .44s cubic-bezier(.2,1.4,.4,1),background .3s}
+  .trip-item .trip-info {min-width:0;overflow-wrap:anywhere}
+  .trip-item .trip-info small {color:#885138}
+  .trip-item .trip-info h4 {margin:6px 0;font:700 19px var(--LYH_title)}
+  .profile-main .trip-list .trip-item:is(:hover,:focus-within) {background:#f8efdc;transform:translateX(4px)}
+  .profile-page .profile-main .LYH_passLayout .el-checkbox-group {grid-template-columns:repeat(4,1fr)}
+  .profile-page .profile-main .LYH_passLayout .el-checkbox__label {font-size:14px;padding-inline-start:5px}
+  .LYH_news .feed-toolbar {flex-wrap:wrap;row-gap:10px}
+  .LYH_news .post-card__body {padding:19px 24px}
+  .LYH_news .post-card .post-card__title {font:700 23px/1.45 var(--LYH_title)}
+  .LYH_news .post-card .post-card__excerpt {font-size:16px;line-height:1.8}
+  .LYH_news .post-card:focus-visible {outline:2px solid #9a432c;outline-offset:3px}
+  .post-detail-page .post-header {border-bottom:1px dashed #c4a879;padding-bottom:16px}
+  .post-detail-page .post-full {background:url('./LYH_tea.svg') calc(100% - 48px) 24px / auto 56px no-repeat,#fffaf0}
+  .post-detail-page .post-header .el-tag {margin-right:95px}
+  .post-create-page .form-card .el-radio-group {display:grid;grid-template-columns:repeat(4,1fr);max-width:100%}
+  .post-create-page .form-card .el-radio-button__inner {padding:9px 14px;width:100%}
+  @media(max-width:1120px) {
+    .LYH_mast.LYH_chartMast {background-image:url("./LYH_hanjiang.svg"),linear-gradient(110deg,#f0e3c9,#fff9e9);background-size:28% auto,cover;background-position:42% bottom,center}
+    .LYH_anchors {gap:4px}
+    .LYH_anchors a {font-size:14px;padding:10px}
+    .LYH_news .type-tabs {width:100%}
+    .LYH_num {margin:0 auto 0 0}
+    .LYH_mast.LYH_member {background-size:48% auto,cover}
+  }
+  @media(max-width:950px) {
+    .LYH_mast.LYH_chartMast {background:#f4e8cf}
+  }
+  @media(max-width:760px) {
+    .LYH_mast.LYH_chartMast {background:url('./LYH_hanjiang.svg') 96% 21%/31% auto no-repeat,#f4e8cf}
+    .LYH_mast.LYH_paper {background:#f4e8cf}
+    .LYH_mast.LYH_member {background-size:44% auto,cover}
+    .LYH_anchors a {padding:8px 0;font-size:13px}
+    .LYH_ranks a {grid-template-columns:27px minmax(92px,1.65fr) 1fr 52px;gap:7px;padding:9px 2px;font-size:14px}
+    .LYH_ranks b {font-size:15px}
+    .profile-page .profile-main {padding:20px 14px}
+    .profile-page .profile-grid {gap:12px}
+    .profile-page .profile-main .LYH_passLayout .el-checkbox-group {grid-template-columns:repeat(3,1fr)}
+    .profile-page .profile-main .tab-panel h3 {margin-bottom:13px}
+    .profile-page .profile-main .el-form-item {margin-bottom:14px}
+    .LYH_myTrips .el-input {max-width:none}
+    .LYH_pass {background-size:42% auto,cover}
+    .post-create-page .form-card {padding:20px 12px}
+    .post-create-page .form-card .el-radio-button__inner {padding:9px 5px;font-size:14px}
+    .post-detail-page .post-full {background-position:calc(100% - 20px) 14px;background-size:auto 42px}
+    .post-detail-page .post-header .el-tag {margin-right:0}
+    .LYH_news .post-card__body {padding:14px}
+  }
+  @media(prefers-reduced-motion:reduce) {
+    :is(.profile-page,.dashboard-page,.community-page,.post-detail-page,.post-create-page) *, :is(.profile-page,.dashboard-page,.community-page) *::before, :is(.profile-page,.dashboard-page,.community-page) *::after {animation:none!important;transition:none!important}
+    .LYH_pass,.profile-main .trip-list .trip-item,.LYH_anchors a {transform:none!important}
+    .LYH_pass::after,.LYH_digit::after,.dashboard-page .chart-card::after {display:none}
+  }
+}
+/* 第十一轮：图志分区、路书分日索引、社区署名 */
+#chaoshan-app.journey-ui {
+  .LYH_digits {grid-template-columns:repeat(6,minmax(0,1fr))}
+  .LYH_digit {gap:10px}
+  .LYH_digit dd {font-size:31px}
+  .LYH_chartMast .LYH_anchors {gap:6px}
+  .LYH_chartMast .LYH_anchors a {padding-inline:11px}
+  .LYH_compare {display:grid;grid-template-columns:minmax(100px,32%) 1fr;align-items:center;gap:7px;margin:9px 0}
+  .LYH_sealGraph {position:relative}
+  .LYH_sealGraph svg {width:100%;display:block;overflow:visible}
+  .LYH_sealGraph circle {transition:stroke-dasharray .62s,stroke-dashoffset .62s,opacity .35s,stroke-width .48s}
+  .LYH_sealGraph div {position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#244b44}
+  .LYH_sealGraph small {font:700 12px var(--LYH_title)}
+  .LYH_sealGraph b {font:700 21px/1.45 Georgia}
+  .LYH_compare .LYH_bars {margin-top:0}
+  .LYH_compare .LYH_bars button {grid-template-columns:39px minmax(12px,1fr) 53px 54px;min-height:42px;padding:5px}
+  .LYH_compare .LYH_bars button span:first-child {text-align:left;font:700 15px var(--LYH_title)}
+  .LYH_compare .LYH_bars small {font:14px Georgia;text-align:right;color:#725333}
+  .dashboard-page :is(#dashboard-trends,#dashboard-rankings) {scroll-margin-top:88px}
+  .map-sidebar .sidebar-header {position:relative;isolation:isolate;margin:0;padding:17px 18px;border-radius:4px;background:linear-gradient(110deg,#f3e7cd,#fcf4df);overflow:hidden}
+  .map-sidebar .sidebar-header::before {content:"";position:absolute;inset:0 36px 0 0;background:url('./LYH_boat.svg') right center/39% auto no-repeat;opacity:.82;z-index:-1}
+  .map-sidebar .sidebar-header p {font-size:13px;margin-top:5px;color:#4c5c50;max-width:17ch}
+  .LYH_chapters {position:relative;flex:none;display:grid;grid-template-columns:repeat(3,1fr);padding:10px 0;margin:0 0 13px;border-bottom:1px solid #cbb68a}
+  .LYH_chapters::after {content:"";height:3px;width:33.333%;background:#a33d28;position:absolute;bottom:-1px;transform:translateX(calc(var(--chapter) * 100%));transition:transform .45s cubic-bezier(.17,1.22,.34,1)}
+  .LYH_chapters button,.LYH_roadTable button {cursor:pointer;border:0;background:none;font:700 15px var(--LYH_title);color:#335249;display:flex;align-items:center;justify-content:center;gap:9px}
+  .LYH_chapters i {display:grid;place-items:center;width:27px;height:27px;border:1px solid #b9a47b;border-radius:3px;font:600 14px var(--LYH_title);transition:background .3s,color .3s,transform .5s cubic-bezier(.21,1.8,.38,1)}
+  .LYH_chapters [aria-current] {color:#913721}
+  .LYH_chapters [aria-current] i {color:#fff6df;background:#a04029;outline:1px solid #ffdfae;outline-offset:-3px;transform:rotate(-6deg)}
+  .LYH_chapters button:active i {transform:scale(.78) rotate(-10deg)}
+  .map-sidebar .budget-slider-wrap .el-slider__button {transition:scale .4s cubic-bezier(.2,1.75,.35,1),background .3s}
+  .map-sidebar .budget-slider-wrap:active .el-slider__button {scale:1.2;background:#fff2c9}
+  .LYH_roadTable {margin:0 0 12px;padding:6px 0;background:#f8f0dc;border-block:1px solid #cdb183;max-height:146px;overflow:auto}
+  .LYH_roadTable button {width:100%;display:grid;grid-template-columns:58px 42px 1fr 93px;padding:7px 12px;font-size:14px;transition:background .25s}
+  .LYH_roadTable i {height:6px;background:#e5d6b9}
+  .LYH_roadTable em {display:block;height:100%;background:#317065;transform-origin:left;transition:transform .56s cubic-bezier(.22,1.25,.4,1)}
+  .LYH_roadTable span:last-child {text-align:right}
+  .LYH_roadTable button:is([aria-pressed=true],:hover,:focus-visible) {background:#eadabc;color:#993c28}
+  .LYH_roadTable [aria-pressed=true] em {background:#a34b2e}
+  .map-main .folio-days button[aria-pressed=true] {background:#234c46;color:#ffedc9}
+  .LYH_noteTime {margin:10px 0;padding:9px 14px;background:#f5e6ce;border-left:3px solid #a7442c;color:#693721;font:14px/1.65 var(--LYH_text)}
+  .LYH_noteTime p {margin:0}
+  .LYH_noteTime div {display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:5px;font-size:13px}
+  .LYH_noteTime button {border:0;border-bottom:1px solid currentColor;background:none;padding:4px 0;font:700 14px var(--LYH_title);cursor:pointer;color:#1a554a}
+  .LYH_noteTime button:hover {color:#9a3826}
+  .LYH_recheck {display:flex;align-items:center;justify-content:space-between;font-size:14px;color:#8d3d26;margin-block:8px}
+  .LYH_recheck button {background:#8d3d26;color:white;border:none;padding:8px;cursor:pointer}
+  .LYH_recheck button:disabled {opacity:.55}
+  .LYH_mapFolio {position:absolute;top:82px;left:84px;z-index:22;display:flex;align-items:center;gap:11px;background:#fff9e9;box-shadow:0 4px 14px #59422624;border:1px solid #ba9b64;padding:6px 12px 6px 6px;cursor:pointer;color:#284c43;font:700 15px var(--LYH_title);border-radius:3px;transition:translate .38s cubic-bezier(.22,1.45,.4,1)}
+  .LYH_mapFolio:hover {translate:4px 0}
+  .LYH_mapFolio b {font-size:14px;color:#fff2d6;background:#96432d;padding:6px 9px}
+  .LYH_mapFolio span:last-child {font:24px Georgia}
+  .LYH_news .post-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+  .LYH_news .post-grid .post-card {min-width:0}
+  .LYH_news .post-grid .post-card__body {padding:16px 18px}
+  .LYH_news .post-grid .post-card__title {font-size:20px}
+  .LYH_news .post-grid .post-card__excerpt {font-size:15px}
+  .LYH_byline {display:flex;align-items:center;gap:8px;margin:0 0 9px;font:700 14px var(--LYH_title);color:#81502b}
+  .LYH_byline img {border-radius:50%;object-fit:cover}
+  @media(min-width:721px) {
+    .LYH_news .post-grid .post-card:first-child {grid-column:1/-1;display:grid;grid-template-columns:42% minmax(0,1fr)}
+    .LYH_news .post-grid .post-card:first-child .post-card__cover {height:100%;min-height:245px}
+    .LYH_news .post-grid .post-card:first-child .post-card__body {padding:20px 24px}
+    .LYH_news .post-grid .post-card:first-child .post-card__title {font-size:24px}
+  }
+  @media(min-width:1080px) {.LYH_mast.LYH_chartMast {background-position:38% bottom,center;background-size:29% auto,cover}}
+  @media(max-width:1100px) {
+    .LYH_chartMast .LYH_anchors a span {display:none}
+    .LYH_digit {flex-direction:column-reverse;gap:1px}
+    .LYH_digit dt {font-size:14px}
+  }
+  @media(max-width:780px) {
+    .LYH_digits {grid-template-columns:repeat(3,1fr);row-gap:8px}
+    .LYH_digit dd {font-size:23px}
+    .LYH_digit dt {font-size:12px}
+    .LYH_chartMast .LYH_anchors {gap:3px;flex-wrap:nowrap}
+    .LYH_chartMast .LYH_anchors a {padding:9px 0;font-size:12px;white-space:nowrap}
+    .LYH_mapFolio {top:75px;left:12px;gap:5px;padding:3px 8px 3px 3px;font-size:13px}
+    .LYH_mapFolio b {padding:4px;font-size:12px}
+    .LYH_chapters {padding:6px 0;margin-bottom:8px}
+    .LYH_roadTable button {gap:5px;padding:9px 4px}
+    .LYH_news .post-grid {grid-template-columns:minmax(0,1fr)}
+    .LYH_news .post-grid .post-card .post-card__cover {height:166px}
+  }
+  @media(max-width:450px) {
+    .LYH_sealGraph b {font-size:17px}
+    .LYH_compare {grid-template-columns:96px 1fr;gap:2px}
+    .LYH_compare .LYH_bars button {grid-template-columns:32px minmax(4px,1fr) 43px 46px;padding:4px}
+    .LYH_compare .LYH_bars small {font-size:13px}
+  }
+  @media(prefers-reduced-motion:no-preference) {
+    .dashboard-page .chart-card.LYH_in,.LYH_mapFolio,.LYH_roadTable {animation:LYH_openBook .58s cubic-bezier(.18,.95,.35,1) backwards}
+    .dashboard-page .chart-card.LYH_in:nth-child(2n) {animation-delay:75ms}
+    :is(.LYH_news .post-card,.food-card,.heritage-card,.profile-main .trip-card,.event-card,.spot-card) {transition:translate .45s cubic-bezier(.18,1.26,.36,1),box-shadow .4s,scale .4s cubic-bezier(.16,1.62,.27,1)}
+    :is(.LYH_news .post-card,.food-card,.heritage-card,.profile-main .trip-card,.event-card,.spot-card):is(:focus-visible,:hover) {translate:0 -3px}
+    :is(.LYH_news .post-card,.food-card,.heritage-card,.profile-main .trip-card,.event-card,.spot-card):active {scale:.978}
+  }
+}
+@keyframes LYH_openBook {from {opacity:0;translate:0 13px}to {opacity:1;translate:0 0}}
+
+/* 食时、成行进度与三城对读 */
+#chaoshan-app.journey-ui {
+  .LYH_selectionNote {font-size:13px;color:#785232;letter-spacing:.03em;line-height:1.7;margin:5px 0 9px}
+  .LYH_journeyProgress {display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0;font:600 14px var(--LYH_title)}
+  .LYH_journeyProgress>div {position:relative;overflow:hidden;padding:12px 3px;background:#f3e6cc;color:#845335;display:flex;gap:6px;align-items:center;justify-content:center;border-bottom:1px solid #cbaa7a}
+  .LYH_journeyProgress b {font:700 18px Georgia}
+  .LYH_journeyProgress .complete {background:#e2ebde;color:#1b534a;border-color:#2e6759}
+  .LYH_journeyProgress .failed {color:#983b29;background:#f6e3d4}
+  .LYH_readout {background:linear-gradient(95deg,#e9dcc287,transparent);padding:7px 10px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;line-height:1.5;margin-bottom:6px}
+  .LYH_readout span {color:#973e2d;letter-spacing:.09em;font:700 14px var(--LYH_title);border-right:1px solid #b79a6c;padding-right:12px}
+  .LYH_readout b {color:#204842;font:600 15px var(--LYH_title)}
+  .LYH_compare .LYH_bars button[aria-pressed=true] {box-shadow:inset 3px 0 #934635;background:#f3e6cd}
+  .LYH_compare .LYH_bars button i {height:8px;border-radius:0}
+  .home-page .hero-tags {row-gap:8px}
+  .home-page .hero-sub {max-width:24em;text-wrap:pretty}
+  :is(.food-card,.spot-card,.heritage-card,.post-card,.post-full,.detail-content) :is(h1,h2,h3,.card-title) {text-wrap:pretty;line-height:1.45}
+  :is(.detail-content,.post-full) p {line-height:1.89;text-wrap:pretty}
+  :is(.profile-page,.dashboard-page,.community-page,.post-detail-page) .LYH_mast small {letter-spacing:.14em}
+  @media(max-width:600px) {
+    .LYH_compare {grid-template-columns:86px minmax(0,1fr);gap:6px}
+    .LYH_compare .LYH_bars button {grid-template-columns:35px minmax(4px,1fr) 43px 48px;min-height:45px;padding:4px 2px}
+    .LYH_readout {padding:7px;gap:5px 9px}
+    .LYH_readout b {font-size:14px}
+    .LYH_journeyProgress {gap:5px;font-size:13px}
+    .LYH_journeyProgress b {font-size:15px}
+  }
+  @media(prefers-reduced-motion:no-preference) {
+    .LYH_readout b,.LYH_journeyProgress .complete {animation:LYH_setInk .48s cubic-bezier(.25,.84,.36,1.14) both}
+    .LYH_journeyProgress>div:not(.complete,.failed,.missing)::after {content:'';position:absolute;bottom:0;left:0;width:45%;height:2px;background:linear-gradient(90deg,transparent,#a13b24);animation:LYH_carry 1.55s ease-in-out infinite}
+    .LYH_journeyProgress>div:nth-child(2)::after {animation-delay:.17s}
+    .LYH_journeyProgress>div:nth-child(3)::after {animation-delay:.34s}
+    .home-page .hero-tags button,.LYH_mast .LYH_anchors a {transition:color .24s,background .24s,translate .36s cubic-bezier(.2,1.6,.35,1)}
+    .home-page .hero-tags button:hover,.LYH_mast .LYH_anchors a:hover {translate:0 -2px}
+    .journey-home-primary span {display:inline-block;transition:translate .34s cubic-bezier(.2,1.5,.35,1)}
+    .journey-home-primary:hover span {translate:3px -3px}
+  }
+}
+@keyframes LYH_carry {from {transform:translateX(-110%)}to {transform:translateX(235%)}}
+@keyframes LYH_setInk {from {opacity:.3;transform:translateY(5px)}to {opacity:1;transform:none}}
